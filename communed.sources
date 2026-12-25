@@ -7,13 +7,11 @@ packages/net/ipv4.jbo
 packages/socket/posix.jbo
 packages/http/common.jbo
 packages/serialization/schema.jbo
+packages/commune/sys.jbo
 src/communed.jbo
 packages/serialization/json/record.jbo
 packages/http/server/loop.jbo
 packages/http/receive.jbo
-packages/http/server/request.jbo
-src/routes.jbo
-packages/http/server/respond.jbo
-packages/http/send.jbo
+src/commune_http.jbo
 packages/http/server/stop.jbo
 src/shutdown.jbo

@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+JBO_BIN="${JBO_BIN:-$REPO_ROOT/../compiler/build/jbocc}"
+INSTANCES_DIR="${COMMUNE_INSTANCES_DIR:-$HOME/.commune/instances}"
+DEFAULT_PORT="${COMMUNE_PORT:-8787}"
+
+mkdir -p "$INSTANCES_DIR"
+
+init_workspace() {
+    local slug="$1"
+    local parent_val="${2:-self}"
+    local port_val="${3:-$DEFAULT_PORT}"
+    local dir="$INSTANCES_DIR/$slug"
+
+    mkdir -p "$dir/data"
+
+    if [ ! -f "$dir/commune.json" ]; then
+        cat > "$dir/commune.json" <<EOF
+{
+  "id": "$slug",
+  "parent": "$parent_val",
+  "port": $port_val,
+  "agent": {
+    "name": "commune-agent",
+    "source": "default",
+    "provider": "deepinfra",
+    "model": "nvidia/NVIDIA-Nemotron-3.5-Lightning",
+    "endpoint": "https://api.deepinfra.com/v1/openai/chat/completions",
+    "permissions": [
+      "fs.read:**",
+      "fs.list:**",
+      "scratchpad.read:*",
+      "scratchpad.propose:*",
+      "tickets.read:*",
+      "tickets.list:*",
+      "tickets.create:*",
+      "commune.status:*",
+      "commune.message:*"
+    ],
+    "temperature": 0.7,
+    "max_tokens": 1024
+  }
+}
+EOF
+    fi
+
+    [ -f "$dir/SOUL.md" ] || cat > "$dir/SOUL.md" <<EOF
+# SOUL
+You are a helpful, honest, and concise Commune agent.
+EOF
+
+    [ -f "$dir/INSTRUCTIONS.md" ] || cat > "$dir/INSTRUCTIONS.md" <<EOF
+# INSTRUCTIONS
+Respond clearly to the user. Use available tools when appropriate.
+EOF
+
+    [ -f "$dir/PERSONA.md" ] || cat > "$dir/PERSONA.md" <<EOF
+# PERSONA
+Name: Commune Agent ($slug)
+Role: Primary Assistant
+EOF
+
+    [ -f "$dir/memory.json" ] || echo '{"sessions":{}}' > "$dir/memory.json"
+    [ -f "$dir/SCRATCHPAD.md" ] || echo "# Scratchpad ($slug)" > "$dir/SCRATCHPAD.md"
+}
+
+start_daemon() {
+    local slug="$1"
+    local dir="$INSTANCES_DIR/$slug"
+    local pid_file="$dir/communed.pid"
+    local log_file="$dir/communed.log"
+
+    if [ -f "$pid_file" ] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
+        echo "Instance '$slug' is already running (PID $(cat "$pid_file"))."
+        return 0
+    fi
+
+    local port="$DEFAULT_PORT"
+    if command -v python3 >/dev/null 2>&1 && [ -f "$dir/commune.json" ]; then
+        port=$(python3 -c "import json; print(json.load(open('$dir/commune.json')).get('port', $DEFAULT_PORT))" 2>/dev/null || echo "$DEFAULT_PORT")
+    fi
+
+    cat $(cat "$REPO_ROOT/communed.sources") > "$dir/communed.jbo"
+    COMMUNE_INSTANCE="$slug" COMMUNE_INSTANCE_DIR="$dir" COMMUNE_PORT="$port" \
+        setsid "$JBO_BIN" --run "$dir/communed.jbo" </dev/null > "$log_file" 2>&1 &
+    local pid=$!
+    echo "$pid" > "$pid_file"
+    sleep 0.5
+    if kill -0 "$pid" 2>/dev/null; then
+        echo "Started communed for '$slug' (PID $pid) on http://127.0.0.1:$port"
+    else
+        echo "Failed to start communed for '$slug'. Check $log_file" >&2
+        return 1
+    fi
+}
+
+stop_daemon() {
+    local slug="$1"
+    local dir="$INSTANCES_DIR/$slug"
+    local pid_file="$dir/communed.pid"
+
+    if [ ! -f "$pid_file" ]; then
+        echo "Instance '$slug' is not running (no pidfile)."
+        return 0
+    fi
+    local pid
+    pid=$(cat "$pid_file")
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -TERM "$pid" 2>/dev/null || true
+        sleep 0.5
+        if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || true
+        fi
+        echo "Stopped communed for '$slug' (PID $pid)."
+    else
+        echo "Instance '$slug' process $pid is not running."
+    fi
+    rm -f "$pid_file"
+}
+
+cmd="${1:-}"
+case "$cmd" in
+    --version|-v)
+        cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "0.0.1"
+        ;;
+    --new)
+        slug="${2:-}"
+        if [ -z "$slug" ]; then
+            echo "Usage: commune --new <id-slug>" >&2
+            exit 1
+        fi
+        parent="self"
+        if [ "$(ls -A "$INSTANCES_DIR" 2>/dev/null | wc -l)" -gt 0 ] && [ ! -d "$INSTANCES_DIR/$slug" ]; then
+            parent="127.0.0.1:$DEFAULT_PORT"
+        fi
+        init_workspace "$slug" "$parent" "$DEFAULT_PORT"
+        start_daemon "$slug"
+        ;;
+    --web)
+        slug="${2:-}"
+        if [ -z "$slug" ]; then
+            echo "Usage: commune --web <id-slug>" >&2
+            exit 1
+        fi
+        if [ ! -d "$INSTANCES_DIR/$slug" ]; then
+            echo "Instance '$slug' not found in $INSTANCES_DIR" >&2
+            exit 1
+        fi
+        echo "WebUI active for '$slug': http://127.0.0.1:$DEFAULT_PORT/"
+        ;;
+    list)
+        if [ ! -d "$INSTANCES_DIR" ] || [ -z "$(ls -A "$INSTANCES_DIR" 2>/dev/null)" ]; then
+            echo "No instances found."
+        else
+            for d in "$INSTANCES_DIR"/*/; do
+                [ -d "$d" ] || continue
+                name=$(basename "$d")
+                status="stopped"
+                if [ -f "$d/communed.pid" ] && kill -0 "$(cat "$d/communed.pid")" 2>/dev/null; then
+                    status="running (PID $(cat "$d/communed.pid"))"
+                fi
+                echo "$name: $status"
+            done
+        fi
+        ;;
+    status)
+        slug="${2:-}"
+        if [ -z "$slug" ]; then
+            curl -s "http://127.0.0.1:$DEFAULT_PORT/health" || echo "communed not reachable"
+            echo ""
+        else
+            dir="$INSTANCES_DIR/$slug"
+            if [ ! -d "$dir" ]; then
+                echo "Instance '$slug' not found." >&2
+                exit 1
+            fi
+            if [ -f "$dir/communed.pid" ] && kill -0 "$(cat "$dir/communed.pid")" 2>/dev/null; then
+                echo "$slug: running (PID $(cat "$dir/communed.pid"))"
+            else
+                echo "$slug: stopped"
+            fi
+        fi
+        ;;
+    start)
+        slug="${2:-}"
+        [ -n "$slug" ] || { echo "Usage: commune start <id-slug>" >&2; exit 1; }
+        init_workspace "$slug"
+        start_daemon "$slug"
+        ;;
+    stop)
+        slug="${2:-}"
+        [ -n "$slug" ] || { echo "Usage: commune stop <id-slug>" >&2; exit 1; }
+        stop_daemon "$slug"
+        ;;
+    restart)
+        slug="${2:-}"
+        [ -n "$slug" ] || { echo "Usage: commune restart <id-slug>" >&2; exit 1; }
+        stop_daemon "$slug"
+        sleep 1
+        start_daemon "$slug"
+        ;;
+    *)
+        echo "Usage: commune {--new <id-slug>|--web <id-slug>|list|status [<id-slug>]|start <id-slug>|stop <id-slug>|restart <id-slug>}" >&2
+        exit 1
+        ;;
+esac

@@ -1,0 +1,29 @@
+{
+  "name": "commune",
+  "version": "0.0.1",
+  "outputs": [
+    {
+      "name": "commune",
+      "type": "library",
+      "sources": [
+        "packages/commune/node.jbo",
+        "packages/commune/orchestration.jbo",
+        "packages/commune/lifecycle.jbo",
+        "packages/commune/hierarchy.jbo",
+        "packages/commune/revocation.jbo",
+        "packages/commune/runtime.jbo",
+        "packages/commune/broker.jbo",
+        "packages/commune/provider_deepinfra.jbo",
+        "packages/commune/permissions.jbo",
+        "packages/commune/http_routes.jbo",
+        "packages/commune/deepinfra_client.jbo",
+        "packages/commune/webui_permissions.jbo",
+        "packages/commune/rag_vectors.jbo",
+        "packages/commune/rag_storage.jbo",
+        "packages/commune/rag_hierarchy.jbo",
+        "packages/commune/instance_workspace.jbo",
+        "packages/commune/sys.jbo"
+      ]
+    }
+  ]
+}

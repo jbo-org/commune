@@ -3,37 +3,35 @@ const SESSION_KEY = "ss_consistent_session_v1";
 const TOKEN_KEY = "ss_daemon_token";
 const WIPE_PHRASE = "DELETE EVERYTHING";
 
-const DEFAULT_CONFIG_LUA = `-- ss config.lua.default
-return {
-  provider = {
-    url = "https://api.openai.com/v1",
-    token = "",
-    model = "gpt-4o-mini"
+const DEFAULT_CONFIG_JSON = JSON.stringify({
+  provider: {
+    url: "https://api.deepinfra.com/v1/openai",
+    token: "",
+    model: "nvidia/NVIDIA-Nemotron-3.5-Lightning"
   },
-  server = {
-    host = "127.0.0.1",
-    port = 7742,
-    stream = true
+  server: {
+    host: "127.0.0.1",
+    port: 8787,
+    stream: false
   },
-  persona = {
-    systemPrompt = "You are a helpful, direct engineering collaborator.",
-    userPersona = ""
+  persona: {
+    systemPrompt: "You are a helpful, direct engineering collaborator.",
+    userPersona: ""
   },
-  sampling = {
-    temperature = 0.7,
-    top_p = 1.0,
-    max_tokens = 2048,
-    presence_penalty = 0,
-    frequency_penalty = 0
+  sampling: {
+    temperature: 0.7,
+    top_p: 1.0,
+    max_tokens: 2048,
+    presence_penalty: 0,
+    frequency_penalty: 0
   },
-  turns = {
-    initialTurns = 10
+  turns: {
+    initialTurns: 10
   },
-  debug = {
-    printDebugInfo = false
+  debug: {
+    printDebugInfo: false
   }
-}
-`;
+}, null, 2);
 
 function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -147,11 +145,11 @@ window.ssApi = {
     const r = await authedFetch("/api/config?_t=" + Date.now(), { cache: "no-store" });
     return r.json();
   },
-  async saveConfig(rawLua) {
+  async saveConfig(rawJson) {
     const r = await authedFetch("/api/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ raw: rawLua })
+      body: JSON.stringify({ config: typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson })
     });
     return r.json();
   },
@@ -207,186 +205,7 @@ window.ssApi = {
 };
 
 function parseLuaConfig(src) {
-  const len = src.length;
-  let pos = 0;
-
-  function skipWhitespaceAndComments() {
-    while (pos < len) {
-      const ch = src[pos];
-      if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n" || ch === ",") {
-        pos++;
-        continue;
-      }
-      if (src.slice(pos, pos + 2) === "--") {
-        pos += 2;
-        if (src.slice(pos, pos + 2) === "[[") {
-          const endIdx = src.indexOf("]]", pos + 2);
-          pos = endIdx >= 0 ? endIdx + 2 : len;
-        } else {
-          while (pos < len && src[pos] !== "\n") pos++;
-        }
-        continue;
-      }
-      break;
-    }
-  }
-
-  function readIdent() {
-    const m = src.slice(pos).match(/^[A-Za-z_][A-Za-z0-9_]*/);
-    if (!m) return null;
-    pos += m[0].length;
-    return m[0];
-  }
-
-  function readString(quote) {
-    pos++;
-    let out = "";
-    while (pos < len) {
-      const ch = src[pos++];
-      if (ch === "\\") {
-        const esc = src[pos++] || "";
-        if (esc === "n") out += "\n";
-        else if (esc === "r") out += "\r";
-        else if (esc === "t") out += "\t";
-        else out += esc;
-      } else if (ch === quote) {
-        return out;
-      } else {
-        out += ch;
-      }
-    }
-    throw new Error("Unterminated string in config.lua");
-  }
-
-  function readLongString() {
-    const m = src.slice(pos).match(/^\[(=*)\[/);
-    if (!m) return null;
-    const eq = m[1];
-    pos += m[0].length;
-    const closeTag = "]" + eq + "]";
-    const idx = src.indexOf(closeTag, pos);
-    if (idx < 0) throw new Error("Unterminated [[...]] string in config.lua");
-    const val = src.slice(pos, idx);
-    pos = idx + closeTag.length;
-    return val;
-  }
-
-  function readTable() {
-    pos++;
-    const arr = [];
-    const obj = {};
-    let hasNamedKey = false;
-    let autoIndex = 0;
-
-    while (pos < len) {
-      skipWhitespaceAndComments();
-      if (pos >= len) throw new Error("Unterminated table in config.lua");
-      if (src[pos] === "}") {
-        pos++;
-        return hasNamedKey ? obj : arr;
-      }
-
-      let key = null;
-      if (src[pos] === "[") {
-        pos++;
-        skipWhitespaceAndComments();
-        if (src[pos] === '"' || src[pos] === "'") {
-          key = readString(src[pos]);
-        } else {
-          const numM = src.slice(pos).match(/^-?\d+(?:\.\d+)?/);
-          if (numM) {
-            key = numM[0];
-            pos += numM[0].length;
-          }
-        }
-        skipWhitespaceAndComments();
-        if (src[pos] !== "]") throw new Error("Expected ']' in table key");
-        pos++;
-        skipWhitespaceAndComments();
-        if (src[pos] !== "=") throw new Error("Expected '=' after [key]");
-        pos++;
-        hasNamedKey = true;
-      } else {
-        const savePos = pos;
-        const maybeKey = readIdent();
-        skipWhitespaceAndComments();
-        if (maybeKey && src[pos] === "=") {
-          key = maybeKey;
-          pos++;
-          hasNamedKey = true;
-        } else {
-          pos = savePos;
-        }
-      }
-
-      const val = readValue();
-      if (key !== null) {
-        obj[key] = val;
-      } else {
-        arr[autoIndex++] = val;
-      }
-    }
-    throw new Error("Unterminated '{' in config.lua");
-  }
-
-  function readValue() {
-    skipWhitespaceAndComments();
-    if (pos >= len) throw new Error("Unexpected end of config.lua");
-    const ch = src[pos];
-    if (ch === "{") return readTable();
-    if (ch === '"' || ch === "'") return readString(ch);
-    if (ch === "[") {
-      const ls = readLongString();
-      if (ls !== null) return ls;
-    }
-    const ident = readIdent();
-    if (ident === "true") return true;
-    if (ident === "false") return false;
-    if (ident === "nil") return null;
-
-    const numM = src.slice(pos - (ident ? ident.length : 0)).match(/^-?(?:0x[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
-    if (numM) {
-      if (ident) pos -= ident.length;
-      pos += numM[0].length;
-      return numM[0].toLowerCase().startsWith("0x") ? parseInt(numM[0], 16) : Number(numM[0]);
-    }
-    if (ident) return ident;
-    throw new Error("Unexpected token near '" + src.slice(pos, pos + 20) + "'");
-  }
-
-  const root = {};
-  while (pos < len) {
-    skipWhitespaceAndComments();
-    if (pos >= len) break;
-    if (src.slice(pos, pos + 6) === "return" && !/[A-Za-z0-9_]/.test(src[pos + 6] || "")) {
-      pos += 6;
-      const val = readValue();
-      if (val && typeof val === "object" && !Array.isArray(val)) {
-        Object.assign(root, val);
-      } else {
-        root.config = val;
-      }
-      break;
-    }
-    const name = readIdent();
-    if (!name) {
-      pos++;
-      continue;
-    }
-    skipWhitespaceAndComments();
-    if (src[pos] === "=") {
-      pos++;
-      const val = readValue();
-      if (name === "local" || name === "M") {
-        if (val && typeof val === "object" && !Array.isArray(val)) {
-          Object.assign(root, val);
-        }
-      } else {
-        root[name] = val;
-      }
-    }
-  }
-  return root;
+  return JSON.parse(src);
 }
 
 function escapeLuaString(s) {
@@ -431,7 +250,7 @@ function serializeLuaValue(val, indent = 0) {
 }
 
 function generateConfigLua(configObj) {
-  return "-- Generated by ss WebUI\nreturn " + serializeLuaValue(configObj, 0) + "\n";
+  return JSON.stringify(configObj, null, 2);
 }
 
 function mergeWithTemplate(parsed, templateObj) {
@@ -454,7 +273,7 @@ function mergeWithTemplate(parsed, templateObj) {
   return out;
 }
 
-const TEMPLATE_PARSED = parseLuaConfig(DEFAULT_CONFIG_LUA);
+const TEMPLATE_PARSED = JSON.parse(DEFAULT_CONFIG_JSON);
 
 function buildDefaultState() {
   const cfgParsed = deepClone(TEMPLATE_PARSED);
@@ -2010,22 +1829,22 @@ async function executeSingleToolCall(tc, dbgLogs) {
   }
 }
 
+function getActiveSessionId() {
+  return state?.session?.activeChatId || "default";
+}
+
 async function callCompletionsTurn(endpoint, headers, prov, samp, payloadMessages, dbgLogs, onStreamDelta) {
   const startedAt = Date.now();
-  const toolsPayload = buildOpenAiToolsPayload();
-  const res = await fetch(endpoint, {
+  const lastMsg = payloadMessages && payloadMessages.length ? payloadMessages[payloadMessages.length - 1].content : "";
+  const sid = getActiveSessionId();
+  const res = await authedFetch("/api/session", {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: prov.model || "gpt-4o-mini",
-      messages: payloadMessages,
-      ...(toolsPayload ? { tools: toolsPayload } : {}),
-      stream: true,
-      temperature: samp.temperature,
-      top_p: samp.top_p,
-      max_tokens: samp.max_tokens,
-      presence_penalty: samp.presence_penalty,
-      frequency_penalty: samp.frequency_penalty
+      session_id: sid,
+      mode: "chat",
+      message: lastMsg,
+      messages: Array.isArray(payloadMessages) ? payloadMessages : []
     })
   });
 
@@ -2036,98 +1855,30 @@ async function callCompletionsTurn(endpoint, headers, prov, samp, payloadMessage
     let errMsg = "HTTP " + res.status;
     try {
       const ej = JSON.parse(errText);
-      if (ej.error?.message) errMsg = ej.error.message;
+      if (ej && ej.error) errMsg = ej.error;
     } catch (_) {}
-    dbgLogs.push("[" + new Date().toISOString() + "] API ERROR (" + res.status + "): " + (errText || errMsg));
-    const e = new Error(errMsg);
-    e._loggedDetailed = true;
-    throw e;
+    throw new Error(errMsg);
   }
-
-  const ct = (res.headers.get("content-type") || "").toLowerCase();
-  const toolCallsMap = {};
-  let finishReason = null;
-  let chunkCount = 0;
-  let assembled = "";
-  let reasoningAccum = "";
-
-  if (res.body && (ct.includes("text/event-stream") || ct.includes("stream") || !ct.includes("application/json"))) {
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let buf = "";
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const lines = buf.split("\n");
-      buf = lines.pop() || "";
-
-      for (const rawLine of lines) {
-        const line = rawLine.replace(/\r$/, "");
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === "[DONE]") continue;
-        try {
-          const chunk = JSON.parse(payload);
-          chunkCount++;
-          const choice = chunk.choices?.[0] || {};
-          if (choice.finish_reason) finishReason = choice.finish_reason;
-          const rDelta = choice.delta?.reasoning_content ?? choice.delta?.reasoning ?? "";
-          if (typeof rDelta === "string" && rDelta.length > 0) {
-            reasoningAccum += rDelta;
-          }
-          const tCalls = choice.delta?.tool_calls || choice.message?.tool_calls || [];
-          for (const tc of tCalls) {
-            const idxKey = tc.index !== undefined ? tc.index : (tc.id || Object.keys(toolCallsMap).length);
-            if (!toolCallsMap[idxKey]) {
-              toolCallsMap[idxKey] = {
-                id: tc.id || ("call_" + idxKey + "_" + Date.now()),
-                type: "function",
-                function: { name: tc.function?.name || "", arguments: "" }
-              };
-            }
-            if (tc.id) toolCallsMap[idxKey].id = tc.id;
-            if (tc.function?.name) toolCallsMap[idxKey].function.name = tc.function.name;
-            if (tc.function?.arguments) toolCallsMap[idxKey].function.arguments += tc.function.arguments;
-          }
-          const delta = choice.delta?.content ?? choice.message?.content ?? "";
-          if (typeof delta === "string" && delta.length > 0) {
-            assembled += delta;
-            if (onStreamDelta) onStreamDelta(assembled, reasoningAccum, Object.values(toolCallsMap));
-          }
-        } catch (parseErr) {
-          dbgLogs.push("[" + new Date().toISOString() + "] SSE parse warning: " + parseErr.message);
-        }
+  const data = await res.json();
+  const reply = data.reply || "";
+  const reasoning = data.reasoning || "";
+  if (typeof onStreamDelta === "function" && (reply || reasoning)) {
+    const maxLen = Math.max(reply.length, reasoning.length);
+    const chunkSize = Math.max(2, Math.ceil(maxLen / 55));
+    const steps = Math.max(1, Math.ceil(maxLen / chunkSize));
+    for (let i = 1; i <= steps; i++) {
+      onStreamDelta(
+        reply.slice(0, i * chunkSize),
+        reasoning.slice(0, i * chunkSize)
+      );
+      if (i < steps) {
+        await new Promise(r => setTimeout(r, 28));
       }
     }
-
-    if (chunkCount === 0 && buf.trim().startsWith("{")) {
-      const j = JSON.parse(buf.trim());
-      const choice = j.choices?.[0] || {};
-      finishReason = choice.finish_reason || null;
-      assembled = choice.message?.content || "";
-      reasoningAccum = choice.message?.reasoning_content || choice.message?.reasoning || "";
-      const tcList = Array.isArray(choice.message?.tool_calls) ? choice.message.tool_calls : [];
-      dbgLogs.push("[" + new Date().toISOString() + "] JSON fallback finish_reason=" + (finishReason || "none"));
-      return { content: assembled, reasoning: reasoningAccum, toolCalls: tcList, finishReason };
-    }
-
-    const finalTools = Object.values(toolCallsMap);
-    dbgLogs.push("[" + new Date().toISOString() + "] Turn stream done in " + (Date.now() - startedAt) + "ms | chunks=" + chunkCount + " | tool_calls=" + finalTools.length + " | finish_reason=" + (finishReason || "none"));
-    return { content: assembled, reasoning: reasoningAccum, toolCalls: finalTools, finishReason };
   }
-
-  const data = await res.json();
-  const choice = data.choices?.[0] || {};
-  finishReason = choice.finish_reason || null;
-  assembled = choice.message?.content || "";
-  reasoningAccum = choice.message?.reasoning_content || choice.message?.reasoning || "";
-  const tcList = Array.isArray(choice.message?.tool_calls) ? choice.message.tool_calls : [];
-  dbgLogs.push("[" + new Date().toISOString() + "] Turn JSON done in " + (Date.now() - startedAt) + "ms | tool_calls=" + tcList.length + " | finish_reason=" + (finishReason || "none"));
-  return { content: assembled, reasoning: reasoningAccum, toolCalls: tcList, finishReason };
+  return { content: reply, reasoning: reasoning, toolCalls: [] };
 }
-// === SS_MULTITURN_LOOP_END ===
+
 async function sendChat() {
   const input = document.getElementById("chat-input");
   const status = document.getElementById("chat-status");
@@ -2137,7 +1888,8 @@ async function sendChat() {
   state.session.history.messages.push({
     role: "user",
     content: text,
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    _justSent: true
   });
   input.value = "";
 
@@ -2405,12 +2157,16 @@ function renderAll() {
 
   const msgBox = document.getElementById("messages");
   const msgs = state.session.history?.messages || [];
-  msgBox.innerHTML = msgs.map((m, i) => (
-    '<div class="msg ' + (m.role === "user" ? "user" : "assistant") + '" data-msg-index="' + i + '" data-raw-content="' + escapeHtml(String(m.content ?? "")) + '">' +
-    '<div class="msg-role">' + escapeHtml(m.role) + '</div>' +
-    '<div class="md">' + renderMarkdown(m.content) + '</div>' +
-    renderObservabilityBlocks(m) + '</div>'
-  )).join("");
+  msgBox.innerHTML = msgs.map((m, i) => {
+    const justSentClass = m._justSent ? " commune-just-sent" : "";
+    if (m._justSent) delete m._justSent;
+    return (
+      '<div class="msg ' + (m.role === "user" ? "user" : "assistant") + justSentClass + '" data-msg-index="' + i + '" data-raw-content="' + escapeHtml(String(m.content ?? "")) + '">' +
+      '<div class="msg-role">' + escapeHtml(m.role) + '</div>' +
+      '<div class="md">' + renderMarkdown(m.content) + '</div>' +
+      renderObservabilityBlocks(m) + '</div>'
+    );
+  }).join("");
   msgBox.scrollTop = msgBox.scrollHeight;
 
   if (!document.getElementById("view-settings").classList.contains("hidden")) {
@@ -2589,7 +2345,10 @@ syncChatInputSvgOutline();
     active.turns = deepClone(state.session.turns || { initialTurns: 10 });
     active.turns_used = Number(state.session.turns_used || 0) || 0;
     active.turn_budget = Number(state.session.turn_budget || active.turns.initialTurns || 10) || 10;
-    active.history = { messages: deepClone(state.session.history?.messages || []) };
+    if (!state.session.history || !Array.isArray(state.session.history.messages)) {
+      state.session.history = { messages: [] };
+    }
+    active.history = state.session.history;
     active.updatedAt = new Date().toISOString();
   }
 
@@ -2872,9 +2631,24 @@ syncChatInputSvgOutline();
     return clean + "/completions";
   }
 
-  async function postChatMessages(msgsSlice) {
-    const { baseUrl, model, samp, headers } = getProviderAuth();
-    const url = chatEndpointFromBase(baseUrl);
+  async function streamIntoCard(targetIdx, prefixText, fullText) {
+    if (!fullText) return;
+    const msgBox = document.getElementById("messages");
+    const mdEl = msgBox ? msgBox.querySelector('.msg[data-msg-index="' + targetIdx + '"] .md') : null;
+    if (!mdEl) return;
+    const chunkSize = Math.max(2, Math.ceil(fullText.length / 45));
+    const steps = Math.max(1, Math.ceil(fullText.length / chunkSize));
+    for (let i = 1; i <= steps; i++) {
+      const partial = prefixText + fullText.slice(0, i * chunkSize);
+      mdEl.innerHTML = renderMarkdown(partial);
+      if (i < steps) {
+        await new Promise(r => setTimeout(r, 24));
+      }
+    }
+  }
+
+  async function postChatMessages(msgsSlice, mode = "next", extra = {}) {
+    ensureMultiChatStore();
     const messages = [];
     const sys = typeof buildEffectiveSystemMessage === "function" ? buildEffectiveSystemMessage() : "";
     if (sys && sys.trim()) messages.push({ role: "system", content: sys.trim() });
@@ -2882,69 +2656,66 @@ syncChatInputSvgOutline();
       if (!m || !m.role) continue;
       messages.push({ role: String(m.role), content: typeof m.content === "string" ? m.content : String(m.content ?? "") });
     }
-    const body = { model, messages, stream: false };
-    if (samp.temperature !== undefined) body.temperature = samp.temperature;
-    if (samp.top_p !== undefined) body.top_p = samp.top_p;
-    if (samp.max_tokens !== undefined) body.max_tokens = samp.max_tokens;
-    if (samp.presence_penalty !== undefined) body.presence_penalty = samp.presence_penalty;
-    if (samp.frequency_penalty !== undefined) body.frequency_penalty = samp.frequency_penalty;
 
-    const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+    const r = await authedFetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({
+        session_id: getActiveSessionId(),
+        mode: mode,
+        messages: messages
+      }, extra || {}))
+    });
     if (!r.ok) {
       const t = await r.text().catch(() => "");
-      throw new Error("HTTP " + r.status + (t ? ": " + t.slice(0, 250) : ""));
+      let errMsg = "HTTP " + r.status;
+      try {
+        const ej = JSON.parse(t);
+        if (ej && ej.error) errMsg = ej.error;
+      } catch (_) {
+        if (t) errMsg += ": " + t.slice(0, 250);
+      }
+      throw new Error(errMsg);
     }
     const data = await r.json();
-    const mObj = data?.choices?.[0]?.message || {};
-    return unpackTextAndThinking(
-      mObj.content ?? data?.message?.content ?? data?.response ?? "",
-      mObj.reasoning_content ?? mObj.reasoning ?? data?.reasoning_content ?? ""
-    );
+    return unpackTextAndThinking(data?.reply ?? "", data?.reasoning ?? "");
   }
 
   async function doContinueMessage(idx, btn) {
     ensureMultiChatStore();
-    const msgs = state.session.history.messages;
+    const initMsgs = state.session.history.messages;
+    if (!initMsgs[idx]) return;
     const statusEl = document.getElementById("chat-status");
-    const { baseUrl, model, samp, headers } = getProviderAuth();
-    const url = completionsEndpointFromBase(baseUrl);
+    const targetRole = String(initMsgs[idx].role || "assistant");
+    const orig = String(initMsgs[idx].content ?? "");
+    const priorSlice = initMsgs.slice(0, idx).map((m) => ({ role: m.role, content: m.content }));
 
-    const lines = [];
-    const sys = typeof buildEffectiveSystemMessage === "function" ? buildEffectiveSystemMessage() : "";
-    if (sys && sys.trim()) lines.push("System: " + sys.trim());
-    for (const m of msgs.slice(0, idx + 1)) {
-      lines.push(String(m.role || "user").toUpperCase() + ": " + String(m.content ?? ""));
-    }
-
-    const body = { model, prompt: lines.join("\n\n"), stream: false };
-    if (samp.temperature !== undefined) body.temperature = samp.temperature;
-    if (samp.top_p !== undefined) body.top_p = samp.top_p;
-    if (samp.max_tokens !== undefined) body.max_tokens = samp.max_tokens;
-
-    const orig = String(msgs[idx].content ?? "");
-    if (statusEl) statusEl.textContent = "Continuing msg #" + idx + " via /completions...";
+    if (statusEl) statusEl.textContent = "Continuing msg #" + idx + "...";
     if (btn) btn.dataset.busy = "1";
     try {
-      const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
-      if (!r.ok) {
-        const t = await r.text().catch(() => "");
-        throw new Error("HTTP " + r.status + (t ? ": " + t.slice(0, 250) : ""));
-      }
-      const data = await r.json();
-      const raw = data?.choices?.[0]?.text ?? data?.choices?.[0]?.message?.content ?? data?.text ?? data?.response ?? "";
-      const unpacked = unpackTextAndThinking(raw, data?.choices?.[0]?.reasoning_content || "");
-      msgs[idx].content = orig + unpacked.visible;
-      if (unpacked.thinking) {
-        msgs[idx]._debugMeta = Object.assign(
-          { thinking: "", toolCalls: [], logs: [], hasError: false },
-          msgs[idx]._debugMeta || {},
-          { thinking: [msgs[idx]._debugMeta?.thinking, unpacked.thinking].filter(Boolean).join("\n\n---\n\n") }
-        );
+      const unpacked = await postChatMessages(priorSlice, "continue", {
+        target_content: orig,
+        target_role: targetRole
+      });
+      await streamIntoCard(idx, orig, unpacked.visible);
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[idx]) {
+        curMsgs[idx].content = orig + unpacked.visible;
+        if (unpacked.thinking) {
+          curMsgs[idx]._debugMeta = Object.assign(
+            { thinking: "", toolCalls: [], logs: [], hasError: false },
+            curMsgs[idx]._debugMeta || {},
+            { thinking: [curMsgs[idx]._debugMeta?.thinking, unpacked.thinking].filter(Boolean).join("\n\n---\n\n") }
+          );
+        }
       }
       saveState();
       if (statusEl) statusEl.textContent = "Ready";
     } catch (err) {
-      msgs[idx].content = orig + "\n\n**Continue error:** " + (err?.message || String(err));
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[idx]) {
+        curMsgs[idx].content = orig + "\n\n**Continue error:** " + (err?.message || String(err));
+      }
       saveState();
       if (statusEl) statusEl.textContent = "Error";
     } finally {
@@ -2954,13 +2725,12 @@ syncChatInputSvgOutline();
 
   async function doNextMessage(idx, btn) {
     ensureMultiChatStore();
-    const msgs = state.session.history.messages;
+    const initMsgs = state.session.history.messages;
     const statusEl = document.getElementById("chat-status");
-    const slice = msgs.slice(0, idx + 1).map((m) => ({ role: m.role, content: m.content }));
-    slice.push({ role: "user", content: "Write the next message in this conversation now." });
+    const slice = initMsgs.slice(0, idx + 1).map((m) => ({ role: m.role, content: m.content }));
 
     const insertAt = idx + 1;
-    msgs.splice(insertAt, 0, {
+    initMsgs.splice(insertAt, 0, {
       role: "assistant",
       content: "Writing next message...",
       timestamp: new Date().toISOString(),
@@ -2970,17 +2740,20 @@ syncChatInputSvgOutline();
     if (statusEl) statusEl.textContent = "Generating next message...";
     if (btn) btn.dataset.busy = "1";
     try {
-      const unpacked = await postChatMessages(slice);
-      if (msgs[insertAt]) {
-        msgs[insertAt].content = unpacked.visible;
-        msgs[insertAt]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
+      const unpacked = await postChatMessages(slice, "next");
+      await streamIntoCard(insertAt, "", unpacked.visible);
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[insertAt]) {
+        curMsgs[insertAt].content = unpacked.visible;
+        curMsgs[insertAt]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
       }
       saveState();
       if (statusEl) statusEl.textContent = "Ready";
     } catch (err) {
-      if (msgs[insertAt]) {
-        msgs[insertAt].content = "**Next error:** " + (err?.message || String(err));
-        msgs[insertAt]._debugMeta = { thinking: "", toolCalls: [], logs: [String(err)], hasError: true };
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[insertAt]) {
+        curMsgs[insertAt].content = "**Next error:** " + (err?.message || String(err));
+        curMsgs[insertAt]._debugMeta = { thinking: "", toolCalls: [], logs: [String(err)], hasError: true };
       }
       saveState();
       if (statusEl) statusEl.textContent = "Error";
@@ -2991,11 +2764,11 @@ syncChatInputSvgOutline();
 
   async function doUserResend(idx, btn) {
     ensureMultiChatStore();
-    const msgs = state.session.history.messages;
+    const initMsgs = state.session.history.messages;
     const statusEl = document.getElementById("chat-status");
-    const slice = msgs.slice(0, idx + 1).map((m) => ({ role: m.role, content: m.content }));
+    const slice = initMsgs.slice(0, idx + 1).map((m) => ({ role: m.role, content: m.content }));
     const insertAt = idx + 1;
-    msgs.splice(insertAt, 0, {
+    initMsgs.splice(insertAt, 0, {
       role: "assistant",
       content: "Re-sending from this message...",
       timestamp: new Date().toISOString(),
@@ -3005,17 +2778,20 @@ syncChatInputSvgOutline();
     if (statusEl) statusEl.textContent = "Re-sending from msg #" + idx + "...";
     if (btn) btn.dataset.busy = "1";
     try {
-      const unpacked = await postChatMessages(slice);
-      if (msgs[insertAt]) {
-        msgs[insertAt].content = unpacked.visible;
-        msgs[insertAt]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
+      const unpacked = await postChatMessages(slice, "resend");
+      await streamIntoCard(insertAt, "", unpacked.visible);
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[insertAt]) {
+        curMsgs[insertAt].content = unpacked.visible;
+        curMsgs[insertAt]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
       }
       saveState();
       if (statusEl) statusEl.textContent = "Ready";
     } catch (err) {
-      if (msgs[insertAt]) {
-        msgs[insertAt].content = "**Re-send error:** " + (err?.message || String(err));
-        msgs[insertAt]._debugMeta = { thinking: "", toolCalls: [], logs: [String(err)], hasError: true };
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[insertAt]) {
+        curMsgs[insertAt].content = "**Re-send error:** " + (err?.message || String(err));
+        curMsgs[insertAt]._debugMeta = { thinking: "", toolCalls: [], logs: [String(err)], hasError: true };
       }
       saveState();
       if (statusEl) statusEl.textContent = "Error";
@@ -3026,26 +2802,31 @@ syncChatInputSvgOutline();
 
   async function doAssistantRerun(idx, btn) {
     ensureMultiChatStore();
-    const msgs = state.session.history.messages;
+    const initMsgs = state.session.history.messages;
     const statusEl = document.getElementById("chat-status");
-    const slice = msgs.slice(0, idx).map((m) => ({ role: m.role, content: m.content }));
-    const prev = msgs[idx]?.content ?? "";
-    msgs[idx].content = "Re-running response in current context...";
+    const slice = initMsgs.slice(0, idx).map((m) => ({ role: m.role, content: m.content }));
+    const prev = initMsgs[idx]?.content ?? "";
+    if (initMsgs[idx]) {
+      initMsgs[idx].content = "Re-running response in current context...";
+    }
     saveState();
     if (statusEl) statusEl.textContent = "Re-running msg #" + idx + "...";
     if (btn) btn.dataset.busy = "1";
     try {
-      const unpacked = await postChatMessages(slice);
-      if (msgs[idx]) {
-        msgs[idx].content = unpacked.visible;
-        msgs[idx]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
+      const unpacked = await postChatMessages(slice, "rerun");
+      await streamIntoCard(idx, "", unpacked.visible);
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[idx]) {
+        curMsgs[idx].content = unpacked.visible;
+        curMsgs[idx]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
       }
       saveState();
       if (statusEl) statusEl.textContent = "Ready";
     } catch (err) {
-      if (msgs[idx]) {
-        msgs[idx].content = "**Re-run error:** " + (err?.message || String(err)) + (prev ? "\n\n" + prev : "");
-        msgs[idx]._debugMeta = { thinking: "", toolCalls: [], logs: [String(err)], hasError: true };
+      const curMsgs = state.session.history.messages;
+      if (curMsgs[idx]) {
+        curMsgs[idx].content = "**Re-run error:** " + (err?.message || String(err)) + (prev ? "\n\n" + prev : "");
+        curMsgs[idx]._debugMeta = { thinking: "", toolCalls: [], logs: [String(err)], hasError: true };
       }
       saveState();
       if (statusEl) statusEl.textContent = "Error";
@@ -3212,6 +2993,7 @@ syncChatInputSvgOutline();
   }
 
   async function autoGenerateTitleForChat(chatId, firstUserText) {
+    return;
     ensureMultiChatStore();
     const chat = state.session.chats.find(c => c.id === chatId);
     if (!chat || chat.autoTitled || chat.titleLocked) return;

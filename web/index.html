@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ss WebUI</title>
+  <title>Commune WebUI</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -645,13 +645,19 @@
       padding: 10px;
       background: var(--panel);
     }
-  </style>
+    @keyframes commune-msg-slide-in {
+    0% { opacity: 0; transform: translateY(28px) scale(0.96); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .msg.commune-just-sent { animation: commune-msg-slide-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+</style>
 </head>
 <body class="auth-locked">
   <div id="app-shell">
     <header>
       <div class="brand">
-        <span>ss WebUI</span>
+        <span>Commune WebUI</span>
+        <span class="badge" id="commune-version-badge">v0.0.1</span>
         <span class="badge" id="active-provider-badge">no endpoint</span>
         <span class="badge" id="active-skills-badge">0 skills in use</span>
       </div>
@@ -767,11 +773,11 @@
                 <button id="big-save-btn" type="button" disabled onclick="openSaveConfirmModal()">SAVE</button>
               </div>
             </div>
-            <div class="small" id="settings-fetch-status">Syncing with server &amp; config.lua.default...</div>
+            <div class="small" id="settings-fetch-status">Synced with server (commune.json)</div>
           </div>
 <div id="settings-panel-config" class="stack">
 
-            <div class="small" id="settings-fetch-status">Syncing with server &amp; config.lua.default...</div>
+            <div class="small" id="settings-fetch-status">Synced with server (commune.json)</div>
           </div>
 
           <div id="dynamic-config-sections" class="stack"></div>
@@ -846,7 +852,7 @@
       <div class="small" style="line-height:1.45;">
         Enter your <code>ss</code> daemon bearer token (from <code>~/.ss/daemon.token</code> or <code>?token=...</code>) to unlock the WebUI.
       </div>
-      <input id="daemon-token-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste daemon token..." />
+      <input id="daemon-token-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste daemon token..." onkeydown="if(event.key==='Enter'){event.preventDefault();submitDaemonToken();}" />
       <div class="small" id="auth-gate-error" style="color:#fca5a5;"></div>
       <button id="daemon-token-submit" type="button" class="primary" onclick="submitDaemonToken()">Unlock WebUI</button>
     </div>

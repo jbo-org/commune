@@ -1,0 +1,125 @@
+# Commune HTTP request dispatcher (handles /health, static WebUI, and /api/*).
+# Expects `message`, `total`, `headerend`, `peer`, `chunk`, `watch` from receive.jbo.
+
+# Extract method and path from request line.
+lineend = 0.
+cabna lineend < headerend && message[lineend] != 13 gasnu
+    lineend = lineend + 1.
+fanmo cabna.
+
+sp1 = 0.
+cabna sp1 < lineend && message[sp1] != 32 gasnu
+    sp1 = sp1 + 1.
+fanmo cabna.
+
+sp2 = sp1 + 1.
+cabna sp2 < lineend && message[sp2] != 32 gasnu
+    sp2 = sp2 + 1.
+fanmo cabna.
+
+is_health = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 == 8 && message[sp1 + 1] == 47 && message[sp1 + 2] == 104 && message[sp1 + 3] == 101 && message[sp1 + 4] == 97 && message[sp1 + 5] == 108 && message[sp1 + 6] == 116 && message[sp1 + 7] == 104.
+
+ganai is_health gi
+    resp_str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 14\r\nConnection: close\r\n\r\n{\"status\":200}".
+    sent = send(peer, resp_str, strlen(resp_str), nosignal).
+fanmo ganai.
+
+ganai is_health == 0 gi
+    is_root = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 == 2 && message[sp1 + 1] == 47.
+    is_appjs = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 == 8 && message[sp1 + 1] == 47 && message[sp1 + 2] == 97 && message[sp1 + 3] == 112 && message[sp1 + 4] == 112 && message[sp1 + 5] == 46 && message[sp1 + 6] == 106 && message[sp1 + 7] == 115.
+
+    ganai is_root gi
+        f = fopen("web/index.html", "r").
+        ganai f != 0 gi
+            hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".
+            s0 = send(peer, hdr, strlen(hdr), nosignal).
+            n = fread(chunk, 1, 4096, f).
+            cabna n > 0 gasnu
+                s1 = send(peer, chunk, n, nosignal).
+                n = fread(chunk, 1, 4096, f).
+            fanmo cabna.
+            rc = fclose(f).
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai is_appjs gi
+        f = fopen("web/app.js", "r").
+        ganai f != 0 gi
+            hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/javascript; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".
+            s0 = send(peer, hdr, strlen(hdr), nosignal).
+            n = fread(chunk, 1, 4096, f).
+            cabna n > 0 gasnu
+                s1 = send(peer, chunk, n, nosignal).
+                n = fread(chunk, 1, 4096, f).
+            fanmo cabna.
+            rc = fclose(f).
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai is_root == 0 && is_appjs == 0 gi
+        # Parse Content-Length if present so large or multi-packet POST bodies are read completely.
+        clen = 0.
+        hcur = lineend + 2.
+        cabna headerend > 0 && hcur + 15 < headerend gasnu
+            ganai .http .lower(message[hcur]) == 99 && .http .lower(message[hcur + 1]) == 111 && .http .lower(message[hcur + 2]) == 110 && .http .lower(message[hcur + 3]) == 116 && .http .lower(message[hcur + 4]) == 101 && .http .lower(message[hcur + 5]) == 110 && .http .lower(message[hcur + 6]) == 116 && message[hcur + 7] == 45 && .http .lower(message[hcur + 8]) == 108 && .http .lower(message[hcur + 9]) == 101 && .http .lower(message[hcur + 10]) == 110 && .http .lower(message[hcur + 11]) == 103 && .http .lower(message[hcur + 12]) == 116 && .http .lower(message[hcur + 13]) == 104 && message[hcur + 14] == 58 gi
+                vcur = hcur + 15.
+                cabna vcur < headerend && (message[vcur] == 32 || message[vcur] == 9) gasnu
+                    vcur = vcur + 1.
+                fanmo cabna.
+                clen = 0.
+                cabna vcur < headerend && message[vcur] >= 48 && message[vcur] <= 57 gasnu
+                    clen = clen * 10 + (message[vcur] - 48).
+                    vcur = vcur + 1.
+                fanmo cabna.
+            fanmo ganai.
+            cabna hcur < headerend && message[hcur] != 10 gasnu
+                hcur = hcur + 1.
+            fanmo cabna.
+            hcur = hcur + 1.
+        fanmo cabna.
+
+        # Write raw request + any remaining body bytes to /tmp/commune_req.bin.
+        req_f = fopen("/tmp/commune_req.bin", "w").
+        ganai req_f != 0 gi
+            i = 0.
+            cabna i < total gasnu
+                ffi_write_i32(chunk, 0, message[i]).
+                w = fwrite(chunk, 1, 1, req_f).
+                i = i + 1.
+            fanmo cabna.
+            have_body = 0.
+            ganai headerend > 0 && total >= headerend gi
+                have_body = total - headerend.
+            fanmo ganai.
+            reading_body = headerend > 0 && have_body < clen.
+            body_deadline = time(null) + 10.
+            cabna reading_body && have_body < clen gasnu
+                bready = .socket .readable(watch, peer, 1000).
+                reading_body = bready > 0 && time(null) < body_deadline.
+                ganai reading_body gi
+                    want = clen - have_body.
+                    ganai want > 4096 gi
+                        want = 4096.
+                    fanmo ganai.
+                    bgot = recv(peer, chunk, want, 0).
+                    reading_body = bgot > 0.
+                    ganai bgot > 0 gi
+                        bw = fwrite(chunk, 1, bgot, req_f).
+                        have_body = have_body + bgot.
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo cabna.
+            rc = fclose(req_f).
+        fanmo ganai.
+        rc_sys = system("python3 -c 'import sys, pathlib; raw=pathlib.Path(\"/tmp/commune_req.bin\").read_bytes(); hdr,_,body=raw.partition(b\"\\r\\n\\r\\n\"); line=hdr.split(b\"\\r\\n\")[0].decode(\"utf-8\",\"replace\").split(\" \"); m=line[0] if len(line)>0 else \"GET\"; p=line[1] if len(line)>1 else \"/\"; pathlib.Path(\"/tmp/commune_body.txt\").write_bytes(body); import subprocess; subprocess.run([\"python3\",\"src/api_handler.py\",m,p,\"/tmp/commune_body.txt\",\"/tmp/commune_resp.http\"])'").
+        resp_f = fopen("/tmp/commune_resp.http", "r").
+        ganai resp_f != 0 gi
+            n = fread(chunk, 1, 4096, resp_f).
+            cabna n > 0 gasnu
+                s1 = send(peer, chunk, n, nosignal).
+                n = fread(chunk, 1, 4096, resp_f).
+            fanmo cabna.
+            rc = fclose(resp_f).
+        fanmo ganai.
+    fanmo ganai.
+fanmo ganai.

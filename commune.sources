@@ -10,3 +10,6 @@ packages/commune/permissions.jbo
 packages/commune/http_routes.jbo
 packages/commune/deepinfra_client.jbo
 packages/commune/webui_permissions.jbo
+packages/commune/rag_vectors.jbo
+packages/commune/rag_storage.jbo
+packages/commune/rag_hierarchy.jbo

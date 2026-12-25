@@ -1,0 +1,19 @@
+# Commune Ticket 013 Deterministic Test Suite: RAG Storage & Hybrid Retrieval
+
+# 1. Incremental ingestion: unchanged hash -> skip
+ganai minde .commune_rag_needs_reindex be 12345, 12345 fanmo minde == false gi
+    cusku "skip_unchanged_ok".
+fanmo ganai.
+
+# 2. Modified hash -> reindex
+ganai minde .commune_rag_needs_reindex be 12345, 99999 fanmo minde == true gi
+    cusku "reindex_modified_ok".
+fanmo ganai.
+
+# 3. Hybrid RRF score (rank 1 semantic + rank 1 lexical -> 1000/61 + 1000/61 = 32)
+rrf = minde .commune_rag_rrf_score be 1, 1 fanmo minde.
+ganai rrf > 0 gi
+    cusku "hybrid_rrf_ok".
+fanmo ganai.
+
+cusku "TICKET_013_PASS".

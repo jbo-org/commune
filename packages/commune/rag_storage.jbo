@@ -1,0 +1,18 @@
+# Commune Ticket 013: RAG SQLite Storage (.rag.sqlite), Ingestion & Hybrid Retrieval
+
+stura .rag_collection
+    ckaji .id klesi du u32.
+    ckaji .chunker_version klesi du u32.  # 1 = declaration-boundary heuristic
+    ckaji .doc_count klesi du u32.
+    ckaji .chunk_count klesi du u32.
+fanmo stura.
+
+# Incremental ingestion: skip re-embedding when content_hash is unchanged
+fancu .commune_rag_needs_reindex sepi .old_hash du namcu e .new_hash du namcu jalge jetnu gasnu
+    xruti (.old_hash != .new_hash).
+fanmo fancu
+
+# Hybrid retrieval score (Reciprocal Rank Fusion scaled by 1000, k=60)
+fancu .commune_rag_rrf_score sepi .rank_sem du namcu e .rank_lex du namcu jalge namcu gasnu
+    xruti (1000 / (60 + .rank_sem)) + (1000 / (60 + .rank_lex)).
+fanmo fancu

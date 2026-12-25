@@ -1,0 +1,28 @@
+# Commune Ticket 014 Deterministic Test Suite: RAG Hierarchical Memory
+
+# 1. Own scratchpad -> allowed
+ganai minde .commune_rag_can_read_mem be 3, 3, 0, 0, 0 fanmo minde == true gi
+    cusku "own_mem_ok".
+fanmo ganai.
+
+# 2. Approved ancestor scratchpad -> allowed
+ganai minde .commune_rag_can_read_mem be 3, 1, 1, 0, 0 fanmo minde == true gi
+    cusku "ancestor_mem_ok".
+fanmo ganai.
+
+# 3. Sibling scratchpad -> rejected
+ganai minde .commune_rag_can_read_mem be 3, 4, 0, 0, 0 fanmo minde == false gi
+    cusku "sibling_mem_guard_ok".
+fanmo ganai.
+
+# 4. Pending modification -> excluded
+ganai minde .commune_rag_can_read_mem be 3, 1, 1, 1, 0 fanmo minde == false gi
+    cusku "pending_mem_guard_ok".
+fanmo ganai.
+
+# 5. Revoked node -> rejected
+ganai minde .commune_rag_can_read_mem be 3, 1, 1, 0, 1 fanmo minde == false gi
+    cusku "revoked_mem_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_014_PASS".

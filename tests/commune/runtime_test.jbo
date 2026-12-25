@@ -1,0 +1,77 @@
+# Commune Ticket 005 Deterministic Test Suite: Agent Runtime, Roles & N-of-M Governance
+
+# 1. Define three arbitrary roles (no occupational classes)
+cnino .role_config role_a.
+role_a.role_id = 1.
+role_a.perm_mask = 3.
+role_a.context_limit = 32768.
+role_a.persistent_mem = 1.
+role_a.temp_milli = 300.
+role_a.max_tokens = 4096.
+
+cnino .role_config role_b.
+role_b.role_id = 2.
+role_b.perm_mask = 1.
+role_b.context_limit = 8192.
+role_b.persistent_mem = 0.
+role_b.temp_milli = 900.
+role_b.max_tokens = 2048.
+
+# 2. Instantiate agents sharing/swapping roles with isolated private memory & independent providers
+cnino .agent_instance agent_1.
+agent_1.agent_id = 101.
+agent_1.role_id = role_a.role_id.
+agent_1.provider_id = 0.
+agent_1.model_id = 1.
+agent_1.state = 1.
+agent_1.private_mem_id = 1001.
+
+cnino .agent_instance agent_2.
+agent_2.agent_id = 102.
+agent_2.role_id = role_a.role_id.
+agent_2.provider_id = 1.
+agent_2.model_id = 2.
+agent_2.state = 1.
+agent_2.private_mem_id = 1002.
+
+ganai agent_1.private_mem_id != agent_2.private_mem_id gi
+    cusku "isolated_memory_ok".
+fanmo ganai.
+
+# Swap role without changing agent_id
+agent_2.role_id = role_b.role_id.
+ganai agent_2.agent_id == 102 gi
+    cusku "role_reassign_ok".
+fanmo ganai.
+
+# 3. Capability permission check
+ganai minde .commune_has_permission be role_a.perm_mask, 2 fanmo minde == true gi
+    cusku "permission_allow_ok".
+fanmo ganai.
+
+ganai minde .commune_has_permission be role_b.perm_mask, 2 fanmo minde == false gi
+    cusku "permission_deny_ok".
+fanmo ganai.
+
+# 4. N-of-M governance (2-of-2 approval) & circular dependency guard
+cnino .governance_policy pol.
+pol.subject_id = 103.
+pol.required_approvals = 2.
+pol.current_approvals = 1.
+pol.approved = 0.
+
+ganai minde .commune_check_nofm_approval be pol.current_approvals, pol.required_approvals fanmo minde == false gi
+    cusku "nofm_pending_ok".
+fanmo ganai.
+
+pol.current_approvals = 2.
+ganai minde .commune_check_nofm_approval be pol.current_approvals, pol.required_approvals fanmo minde == true gi
+    pol.approved = 1.
+    cusku "nofm_approved_ok".
+fanmo ganai.
+
+ganai minde .commune_no_circular_approval be pol.subject_id, pol.subject_id fanmo minde == false gi
+    cusku "circular_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_005_PASS".

@@ -1,0 +1,17 @@
+# POSIX stdio and same-directory publication. Include a libc profile once.
+bartu_fancu libc strlen str -> u64.
+bartu_fancu libc strcpy ptr str -> ptr.
+bartu_fancu libc fopen str str -> ptr.
+bartu_fancu libc fdopen i32 str -> ptr.
+bartu_fancu libc fclose ptr -> i32.
+bartu_fancu libc fflush ptr -> i32.
+bartu_fancu libc fgetc ptr -> i32.
+bartu_fancu libc ferror ptr -> i32.
+bartu_fancu libc feof ptr -> i32.
+bartu_fancu libc fread ptr u64 u64 ptr -> u64.
+bartu_fancu libc fwrite ptr u64 u64 ptr -> u64.
+bartu_fancu libc close i32 -> i32.
+bartu_fancu libc fsync i32 -> i32.
+bartu_fancu libc mkstemp ptr -> i32.
+bartu_fancu libc link ptr str -> i32.
+bartu_fancu libc unlink ptr -> i32.

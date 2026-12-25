@@ -1,0 +1,8 @@
+passed = scryptvalid && derivedused == derivedsize.
+fixtureIndex = 0.
+cabna fixtureIndex < derivedsize gasnu
+    passed = passed && derived[fixtureIndex] == expected[fixtureIndex].
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+passed = passed && derived[derivedsize] == 0.
+passed.

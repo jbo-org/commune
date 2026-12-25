@@ -1,0 +1,20 @@
+# RFC 7914 section 10.
+cnino liste expected vasru 32 i32.
+expected[0] = -1816015751. expected[1] = -890528414. expected[2] = 1879801604. expected[3] = -1225372832.
+expected[4] = 1256055596. expected[5] = 1440949910. expected[6] = -1738408710. expected[7] = 1177283302.
+expected[8] = 1729332437. expected[9] = 699439419. expected[10] = 1472423382. expected[11] = 649338720.
+expected[12] = -1141591392. expected[13] = -1611792222. expected[14] = -1680784630. expected[15] = 1906055767.
+expected[16] = -431877649. expected[17] = 1864784477. expected[18] = 746834653. expected[19] = 2091556837.
+expected[20] = -241431636. expected[21] = -889246786. expected[22] = -301920976. expected[23] = -1004964296.
+expected[24] = 1157436078. expected[25] = -1610354120. expected[26] = 2126832100. expected[27] = 528880835.
+expected[28] = -880308146. expected[29] = 1751791923. expected[30] = -755373965. expected[31] = -1907647917.
+fixtureIndex = 0.
+cabna scryptvalid && fixtureIndex < 128 gasnu
+    fixtureWord = (fixtureIndex - fixtureIndex % 4) / 4.
+    fixtureByte = (expected[fixtureWord] >> (8 * (fixtureIndex % 4))) & 255.
+    scryptvalid = ffi_read_u8(scryptBlocks, fixtureIndex) == fixtureByte.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+ffi_free(scryptBlocks).
+ffi_free(scryptTable).
+scryptvalid.

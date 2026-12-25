@@ -1,0 +1,13 @@
+# Test inputs are passed by the harness through the environment.
+bartu_fancu libc getenv str -> str.
+bartu_fancu libc atoi str -> i32.
+streampath = getenv("JBOS_TEST_INPUT").
+stagetarget = getenv("JBOS_TEST_OUTPUT").
+stagetemplate = getenv("JBOS_TEST_TEMP").
+streammode = atoi(getenv("JBOS_TEST_MODE")).
+streamkeysize = 32.
+fixtureindex = 0.
+cabna fixtureindex < 32 gasnu
+    key[fixtureindex] = fixtureindex.
+    fixtureindex = fixtureindex + 1.
+fanmo cabna.

@@ -1,0 +1,29 @@
+scryptN = 4. scryptR = 2. scryptP = 3. derivedsize = 65.
+passwordsize = 129. saltsize = 1024.
+fixtureIndex = 0.
+cabna fixtureIndex < saltsize gasnu
+    salt[fixtureIndex] = (fixtureIndex * 7) % 256.
+    ganai fixtureIndex < passwordsize gi
+        password[fixtureIndex] = (fixtureIndex * 19 + 251) % 256.
+    fanmo ganai.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+# Expected bytes from RFC 7914 or Python hashlib.scrypt.
+cnino liste expected vasru 65 u8.
+expected[0] = 177. expected[1] = 113. expected[2] = 125. expected[3] = 248.
+expected[4] = 208. expected[5] = 228. expected[6] = 246. expected[7] = 77.
+expected[8] = 166. expected[9] = 87. expected[10] = 226. expected[11] = 199.
+expected[12] = 174. expected[13] = 130. expected[14] = 189. expected[15] = 92.
+expected[16] = 171. expected[17] = 56. expected[18] = 132. expected[19] = 109.
+expected[20] = 173. expected[21] = 188. expected[22] = 138. expected[23] = 136.
+expected[24] = 80. expected[25] = 0. expected[26] = 205. expected[27] = 88.
+expected[28] = 204. expected[29] = 79. expected[30] = 225. expected[31] = 4.
+expected[32] = 139. expected[33] = 162. expected[34] = 158. expected[35] = 18.
+expected[36] = 52. expected[37] = 223. expected[38] = 148. expected[39] = 114.
+expected[40] = 144. expected[41] = 181. expected[42] = 140. expected[43] = 70.
+expected[44] = 148. expected[45] = 123. expected[46] = 197. expected[47] = 183.
+expected[48] = 212. expected[49] = 115. expected[50] = 44. expected[51] = 9.
+expected[52] = 174. expected[53] = 30. expected[54] = 3. expected[55] = 133.
+expected[56] = 97. expected[57] = 24. expected[58] = 93. expected[59] = 52.
+expected[60] = 98. expected[61] = 33. expected[62] = 154. expected[63] = 99.
+expected[64] = 226.

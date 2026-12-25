@@ -1,0 +1,25 @@
+scryptN = 2. scryptR = 17. scryptP = 2. derivedsize = 33.
+passwordsize = 64. saltsize = 7.
+fixtureIndex = 0.
+cabna fixtureIndex < passwordsize gasnu
+    password[fixtureIndex] = 65.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+salt[0] = 99.
+salt[1] = 104.
+salt[2] = 117.
+salt[3] = 110.
+salt[4] = 107.
+salt[5] = 101.
+salt[6] = 100.
+# Expected bytes from RFC 7914 or Python hashlib.scrypt.
+cnino liste expected vasru 33 u8.
+expected[0] = 116. expected[1] = 110. expected[2] = 93. expected[3] = 18.
+expected[4] = 66. expected[5] = 173. expected[6] = 57. expected[7] = 70.
+expected[8] = 71. expected[9] = 68. expected[10] = 61. expected[11] = 10.
+expected[12] = 119. expected[13] = 90. expected[14] = 156. expected[15] = 53.
+expected[16] = 120. expected[17] = 72. expected[18] = 199. expected[19] = 157.
+expected[20] = 54. expected[21] = 104. expected[22] = 4. expected[23] = 37.
+expected[24] = 100. expected[25] = 218. expected[26] = 105. expected[27] = 199.
+expected[28] = 163. expected[29] = 195. expected[30] = 103. expected[31] = 234.
+expected[32] = 237.

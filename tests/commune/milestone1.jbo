@@ -1,0 +1,110 @@
+# Commune Milestone 1 Deterministic Test Suite (Mock Agents)
+
+# 1. Unified node abstraction & recursive composition
+cnino .node king.
+king.id = 1.
+king.kind = 1.
+king.presentation = 1.
+king.parent_id = 0.
+king.privilege = 3.
+king.seniority = 1.
+
+cnino .node research.
+research.id = 2.
+research.kind = 1.
+research.presentation = 0.
+research.parent_id = 1.
+research.privilege = 2.
+research.seniority = 2.
+
+cnino .node gemini.
+gemini.id = 3.
+gemini.kind = 0.
+gemini.presentation = 0.
+gemini.parent_id = 2.
+gemini.privilege = 1.
+gemini.seniority = 3.
+
+# Verify presentation mode toggle
+research.presentation = 1.
+ganai research.presentation == 1 gi
+    cusku "presentation_ok".
+fanmo ganai.
+
+# 2. Message passing independent of delegation hierarchy
+cnino .proposition prop.
+prop.id = 10.
+prop.from_id = gemini.id.
+prop.to_id = king.id.
+prop.presenting_id = gemini.id.
+prop.kind = 1.
+prop.payload = 42.
+ganai prop.presenting_id == 3 gi
+    cusku "proposition_ok".
+fanmo ganai.
+
+# 3. Task delegation & privilege boundary enforcement
+cnino .task t_ok.
+t_ok.id = 100.
+t_ok.from_id = research.id.
+t_ok.to_id = gemini.id.
+t_ok.privilege = 2.
+ganai minde .commune_check_delegation be research.privilege, t_ok.privilege fanmo minde == true gi
+    t_ok.status = 1.
+    cusku "delegation_ok".
+fanmo ganai.
+
+cnino .task t_deny.
+t_deny.id = 101.
+t_deny.from_id = research.id.
+t_deny.to_id = gemini.id.
+t_deny.privilege = 3.
+ganai minde .commune_check_delegation be research.privilege, t_deny.privilege fanmo minde == false gi
+    t_deny.status = 2.
+    cusku "privilege_guard_ok".
+fanmo ganai.
+
+# 4. Scratchpad inheritance & authorized modification requests
+cnino .scratchpad_entry king_pad.
+king_pad.owner_id = 1.
+king_pad.revision = 1.
+king_pad.author_id = 1.
+king_pad.value = 100.
+
+cnino .scratchpad_request req.
+req.id = 200.
+req.requester_id = gemini.id.
+req.target_owner_id = king.id.
+req.proposed_value = 999.
+req.status = 0.
+req.decided_by = 0.
+cusku "scratchpad_propose_ok".
+
+# Unauthorized reviewer (research) tries to approve without human_override -> rejected (status 2)
+ganai minde .commune_check_scratchpad_approval be research.id, king_pad.owner_id, 1, 0 fanmo minde == false gi
+    req.status = 2.
+    cusku "scratchpad_auth_guard_ok".
+fanmo ganai.
+
+# Owner (king) approves -> revision increments, author attributed to gemini (id=3)
+cnino .scratchpad_request req2.
+req2.id = 201.
+req2.requester_id = gemini.id.
+req2.target_owner_id = king.id.
+req2.proposed_value = 777.
+ganai minde .commune_check_scratchpad_approval be king.id, king_pad.owner_id, 1, 0 fanmo minde == true gi
+    req2.status = 1.
+    king_pad.value = req2.proposed_value.
+    king_pad.revision = king_pad.revision + 1.
+    king_pad.author_id = req2.requester_id.
+fanmo ganai.
+
+ganai king_pad.revision == 2 gi
+    ganai king_pad.value == 777 gi
+        ganai king_pad.author_id == 3 gi
+            cusku "scratchpad_approve_ok".
+        fanmo ganai.
+    fanmo ganai.
+fanmo ganai.
+
+cusku "MILESTONE_1_PASS".

@@ -1,0 +1,29 @@
+passed = valid && used == size.
+passed = passed && output[0] == 253.
+passed = passed && output[1] == 173.
+passed = passed && output[2] == 98.
+passed = passed && output[3] == 18.
+passed = passed && output[4] == 229.
+passed = passed && output[5] == 188.
+passed = passed && output[6] == 232.
+passed = passed && tag[0] == 88.
+passed = passed && tag[1] == 2.
+passed = passed && tag[2] == 114.
+passed = passed && tag[3] == 153.
+passed = passed && tag[4] == 135.
+passed = passed && tag[5] == 24.
+passed = passed && tag[6] == 55.
+passed = passed && tag[7] == 37.
+passed = passed && tag[8] == 235.
+passed = passed && tag[9] == 35.
+passed = passed && tag[10] == 240.
+passed = passed && tag[11] == 170.
+passed = passed && tag[12] == 100.
+passed = passed && tag[13] == 171.
+passed = passed && tag[14] == 254.
+passed = passed && tag[15] == 12.
+index = 0.
+cabna index < size gasnu
+    source[index] = output[index].
+    index = index + 1.
+fanmo cabna.

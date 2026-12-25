@@ -1,0 +1,11 @@
+passed = passed && valid && used == size.
+passed = passed && output[0] == 99.
+passed = passed && output[1] == 111.
+passed = passed && output[2] == 109.
+passed = passed && output[3] == 109.
+passed = passed && output[4] == 117.
+passed = passed && output[5] == 110.
+passed = passed && output[6] == 101.
+tag[0] = tag[0] ^ 1.
+# A failed authentication must not overwrite the output.
+output[0] = 255.

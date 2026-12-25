@@ -1,0 +1,20 @@
+# The caller sets stagecommit only after validating the entire input.
+stageflushed = false.
+ganai stageready gi
+    stageflushed = stagecommit && fflush(stagefile) == 0 && fsync(stagefd) == 0.
+    stageclosed = fclose(stagefile) == 0.
+    stagefile = null.
+    stageflushed = stageflushed && stageclosed.
+fanmo ganai.
+ganai stagefd >= 0 gi
+    ganai stageready == 0 gi
+        stageclosed = close(stagefd) == 0.
+    fanmo ganai.
+    ganai stageflushed gi
+        stagepublished = link(stagepath, stagetarget) == 0.
+    fanmo ganai.
+    stageclean = unlink(stagepath) == 0.
+fanmo ganai.
+ganai stagepath != null gi
+    ffi_free(stagepath).
+fanmo ganai.

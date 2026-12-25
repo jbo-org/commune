@@ -1,0 +1,1 @@
+edmessage[255] = edmessage[255] ^ 1.

@@ -1,0 +1,2 @@
+passed = edvalid == 0.
+passed.

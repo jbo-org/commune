@@ -1,0 +1,4 @@
+# getentropy fills at most 256 bytes per call. Include a UNIX libc profile.
+bartu_fancu libc getentropy ptr u64 -> i32.
+cnino liste randombytes vasru 4096 u8.
+randomsize = 0.

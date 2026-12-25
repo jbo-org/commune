@@ -1,0 +1,10 @@
+# Commune Milestone 1: Unified Node, Composition, and Presentation Modes
+
+stura .node
+    ckaji .id klesi du u32.
+    ckaji .kind klesi du u32.          # 0 = individual, 1 = composite
+    ckaji .presentation klesi du u32.  # 0 = individual, 1 = collective
+    ckaji .parent_id klesi du u32.     # 0 = root (no parent)
+    ckaji .privilege klesi du u32.     # 1 = worker, 2 = supervisor, 3 = coordinator/human
+    ckaji .seniority klesi du u32.     # monotonic joining order
+fanmo stura.

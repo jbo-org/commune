@@ -1,0 +1,7 @@
+fixtureIndex = 0.
+cabna fixtureIndex < 32 gasnu
+    edpublickey[fixtureIndex] = 255.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+edpublickey[0] = 237.
+edpublickey[31] = 127.

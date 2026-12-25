@@ -1,0 +1,2 @@
+passed = scryptvalid == 0 && derivedused == 0 && derived[0] == 0 && derived[1023] == 0.
+passed.

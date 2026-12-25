@@ -1,0 +1,17 @@
+# Use a trusted same-directory template ending in six literal X bytes.
+# stageenabled is a caller-supplied gate, stagefile is private until finish.
+stagefile = null.
+stagefd = -1.
+stagepath = null.
+stageready = false.
+stagepublished = false.
+stageclean = true.
+ganai stageenabled gi
+    stagepath = ffi_alloc(strlen(stagetemplate) + 1).
+    stagecopied = strcpy(stagepath, stagetemplate).
+    stagefd = mkstemp(stagepath).
+    ganai stagefd >= 0 gi
+        stagefile = fdopen(stagefd, "wb").
+        stageready = stagefile != null.
+    fanmo ganai.
+fanmo ganai.

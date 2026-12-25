@@ -1,0 +1,17 @@
+# Commune Tickets 0015 & 0016: Instance Workspace & WebUI Proxy
+
+stura .commune_instance_cfg
+    ckaji .is_root klesi du u32.         # 1 = parent == "self", 0 = connects to parent ip:port
+    ckaji .has_agent_end klesi du u32.   # 1 = valid agent at end of chain, 0 = unusable in chat WebUI
+    ckaji .webui_proxy_to klesi du u32.  # 0 = self, >0 = proxied child instance ID
+fanmo stura.
+
+# Top node opens WebUI by default; chat is usable only if an agent exists at end of chain
+fancu .commune_instance_chat_usable sepi .has_agent_end du namcu jalge jetnu gasnu
+    xruti (.has_agent_end == 1).
+fanmo fancu
+
+# Root instance proxies WebUI to requesting child instance
+fancu .commune_should_proxy_webui sepi .is_root du namcu e .proxy_target du namcu jalge jetnu gasnu
+    xruti (.is_root == 1) && (.proxy_target > 0).
+fanmo fancu

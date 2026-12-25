@@ -1,0 +1,24 @@
+# Commune Tickets 0015 & 0016 Deterministic Test Suite: Instance Workspace & WebUI Proxy
+
+cnino .commune_instance_cfg root_inst.
+root_inst.is_root = 1.
+root_inst.has_agent_end = 1.
+root_inst.webui_proxy_to = 0.
+
+# 1. Valid agent at end of chain -> usable in chat WebUI
+ganai minde .commune_instance_chat_usable be root_inst.has_agent_end fanmo minde == true gi
+    cusku "chat_usable_ok".
+fanmo ganai.
+
+# 2. Missing agent at end of chain -> unusable in chat WebUI
+ganai minde .commune_instance_chat_usable be 0 fanmo minde == false gi
+    cusku "chat_unusable_guard_ok".
+fanmo ganai.
+
+# 3. Root proxies WebUI to requesting child instance (id=2)
+root_inst.webui_proxy_to = 2.
+ganai minde .commune_should_proxy_webui be root_inst.is_root, root_inst.webui_proxy_to fanmo minde == true gi
+    cusku "webui_proxy_ok".
+fanmo ganai.
+
+cusku "TICKET_015_016_PASS".

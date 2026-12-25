@@ -1,0 +1,19 @@
+# Commune Ticket 002: CLI, Daemon Lifecycle, Instance Discovery & WebUI Ownership
+
+stura .instance_record
+    ckaji .id klesi du u32.
+    ckaji .port klesi du u32.
+    ckaji .is_coordinator klesi du u32.  # 1 = first running communed (API coordination point)
+    ckaji .has_webui klesi du u32.       # 1 = currently controls WebUI
+    ckaji .active klesi du u32.          # 1 = running, 0 = stopped
+fanmo stura.
+
+# First running instance becomes API coordinator (returns 1 if no active coordinator exists)
+fancu .commune_should_be_coordinator sepi .active_count du namcu jalge jetnu gasnu
+    xruti (.active_count == 0).
+fanmo fancu
+
+# WebUI transfer is allowed when target is active and not already holding WebUI
+fancu .commune_can_transfer_webui sepi .target_active du namcu e .target_has_webui du namcu jalge jetnu gasnu
+    xruti (.target_active == 1) && (.target_has_webui == 0).
+fanmo fancu

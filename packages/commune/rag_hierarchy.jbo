@@ -1,0 +1,8 @@
+# Commune Ticket 014: RAG Hierarchical Memory, Tools & WebUI Integration
+
+# Hierarchical scratchpad retrieval:
+# - Allowed for own scratchpad (owner_id == requester_id) or approved ancestor (is_ancestor == 1 && pending_only == 0)
+# - Siblings (is_ancestor == 0 && owner_id != requester_id) and pending edits (pending_only == 1) are rejected
+fancu .commune_rag_can_read_mem sepi .requester_id du namcu e .owner_id du namcu e .is_ancestor du namcu e .pending_only du namcu e .revoked du namcu jalge jetnu gasnu
+    xruti (.revoked == 0) && (.pending_only == 0) && ((.requester_id == .owner_id) || (.is_ancestor == 1)).
+fanmo fancu

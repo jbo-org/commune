@@ -1,0 +1,12 @@
+# Commune Ticket 0010: DeepInfra OpenAI-Compatible Client Configuration
+
+stura .deepinfra_client_cfg
+    ckaji .endpoint_tls klesi du u32.   # 1 = HTTPS (api.deepinfra.com/v1/openai)
+    ckaji .model_id klesi du u32.       # 1 = nvidia/NVIDIA-Nemotron-3.5-Lightning
+    ckaji .has_key klesi du u32.        # 1 = loaded from ~/.keys/deepinfra/commune-01.txt
+    ckaji .redact_logs klesi du u32.    # 1 = never log credentials
+fanmo stura.
+
+fancu .commune_deepinfra_ready sepi .tls du namcu e .has_key du namcu e .redact du namcu jalge jetnu gasnu
+    xruti (.tls == 1) && (.has_key == 1) && (.redact == 1).
+fanmo fancu

@@ -7,3 +7,6 @@ packages/commune/runtime.jbo
 packages/commune/broker.jbo
 packages/commune/provider_deepinfra.jbo
 packages/commune/permissions.jbo
+packages/commune/http_routes.jbo
+packages/commune/deepinfra_client.jbo
+packages/commune/webui_permissions.jbo

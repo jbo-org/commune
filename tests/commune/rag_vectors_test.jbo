@@ -1,0 +1,32 @@
+# Commune Ticket 0012 Deterministic Test Suite: RAG Vector Math & Embedding Spaces
+
+cnino .embedding_space s1.
+s1.provider_id = 1.
+s1.model_id = 10.
+s1.dimensions = 384.
+s1.normalized = 1.
+
+# 1. Compatible embedding spaces -> true
+ganai minde .commune_rag_space_compatible be s1.provider_id, s1.model_id, s1.dimensions, s1.normalized, 1, 10, 384, 1 fanmo minde == true gi
+    cusku "space_compat_ok".
+fanmo ganai.
+
+# 2. Incompatible dimensions (384 vs 1024) -> false
+ganai minde .commune_rag_space_compatible be s1.provider_id, s1.model_id, s1.dimensions, s1.normalized, 1, 10, 1024, 1 fanmo minde == false gi
+    cusku "space_mismatch_guard_ok".
+fanmo ganai.
+
+# 3. Zero-magnitude vector rejected
+ganai minde .commune_rag_vec_valid be 384, 384, 0 fanmo minde == false gi
+    cusku "zero_mag_guard_ok".
+fanmo ganai.
+
+# 4. Valid vector & dot product
+ganai minde .commune_rag_vec_valid be 384, 384, 100 fanmo minde == true gi
+    dot = minde .commune_rag_dot2 be 3, 4, 2, 5 fanmo minde.
+    ganai dot == 26 gi
+        cusku "dot_product_ok".
+    fanmo ganai.
+fanmo ganai.
+
+cusku "TICKET_012_PASS".

@@ -1,0 +1,23 @@
+# Commune Ticket 0012: RAG Vector Mathematics & Embedding Space Validation
+
+stura .embedding_space
+    ckaji .provider_id klesi du u32.   # 0=mock, 1=openai-compat, 2=llama.cpp
+    ckaji .model_id klesi du u32.
+    ckaji .dimensions klesi du u32.    # e.g. 384 or 1024
+    ckaji .normalized klesi du u32.    # 1 = L2-normalized
+fanmo stura.
+
+# Reject incompatible embedding spaces (must match provider, model, dimensions, normalization)
+fancu .commune_rag_space_compatible sepi .p1 du namcu e .m1 du namcu e .d1 du namcu e .n1 du namcu e .p2 du namcu e .m2 du namcu e .d2 du namcu e .n2 du namcu jalge jetnu gasnu
+    xruti (.p1 == .p2) && (.m1 == .m2) && (.d1 == .d2) && (.n1 == .n2).
+fanmo fancu
+
+# Dimension & zero-magnitude validation before normalization/search
+fancu .commune_rag_vec_valid sepi .dim_a du namcu e .dim_b du namcu e .mag_sq du namcu jalge jetnu gasnu
+    xruti (.dim_a > 0) && (.dim_a == .dim_b) && (.mag_sq > 0).
+fanmo fancu
+
+# 2D dot product helper (exact integer/fixed-point scaled)
+fancu .commune_rag_dot2 sepi .x1 du namcu e .y1 du namcu e .x2 du namcu e .y2 du namcu jalge namcu gasnu
+    xruti (.x1 * .x2) + (.y1 * .y2).
+fanmo fancu

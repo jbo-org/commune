@@ -1,64 +1,886 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <title>Commune — Permission Editor</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ss WebUI</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; background: #111; color: #eee; }
-    textarea { width: 100%; height: 220px; font-family: monospace; background: #1b1b1b; color: #9ef; border: 1px solid #444; padding: .75rem; }
-    button { margin: .5rem .5rem .5rem 0; padding: .5rem 1rem; cursor: pointer; }
-    pre { background: #1b1b1b; padding: .75rem; border: 1px solid #333; overflow-x: auto; }
-    .err { color: #f66; }
+    :root {
+      --bg: #0f1115;
+      --panel: #161920;
+      --panel-2: #1d222b;
+      --border: #2b3240;
+      --text: #e6ebf5;
+      --muted: #9aa4b8;
+      --accent: #5b8cff;
+      --accent-2: #2dd4bf;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    body.auth-locked #app-shell {
+      filter: blur(8px);
+      pointer-events: none;
+      user-select: none;
+    }
+    #app-shell {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--accent-2);
+    }
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.active {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+      color: #fff;
+    }
+    button.danger {
+      border-color: rgba(239,68,68,0.5);
+      color: #fca5a5;
+    }
+    button.ok {
+      border-color: rgba(34,197,94,0.5);
+      color: #86efac;
+    }
+    input, textarea, select {
+      font-family: inherit;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      width: 100%;
+    }
+    input[type="checkbox"] {
+      width: auto;
+      transform: scale(1.15);
+      cursor: pointer;
+    }
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    main {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 310px 1fr;
+    }
+    aside {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .content {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cfg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+    }
+    .cfg-field {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .cfg-field.is-modified {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: var(--warn);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+    }
+    .cfg-field.is-modified input,
+    .cfg-field.is-modified textarea {
+      border-color: var(--warn);
+      background: #1b160c;
+      color: #fde68a;
+    }
+    .mod-pill {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.25);
+      color: #fcd34d;
+      border: 1px solid var(--warn);
+    }
+    .cfg-field-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .cfg-check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 0;
+    }
+    .small { font-size: 12px; color: var(--muted); }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .stack { display: flex; flex-direction: column; gap: 8px; }
+    .skill-item {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .skill-item.in-use { border-color: var(--accent-2); }
+    .messages {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      min-height: 240px;
+    }
+    .msg {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--panel-2);
+    }
+    .msg.user { border-left: 3px solid var(--accent); }
+    .msg.assistant { border-left: 3px solid var(--accent-2); }
+    .msg-role {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .md h1, .md h2, .md h3 { margin: 10px 0 6px; }
+    .md p { margin: 6px 0; line-height: 1.5; }
+    .md ul, .md ol { margin: 6px 0 6px 20px; }
+    .md pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .md code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: rgba(255,255,255,0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .md pre code { background: none; padding: 0; }
+    .md table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+    .md th, .md td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+    }
+    .md th {
+      background: var(--bg);
+      font-weight: 700;
+    }
+    pre.json-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow: auto;
+      max-height: 360px;
+      font-family: var(--mono);
+      font-size: 12px;
+      margin: 0;
+    }
+    .content {
+      position: relative;
+    }
+    #big-save-btn {
+      display: none;
+      position: fixed;
+      top: 62px;
+      right: 24px;
+      z-index: 9999;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 11px 22px;
+      border-radius: 10px;
+      border: 1px solid #86efac;
+      background: linear-gradient(135deg, #22c55e, #10b981, #38bdf8);
+      color: #061018;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.65), 0 0 34px rgba(56, 189, 248, 0.4);
+    }
+    #nuke-open-btn {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      background: #ff002b;
+      color: #ffffff;
+      font-weight: 900;
+      border: 2px solid #ff8095;
+      border-radius: 9px;
+      padding: 10px 18px;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(255, 0, 43, 0.65);
+    }
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.86);
+      z-index: 10000;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    #auth-gate-modal {
+      z-index: 20000;
+      background: rgba(6, 8, 12, 0.94);
+    }
+    .modal-dialog {
+      width: 100%;
+      max-width: 620px;
+      background: var(--panel);
+      border: 1px solid #4b5563;
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    }
+    .modal-dialog.auth-box {
+      max-width: 460px;
+      border: 1px solid var(--accent);
+    }
+    .modal-dialog.danger-border {
+      max-width: 480px;
+      border: 2px solid #ff002b;
+      box-shadow: 0 0 36px rgba(255, 0, 43, 0.45);
+    }
+    #nuke-confirm-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: 0.05em;
+      border: 2px solid #4b5563;
+      background: #262b36;
+      color: #6b7280;
+    }
+    #nuke-confirm-btn.armed {
+      background: #ff002b;
+      color: #ffffff;
+      border-color: #ff8095;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(255, 0, 43, 0.75);
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; }
+      aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 280px; }
+    }
+    #view-chat {
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #view-chat > .card {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    #messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .chat-composer-dock {
+      margin-top: auto;
+      padding-top: 8px;
+      padding-bottom: 112px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .svg-outline-wrap {
+      position: relative;
+      border-radius: 10px;
+      background: var(--bg);
+    }
+    .svg-outline-wrap > textarea {
+      position: relative;
+      z-index: 1;
+      display: block;
+      width: 100%;
+      background: rgba(15, 17, 21, 0.92);
+      border: 1px solid rgba(91, 140, 255, 0.25);
+      border-radius: 10px;
+      resize: vertical;
+    }
+    .svg-outline-wrap > textarea:focus {
+      border-color: rgba(45, 212, 191, 0.55);
+    }
+    .svg-outline-border {
+      position: absolute;
+      inset: -2px;
+      width: calc(100% + 4px);
+      height: calc(100% + 4px);
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+    }
+    .svg-outline-rect {
+      fill: none;
+      stroke: rgba(91, 140, 255, 0.45);
+      stroke-width: 2;
+      stroke-dasharray: 18 10;
+      animation: ssDashFlow 4.5s linear infinite, ssOutlinePulse 3s ease-in-out infinite;
+    }
+    @keyframes ssDashFlow {
+      to {
+        stroke-dashoffset: -112;
+      }
+    }
+    @keyframes ssOutlinePulse {
+      0%, 100% {
+        stroke: rgba(91, 140, 255, 0.35);
+      }
+      50% {
+        stroke: rgba(45, 212, 191, 0.62);
+      }
+    }
+    .dbg-details {
+      margin-top: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .dbg-details > summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      user-select: none;
+    }
+    .dbg-details.dbg-error {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: rgba(127, 29, 29, 0.14);
+    }
+    .dbg-details pre {
+      margin: 6px 0 2px;
+      padding: 8px;
+      background: #0b0d11;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 11px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  
+    .ss-code-block-wrap {
+      position: relative;
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0b0d11;
+      overflow: hidden;
+    }
+    .ss-code-block-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 10px;
+      background: #141821;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono) !important;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ss-code-copy-btn {
+      font-family: var(--mono) !important;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: #fde047;
+      cursor: pointer;
+    }
+    .ss-code-copy-btn:hover:not(:disabled) {
+      border-color: #eab308;
+      background: #252c3a;
+    }
+    .md pre,
+    .md pre code,
+    .ss-code-block-wrap pre,
+    .ss-code-block-wrap code,
+    .ss-code-block-wrap code span {
+      font-family: var(--mono) !important;
+      font-variant-ligatures: none;
+    }
+    .md pre {
+      margin: 0;
+      padding: 11px 12px;
+      background: #0b0d11;
+      border: none;
+      border-radius: 0;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #e6ebf5;
+    }
+    .ss-tok-kw  { color: #c084fc; font-weight: 600; }
+    .ss-tok-str { color: #86efac; }
+    .ss-tok-num { color: #fbbf24; }
+    .ss-tok-cmt { color: #6b7280; font-style: italic; }
+    .ss-tok-fn  { color: #60a5fa; }
+  
+    main.sidebar-collapsed {
+      grid-template-columns: 0px 1fr !important;
+    }
+    main.sidebar-collapsed > aside {
+      width: 0 !important;
+      min-width: 0 !important;
+      padding: 0 !important;
+      border-right: none !important;
+      overflow: hidden !important;
+      opacity: 0;
+      pointer-events: none;
+    }
+    main > aside {
+      transition: width 0.16s ease, padding 0.16s ease, opacity 0.14s ease;
+    }
+  
+    .ss-content-topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: -4px;
+    }
+    #toggle-sidebar-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      min-width: 34px;
+      padding: 0;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+    }
+    #toggle-sidebar-btn:hover {
+      border-color: var(--accent);
+      background: var(--panel-2);
+    }
+  
+    details.ss-aside-accordion {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0;
+      overflow: hidden;
+    }
+    details.ss-aside-accordion > summary {
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+      padding: 11px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      background: var(--panel);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    details.ss-aside-accordion > summary::-webkit-details-marker {
+      display: none;
+    }
+    details.ss-aside-accordion > summary::after {
+      content: "▸";
+      font-size: 12px;
+      color: var(--muted);
+      transition: transform 0.15s ease;
+    }
+    details.ss-aside-accordion[open] > summary::after {
+      transform: rotate(90deg);
+    }
+    details.ss-aside-accordion[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    .ss-aside-accordion-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ss-aside-accordion-body .card {
+      padding: 10px;
+      background: var(--panel);
+    }
   </style>
 </head>
-<body>
-  <h1>Commune WebUI — Permissions</h1>
-  <button id="editBtn">Edit Permissions JSON</button>
-  <div id="editor" style="display:none;">
-    <textarea id="permJson">[
-  "filesystem.read:../compiler/**",
-  "filesystem.write:../compiler/tickets/**",
-  "filesystem.read:./**",
-  "filesystem.write:./**",
-  "git.*:./**"
-]</textarea>
-    <div>
-      <button id="validateBtn">Validate &amp; Preview</button>
-      <button id="applyBtn" disabled>Apply</button>
-      <button id="cancelBtn">Cancel</button>
-      <button id="restoreBtn">Restore Previous</button>
-    </div>
-    <p id="status" class="err"></p>
-    <h3>Effective Permission Preview</h3>
-    <pre id="preview"></pre>
-  </div>
-  <script>
-    let saved = document.getElementById('permJson').value;
-    const editor = document.getElementById('editor');
-    const ta = document.getElementById('permJson');
-    const status = document.getElementById('status');
-    const preview = document.getElementById('preview');
-    const applyBtn = document.getElementById('applyBtn');
+<body class="auth-locked">
+  <div id="app-shell">
+    <header>
+      <div class="brand">
+        <span>ss WebUI</span>
+        <span class="badge" id="active-provider-badge">no endpoint</span>
+        <span class="badge" id="active-skills-badge">0 skills in use</span>
+      </div>
+      <div class="nav-tabs">
+        <button id="tab-chat" class="active" onclick="switchView('chat')">Chat</button>
+        <button id="tab-settings" onclick="switchView('settings')">Settings</button>
+</div>
+    </header>
 
-    document.getElementById('editBtn').onclick = () => { editor.style.display = 'block'; };
-    document.getElementById('cancelBtn').onclick = () => { ta.value = saved; editor.style.display = 'none'; status.textContent = ''; };
-    document.getElementById('restoreBtn').onclick = () => { ta.value = saved; status.textContent = 'Restored previous configuration.'; };
-    document.getElementById('validateBtn').onclick = () => {
-      try {
-        const arr = JSON.parse(ta.value);
-        if (!Array.isArray(arr) || !arr.every(x => typeof x === 'string')) throw new Error('Must be a JSON string array.');
-        status.textContent = '';
-        preview.textContent = arr.map((p, i) => `[${i}] ${p}`).join('\n');
-        applyBtn.disabled = false;
-      } catch (e) {
-        status.textContent = e.message;
-        applyBtn.disabled = true;
-      }
-    };
-    document.getElementById('applyBtn').onclick = () => {
-      saved = ta.value;
-      status.textContent = 'Applied.';
-    };
-  </script>
+    <main>
+      <aside>
+        <details class="ss-aside-accordion" id="aside-acc-chat" open>
+          <summary>
+            <div class="row" style="gap:8px;align-items:center;">
+              <button type="button" class="primary" aria-label="New chat" title="New chat" alt="New chat" style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;padding:0;border-radius:6px;" onclick="event.preventDefault(); event.stopPropagation(); createNewChatSession();"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h9"></path><line x1="19" y1="3" x2="19" y2="9"></line><line x1="16" y1="6" x2="22" y2="6"></line></svg><span style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">New chat</span></button>
+              <span>Chat</span>
+            </div>
+          </summary>
+          <div class="ss-aside-accordion-body">
+            <div id="chat-sessions-menu" class="stack"></div>
+          </div>
+        </details>
+
+        <details class="ss-aside-accordion" id="aside-acc-tools">
+          <summary>
+            <span>Tools</span>
+            <span class="mono" id="tools-enabled-count" style="font-size:11px;color:var(--accent-2);">0 enabled</span>
+          </summary>
+          <div class="ss-aside-accordion-body">
+            <div class="card">
+            <div class="card-title">
+              <span>Available Tools</span>
+              <div class="row">
+                <button class="primary" onclick="refreshToolsCatalog()">Refresh Tools</button>
+                
+              </div>
+            </div>
+            <div class="small" id="tools-status">Enabled tools are advertised to the model in chat requests and synced with /api/tools.</div>
+            <div id="tools-list" class="stack"></div>
+          </div>
+          </div>
+        </details>
+
+        <details class="ss-aside-accordion" id="aside-acc-skills">
+          <summary>
+            <span>Skills</span>
+            <span class="mono" id="sidebar-inuse-count" style="font-size:11px;color:var(--accent-2);">0</span>
+          </summary>
+          <div class="ss-aside-accordion-body">
+            <div class="card">
+              <div class="card-title"><span>Active Skills</span></div>
+              <div id="sidebar-active-skills" class="stack small">No skills currently in use.</div>
+            </div>
+            <div class="card">
+            <div class="card-title"><span>Install Skill from URL</span></div>
+            <div class="small">Supports a direct <code>SKILL.md</code> / <code>SKILLmd</code> URL or a <code>.zip</code> archive URL containing <code>SKILL.md</code> / <code>SKILLmd</code> at root.</div>
+            <div class="row">
+              <input id="skill-url-input" type="url" placeholder="https://example.com/my-skill.zip or .../SKILL.md" />
+              <button class="primary" onclick="installSkillFromUrl()">Install URL</button>
+            </div>
+            <div class="small" id="skill-import-status"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Install Skill from .zip Upload</span></div>
+            <div class="small">Upload a standard agent skill <code>.zip</code> archive with <code>SKILL.md</code> or <code>SKILLmd</code> in the archive root.</div>
+            <div class="row">
+              <input id="skill-zip-input" type="file" accept=".zip,application/zip" />
+              <button class="primary" onclick="installSkillFromZipUpload()">Install Zip</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Installed Skills</span>
+              <div class="row">
+                <button onclick="refreshDaemonSkills()">Refresh</button>
+                <span class="mono" id="installed-skills-count">0</span>
+              </div>
+            </div>
+            <div id="skills-list" class="stack"></div>
+          </div>
+          </div>
+        </details>
+      </aside>
+
+      <section class="content">
+        <div id="view-chat" class="stack" style="height: 100%;">
+          <div class="card" style="flex: 1; min-height: 0;">
+            <div class="card-title">
+              <div class="row" style="gap:10px;align-items:center;"><button id="toggle-sidebar-btn" type="button" onclick="toggleLeftSidebar()" aria-label="Toggle left panel" title="Toggle left panel"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button><span id="active-chat-header-title">Chat 1</span></div>
+              <button onclick="clearMessages()">Clear Chat</button>
+            </div>
+            <div id="messages" class="messages"></div>
+            <div class="stack" style="margin-top: 8px;">
+              <textarea id="chat-input" rows="3" placeholder="Ask anything... (supports Markdown tables in responses)"></textarea>
+              <div class="row" style="justify-content: space-between;">
+                <span class="small" id="chat-status">Ready</span>
+                <button class="primary" onclick="sendChat()">Send</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="view-settings" class="stack hidden">
+          <div class="card" id="settings-subnav-card">
+            <div class="card-title">
+              <span>Settings</span>
+              <div class="row" id="settings-subtabs">
+                <button id="subtab-cfg-config" type="button" class="active" onclick="switchSettingsSubtab('config')">config.lua</button>
+                <button id="subtab-cfg-session" type="button" onclick="switchSettingsSubtab('session')">Session</button>
+                <button id="subtab-cfg-packages" type="button" onclick="switchSettingsSubtab('packages')">Packages</button>
+                <button id="big-save-btn" type="button" disabled onclick="openSaveConfirmModal()">SAVE</button>
+              </div>
+            </div>
+            <div class="small" id="settings-fetch-status">Syncing with server &amp; config.lua.default...</div>
+          </div>
+<div id="settings-panel-config" class="stack">
+
+            <div class="small" id="settings-fetch-status">Syncing with server &amp; config.lua.default...</div>
+          </div>
+
+          <div id="dynamic-config-sections" class="stack"></div>
+
+        <div class="card" id="settings-danger-row" style="display:flex;flex-direction:row;justify-content:flex-end;align-items:center;">
+          <button id="nuke-open-btn" type="button" onclick="openNukeModal()"><strong>DELETE EVERYTHING</strong></button>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>config.lua Source &amp; Actions</span>
+          </div>
+          <div class="row">
+                <input id="config-lua-file" type="file" accept=".lua,text/plain" style="max-width: 220px;" onchange="handleConfigFileUpload(event)" />
+                <button onclick="fetchAndHydrateSettings()">Reload /api/config</button>
+                <button onclick="applyConfigLuaSource()">Parse &amp; Rebuild Sections</button>
+                <button onclick="downloadConfigLua()">Download config.lua</button>
+                <button onclick="copyConfigLua()">Copy config.lua</button>
+              </div>
+            <textarea id="config-lua-source" rows="8" class="mono" placeholder="return { provider = { url = '', token = '', model = 'gpt-4o-mini' } }"></textarea>
+            <div class="small" id="config-lua-status"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Current Objects (Live State JSON)</span>
+              <button onclick="refreshObjectsInspector()">Refresh</button>
+            </div>
+            <pre id="current-objects-json" class="json-box"></pre>
+          </div>
+        
+          </div>
+          <div id="settings-panel-session" class="stack hidden">
+<div class="card">
+            <div class="card-title">
+              <span>Nested Session Store (JSON)</span>
+              <div class="row">
+                <button class="primary" onclick="exportSessionJson()">Export JSON</button>
+                <label style="padding:7px 12px;border-radius:7px;border:1px solid var(--border);background:var(--panel-2);cursor:pointer;font-size:13px;">
+                  Import JSON
+                  <input id="session-import-input" type="file" accept="application/json,.json" style="display:none;" onchange="importSessionJsonFile(event)" />
+                </label>
+                <button class="ok" onclick="applySessionJsonEditor()">Apply Raw JSON</button>
+              </div>
+            </div>
+            <div class="small">Nested categories: <code>provider</code>, <code>persona</code>, <code>sampling</code>, <code>history</code> (persisted in <code>localStorage</code>).</div>
+            <textarea id="session-json-editor" rows="18" class="mono"></textarea>
+            <div class="small" id="session-json-status"></div>
+          </div>
+          </div>
+          <div id="settings-panel-packages" class="stack hidden">
+<div class="card">
+            <div class="card-title">
+              <span>Packages Catalog</span>
+              <div class="row">
+                <button class="primary" onclick="refreshPackagesCatalog()">Refresh</button>
+                <span class="mono" id="packages-count">0</span>
+              </div>
+            </div>
+            <div class="small" id="packages-status">Click Refresh to sync packages from daemon.</div>
+            <div id="packages-list" class="stack"></div>
+          </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mandatory Token Auth Gate Modal -->
+  <div id="auth-gate-modal" class="modal-backdrop open">
+    <div class="modal-dialog auth-box">
+      <div style="font-size:17px;font-weight:800;color:#fff;">Daemon Token Required</div>
+      <div class="small" style="line-height:1.45;">
+        Enter your <code>ss</code> daemon bearer token (from <code>~/.ss/daemon.token</code> or <code>?token=...</code>) to unlock the WebUI.
+      </div>
+      <input id="daemon-token-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste daemon token..." />
+      <div class="small" id="auth-gate-error" style="color:#fca5a5;"></div>
+      <button id="daemon-token-submit" type="button" class="primary" onclick="submitDaemonToken()">Unlock WebUI</button>
+    </div>
+  </div>
+
+  <!-- Save Changes Confirmation Modal -->
+  <div id="save-confirm-modal" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div style="font-size:16px;font-weight:700;">Confirm Saving Changed Settings</div>
+      <div class="small">Only modified fields are listed below along with their original values:</div>
+      <div id="save-changed-list" class="stack" style="max-height:320px;overflow:auto;"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" onclick="closeSaveConfirmModal()">Cancel</button>
+        <button type="button" class="primary" onclick="confirmSaveSettings()">Confirm Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE EVERYTHING Strict Confirmation Modal -->
+  <div id="nuke-confirm-modal" class="modal-backdrop">
+    <div class="modal-dialog danger-border">
+      <div style="font-size:17px;font-weight:900;color:#ff4d6d;">DELETE EVERYTHING</div>
+      <div class="small" style="color:#cbd5e1;line-height:1.45;">
+        This wipes all <code>localStorage</code> and <code>sessionStorage</code>, clears chat history and session state, and restores defaults from <code>config.lua.default</code>.
+        Type <strong style="color:#fff;font-family:var(--mono);">DELETE EVERYTHING</strong> and click the button underneath.
+      </div>
+      <input id="nuke-phrase-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type DELETE EVERYTHING" />
+      <button id="nuke-confirm-btn" type="button" disabled><strong>DELETE EVERYTHING</strong></button>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" onclick="closeNukeModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
 </body>
 </html>

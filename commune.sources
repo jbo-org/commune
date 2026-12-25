@@ -13,3 +13,4 @@ packages/commune/webui_permissions.jbo
 packages/commune/rag_vectors.jbo
 packages/commune/rag_storage.jbo
 packages/commune/rag_hierarchy.jbo
+packages/commune/instance_workspace.jbo

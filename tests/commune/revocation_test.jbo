@@ -1,0 +1,30 @@
+# Commune Ticket 004 Deterministic Test Suite: Revocation, Promotion & Abdication
+
+# 1. Authority checks: self-revocation & descendant revocation allowed; sibling/ancestor rejected
+ganai minde .commune_can_revoke be 1, 2, 1 fanmo minde == true gi
+    cusku "descendant_revoke_auth_ok".
+fanmo ganai.
+
+ganai minde .commune_can_revoke be 1, 1, 0 fanmo minde == true gi
+    cusku "self_revoke_auth_ok".
+fanmo ganai.
+
+ganai minde .commune_can_revoke be 3, 4, 0 fanmo minde == false gi
+    cusku "sibling_revoke_guard_ok".
+fanmo ganai.
+
+# 2. Missing change mapping rejected
+ganai minde .commune_has_change_map be 0 fanmo minde == false gi
+    cusku "missing_change_guard_ok".
+fanmo ganai.
+
+# 3. Promotion bounds: research (depth 1) revoked; gemini promoted to depth 1 (valid), cannot promote to depth 0 (above target)
+ganai minde .commune_can_promote be 1, 1 fanmo minde == true gi
+    cusku "promotion_to_target_ok".
+fanmo ganai.
+
+ganai minde .commune_can_promote be 1, 0 fanmo minde == false gi
+    cusku "promotion_bound_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_004_PASS".

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Commune — Permission Editor</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; background: #111; color: #eee; }
+    textarea { width: 100%; height: 220px; font-family: monospace; background: #1b1b1b; color: #9ef; border: 1px solid #444; padding: .75rem; }
+    button { margin: .5rem .5rem .5rem 0; padding: .5rem 1rem; cursor: pointer; }
+    pre { background: #1b1b1b; padding: .75rem; border: 1px solid #333; overflow-x: auto; }
+    .err { color: #f66; }
+  </style>
+</head>
+<body>
+  <h1>Commune WebUI — Permissions</h1>
+  <button id="editBtn">Edit Permissions JSON</button>
+  <div id="editor" style="display:none;">
+    <textarea id="permJson">[
+  "filesystem.read:../compiler/**",
+  "filesystem.write:../compiler/tickets/**",
+  "filesystem.read:./**",
+  "filesystem.write:./**",
+  "git.*:./**"
+]</textarea>
+    <div>
+      <button id="validateBtn">Validate &amp; Preview</button>
+      <button id="applyBtn" disabled>Apply</button>
+      <button id="cancelBtn">Cancel</button>
+      <button id="restoreBtn">Restore Previous</button>
+    </div>
+    <p id="status" class="err"></p>
+    <h3>Effective Permission Preview</h3>
+    <pre id="preview"></pre>
+  </div>
+  <script>
+    let saved = document.getElementById('permJson').value;
+    const editor = document.getElementById('editor');
+    const ta = document.getElementById('permJson');
+    const status = document.getElementById('status');
+    const preview = document.getElementById('preview');
+    const applyBtn = document.getElementById('applyBtn');
+
+    document.getElementById('editBtn').onclick = () => { editor.style.display = 'block'; };
+    document.getElementById('cancelBtn').onclick = () => { ta.value = saved; editor.style.display = 'none'; status.textContent = ''; };
+    document.getElementById('restoreBtn').onclick = () => { ta.value = saved; status.textContent = 'Restored previous configuration.'; };
+    document.getElementById('validateBtn').onclick = () => {
+      try {
+        const arr = JSON.parse(ta.value);
+        if (!Array.isArray(arr) || !arr.every(x => typeof x === 'string')) throw new Error('Must be a JSON string array.');
+        status.textContent = '';
+        preview.textContent = arr.map((p, i) => `[${i}] ${p}`).join('\n');
+        applyBtn.disabled = false;
+      } catch (e) {
+        status.textContent = e.message;
+        applyBtn.disabled = true;
+      }
+    };
+    document.getElementById('applyBtn').onclick = () => {
+      saved = ta.value;
+      status.textContent = 'Applied.';
+    };
+  </script>
+</body>
+</html>

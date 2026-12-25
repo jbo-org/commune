@@ -1,0 +1,4 @@
+# Preload output to ensure a rejected invocation clears stale keys.
+derived[0] = 123.
+derived[1023] = 123.
+derivedused = 32.

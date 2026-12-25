@@ -1,0 +1,41 @@
+# Commune Ticket 005: Provider-Independent Agent Runtime, Declarative Roles & N-of-M Governance
+
+stura .role_config
+    ckaji .role_id klesi du u32.
+    ckaji .perm_mask klesi du u32.       # capability bitmask (no occupational classes)
+    ckaji .context_limit klesi du u32.
+    ckaji .persistent_mem klesi du u32.  # 1 = persistent, 0 = ephemeral
+    ckaji .temp_milli klesi du u32.      # temperature * 1000
+    ckaji .max_tokens klesi du u32.
+fanmo stura.
+
+stura .agent_instance
+    ckaji .agent_id klesi du u32.
+    ckaji .role_id klesi du u32.
+    ckaji .provider_id klesi du u32.     # 0 = mock, 1 = deepinfra
+    ckaji .model_id klesi du u32.
+    ckaji .state klesi du u32.           # 0=OFFLINE, 1=IDLE, 2=THINKING, 3=WAITING_FOR_APPROVAL, 4=EXECUTING, 5=TERMINATED
+    ckaji .private_mem_id klesi du u32.  # isolated per agent even when sharing a role
+fanmo stura.
+
+stura .governance_policy
+    ckaji .subject_id klesi du u32.
+    ckaji .required_approvals klesi du u32.
+    ckaji .current_approvals klesi du u32.
+    ckaji .approved klesi du u32.
+fanmo stura.
+
+# Capability permission check (returns true only if required_perm > 0 and role_perm_mask >= required_perm)
+fancu .commune_has_permission sepi .role_perm_mask du namcu e .required_perm du namcu jalge jetnu gasnu
+    xruti (.required_perm > 0) && (.role_perm_mask >= .required_perm).
+fanmo fancu
+
+# N-of-M approval check
+fancu .commune_check_nofm_approval sepi .current_approvals du namcu e .required_approvals du namcu jalge jetnu gasnu
+    xruti (.required_approvals > 0) && (.current_approvals >= .required_approvals).
+fanmo fancu
+
+# Circular authorization dependency guard (subject cannot be its own approver)
+fancu .commune_no_circular_approval sepi .subject_id du namcu e .reviewer_id du namcu jalge jetnu gasnu
+    xruti (.subject_id != .reviewer_id).
+fanmo fancu

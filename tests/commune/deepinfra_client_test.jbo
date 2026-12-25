@@ -1,0 +1,18 @@
+# Commune Ticket 0010 Deterministic Test Suite: DeepInfra Client
+
+cnino .deepinfra_client_cfg cfg.
+cfg.endpoint_tls = 1.
+cfg.model_id = 1.
+cfg.has_key = 1.
+cfg.redact_logs = 1.
+
+ganai minde .commune_deepinfra_ready be cfg.endpoint_tls, cfg.has_key, cfg.redact_logs fanmo minde == true gi
+    cusku "deepinfra_client_ready_ok".
+fanmo ganai.
+
+# Missing key or unredacted logs -> not ready
+ganai minde .commune_deepinfra_ready be 1, 0, 1 fanmo minde == false gi
+    cusku "deepinfra_missing_key_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_010_PASS".

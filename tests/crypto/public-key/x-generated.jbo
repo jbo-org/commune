@@ -1,0 +1,7 @@
+passed = xvalid && xused == 32 && xsecretsize == 32 && randomused == 0.
+fixtureIndex = 0.
+cabna fixtureIndex < 32 gasnu
+    passed = passed && randombytes[fixtureIndex] == 0.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+passed.

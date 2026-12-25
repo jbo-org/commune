@@ -1,0 +1,16 @@
+# RFC 4231 test case 1.
+keysize = 20.
+index = 0.
+cabna index < keysize gasnu
+    key[index] = 11.
+    index = index + 1.
+fanmo cabna.
+messagesize = 8.
+message[0] = 72.
+message[1] = 105.
+message[2] = 32.
+message[3] = 84.
+message[4] = 104.
+message[5] = 101.
+message[6] = 114.
+message[7] = 101.

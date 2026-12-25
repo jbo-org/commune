@@ -1,0 +1,25 @@
+# RFC 7914 section 10.
+cnino liste initial vasru 32 i32.
+initial[0] = 1695272695. initial[1] = -1536021187. initial[2] = -1409971184. initial[3] = -570486039.
+initial[4] = -619284873. initial[5] = 245835707. initial[6] = -1359805310. initial[7] = -1385230547.
+initial[8] = 1217394313. initial[9] = 2078855441. initial[10] = 1087847372. initial[11] = 704487178.
+initial[12] = -2080289015. initial[13] = -210463389. initial[14] = 832693658. initial[15] = -675539118.
+initial[16] = 1150372233. initial[17] = 582685554. initial[18] = 1303717228. initial[19] = -76520536.
+initial[20] = -2143053619. initial[21] = -1150925257. initial[22] = -1078592369. initial[23] = -1336622528.
+initial[24] = 1367134823. initial[25] = -19576114. initial[26] = 197732824. initial[27] = 458709584.
+initial[28] = -1390654081. initial[29] = -633580950. initial[30] = -1134096777. initial[31] = -1988186134.
+scryptN = 16.
+scryptR = 1.
+scryptP = 1.
+scryptLaneSize = 128.
+scryptWords = 32.
+scryptBlocks = ffi_alloc(128).
+scryptTable = ffi_alloc(2048).
+scryptvalid = scryptBlocks != null && scryptTable != null.
+fixtureIndex = 0.
+cabna scryptvalid && fixtureIndex < 128 gasnu
+    fixtureWord = (fixtureIndex - fixtureIndex % 4) / 4.
+    fixtureByte = (initial[fixtureWord] >> (8 * (fixtureIndex % 4))) & 255.
+    scryptvalid = ffi_write_u8(scryptBlocks, fixtureIndex, fixtureByte) == 1.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.

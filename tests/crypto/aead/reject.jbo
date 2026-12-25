@@ -1,0 +1,2 @@
+passed = passed && valid == 0 && used == 0 && output[0] == 255.
+passed.

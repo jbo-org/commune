@@ -1,0 +1,34 @@
+# Commune Ticket 003: Hierarchy, Succession, Reconnection & Split-Brain Prevention
+
+stura .hierarchy_member
+    ckaji .node_id klesi du u32.
+    ckaji .hierarchy_id klesi du u32.
+    ckaji .depth klesi du u32.
+    ckaji .seniority klesi du u32.
+    ckaji .connected klesi du u32.       # 1 = connected, 0 = disconnected
+    ckaji .revoked klesi du u32.         # 1 = revoked, 0 = eligible
+    ckaji .is_coordinator klesi du u32.  # 1 = King, 0 = non-coordinator
+    ckaji .term klesi du u32.
+    ckaji .revision klesi du u32.
+fanmo stura.
+
+# Succession priority: depth ascending, then seniority ascending, then node_id ascending.
+# Returns true if A outranks B.
+fancu .commune_outranks sepi .depth_a du namcu e .sen_a du namcu e .id_a du namcu e .depth_b du namcu e .sen_b du namcu e .id_b du namcu jalge jetnu gasnu
+    xruti (.depth_a < .depth_b) || ((.depth_a == .depth_b) && (.sen_a < .sen_b)) || ((.depth_a == .depth_b) && (.sen_a == .sen_b) && (.id_a < .id_b)).
+fanmo fancu
+
+# /reconnect eligibility: revoked membership can NEVER be restored through /reconnect
+fancu .commune_can_reconnect sepi .revoked du namcu jalge jetnu gasnu
+    xruti (.revoked == 0).
+fanmo fancu
+
+# Revision reconciliation: stale local state must never overwrite newer authoritative state
+fancu .commune_can_accept_revision sepi .incoming_rev du namcu e .current_rev du namcu jalge jetnu gasnu
+    xruti (.incoming_rev >= .current_rev).
+fanmo fancu
+
+# Split-brain prevention: coordinator claim requires strictly newer term and quorum
+fancu .commune_can_claim_coordinator sepi .claim_term du namcu e .current_term du namcu e .has_quorum du namcu jalge jetnu gasnu
+    xruti (.claim_term > .current_term) && (.has_quorum == 1).
+fanmo fancu

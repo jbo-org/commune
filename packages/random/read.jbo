@@ -1,0 +1,21 @@
+# Provide randomsize. Only use the result when randomvalid is true.
+randomvalid = randomsize >= 0 && randomsize <= 4096 && randomsize % 1 == 0.
+randomused = 0.
+randomscratch = ffi_alloc(259).
+cabna randomvalid && randomused < randomsize gasnu
+    randomchunk = randomsize - randomused.
+    ganai randomchunk > 256 gi
+        randomchunk = 256.
+    fanmo ganai.
+    randomvalid = getentropy(randomscratch, randomchunk) == 0.
+    randompart = 0.
+    cabna randomvalid && randompart < randomchunk gasnu
+        randombytes[randomused] = ffi_read_i32(randomscratch, randompart) & 255.
+        randomused = randomused + 1.
+        randompart = randompart + 1.
+    fanmo cabna.
+fanmo cabna.
+ffi_free(randomscratch).
+ganai randomvalid == 0 gi
+    randomused = 0.
+fanmo ganai.

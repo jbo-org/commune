@@ -1,0 +1,19 @@
+# Commune Ticket 008: Declarative Permission Strings & Deterministic Resolution
+
+stura .perm_rule
+    ckaji .cap_id klesi du u32.        # capability ID (e.g. 1=fs.read, 2=fs.write, 3=git.*)
+    ckaji .resource_id klesi du u32.   # canonicalized resource/scope ID (0=wildcard/any)
+    ckaji .is_deny klesi du u32.       # 0 = grant, 1 = explicit denial (!)
+fanmo stura.
+
+# Deterministic, order-independent permission resolution:
+# - Deny by default (requires at least one matching grant)
+# - Explicit denial overrides any matching grant
+# - Wildcard resource (rule_res == 0) matches any target resource
+fancu .commune_perm_matches sepi .rule_cap du namcu e .rule_res du namcu e .req_cap du namcu e .req_res du namcu jalge jetnu gasnu
+    xruti (.rule_cap == .req_cap) && ((.rule_res == 0) || (.rule_res == .req_res)).
+fanmo fancu
+
+fancu .commune_resolve_perm sepi .has_grant du namcu e .has_deny du namcu jalge jetnu gasnu
+    xruti (.has_grant == 1) && (.has_deny == 0).
+fanmo fancu

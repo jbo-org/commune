@@ -1,0 +1,11 @@
+# Only bind the local IPv4 loopback interface.
+address = ffi_alloc(16).
+addrlen = .net .endpoint(address, inet_addr("127.0.0.1"), 8787).
+stura .health
+    ckaji .status klesi du u32.
+fanmo stura.
+cnino .health health.
+health.status = 200.
+keys = "status".
+fields = 1.
+values[0] = health.status.

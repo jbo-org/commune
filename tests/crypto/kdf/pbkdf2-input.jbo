@@ -1,0 +1,13 @@
+passwordsize = 8. saltsize = 4. iterations = 2. derivedsize = 32.
+password[0] = 112.
+password[1] = 97.
+password[2] = 115.
+password[3] = 115.
+password[4] = 119.
+password[5] = 111.
+password[6] = 114.
+password[7] = 100.
+salt[0] = 115.
+salt[1] = 97.
+salt[2] = 108.
+salt[3] = 116.

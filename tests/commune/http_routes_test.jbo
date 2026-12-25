@@ -1,0 +1,29 @@
+# Commune Ticket 009 Deterministic Test Suite: HTTP Routes & CLI Mapping
+
+# 1. /health (1) does not require auth; /connect (2) .. /permissions (7) require auth
+ganai minde .commune_route_requires_auth be 1 fanmo minde == false gi
+    cusku "health_public_ok".
+fanmo ganai.
+
+ganai minde .commune_route_requires_auth be 2 fanmo minde == true gi
+    cusku "connect_auth_ok".
+fanmo ganai.
+
+ganai minde .commune_route_requires_auth be 7 fanmo minde == true gi
+    cusku "permissions_auth_ok".
+fanmo ganai.
+
+# 2. CLI commands: --new (1) and --web (2) valid; unknown (99) rejected
+ganai minde .commune_cli_is_valid_cmd be 1 fanmo minde == true gi
+    cusku "cli_new_ok".
+fanmo ganai.
+
+ganai minde .commune_cli_is_valid_cmd be 2 fanmo minde == true gi
+    cusku "cli_web_ok".
+fanmo ganai.
+
+ganai minde .commune_cli_is_valid_cmd be 99 fanmo minde == false gi
+    cusku "cli_unknown_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_009_PASS".

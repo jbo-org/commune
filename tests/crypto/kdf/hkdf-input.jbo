@@ -1,0 +1,4 @@
+ikmsize = 22. saltsize = 13. infosize = 10. derivedsize = 42.
+j = 0. cabna j < ikmsize gasnu ikm[j] = 11. j = j + 1. fanmo cabna.
+j = 0. cabna j < saltsize gasnu salt[j] = j. j = j + 1. fanmo cabna.
+j = 0. cabna j < infosize gasnu info[j] = j + 240. j = j + 1. fanmo cabna.

@@ -1,0 +1,21 @@
+[Unit]
+Description=Commune collaboration daemon
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/jbocc --run /usr/local/share/commune/communed.jbo
+DynamicUser=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=communed
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

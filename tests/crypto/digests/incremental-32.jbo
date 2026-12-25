@@ -1,0 +1,3 @@
+# Append the SHA-2 operation after these assignments to initialize a context.
+bitsize = 256.
+shaOperation = 1.

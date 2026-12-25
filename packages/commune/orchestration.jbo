@@ -1,0 +1,45 @@
+# Commune Milestone 1: Communication, Task Delegation, Scratchpads & Governance
+
+stura .proposition
+    ckaji .id klesi du u32.
+    ckaji .from_id klesi du u32.
+    ckaji .to_id klesi du u32.
+    ckaji .presenting_id klesi du u32.
+    ckaji .kind klesi du u32.          # 0 = message, 1 = proposal
+    ckaji .payload klesi du u32.       # numeric/enum payload for deterministic PoC
+fanmo stura.
+
+stura .task
+    ckaji .id klesi du u32.
+    ckaji .from_id klesi du u32.
+    ckaji .to_id klesi du u32.
+    ckaji .privilege klesi du u32.
+    ckaji .status klesi du u32.        # 0 = pending, 1 = accepted, 2 = rejected_privilege
+fanmo stura.
+
+stura .scratchpad_entry
+    ckaji .owner_id klesi du u32.
+    ckaji .revision klesi du u32.
+    ckaji .author_id klesi du u32.
+    ckaji .value klesi du u32.
+fanmo stura.
+
+stura .scratchpad_request
+    ckaji .id klesi du u32.
+    ckaji .requester_id klesi du u32.
+    ckaji .target_owner_id klesi du u32.
+    ckaji .proposed_value klesi du u32.
+    ckaji .status klesi du u32.        # 0 = pending, 1 = approved, 2 = rejected
+    ckaji .decided_by klesi du u32.
+fanmo stura.
+
+# Delegation cannot implicitly elevate privileges:
+# returns 1 if requested_priv <= delegator_priv, else 2 (rejected_privilege)
+fancu .commune_check_delegation sepi .delegator_priv du namcu e .requested_priv du namcu jalge jetnu gasnu
+    xruti (.requested_priv <= .delegator_priv).
+fanmo fancu
+
+# Review scratchpad modification: returns 1 if approved, 2 if rejected
+fancu .commune_check_scratchpad_approval sepi .reviewer_id du namcu e .owner_id du namcu e .approve du namcu e .human_override du namcu jalge jetnu gasnu
+    xruti (.approve == 1) && ((.reviewer_id == .owner_id) || (.human_override == 1)).
+fanmo fancu

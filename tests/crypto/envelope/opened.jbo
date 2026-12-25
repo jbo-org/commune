@@ -1,0 +1,2 @@
+passed = passed && valid && used == 3 && output[0] == 97 && output[1] == 98 && output[2] == 99.
+wire[5] = wire[5] ^ 1.

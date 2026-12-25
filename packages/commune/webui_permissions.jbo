@@ -1,0 +1,13 @@
+# Commune Ticket 0011: WebUI Permission Editor & Effective Preview
+
+stura .webui_perm_session
+    ckaji .editor_open klesi du u32.    # 1 = Edit Permissions JSON open
+    ckaji .json_valid klesi du u32.     # 1 = valid JSON string array
+    ckaji .preview_ready klesi du u32.  # 1 = effective permission preview computed
+    ckaji .applied klesi du u32.        # 1 = applied to active config
+fanmo stura.
+
+# Malformed input must never overwrite the active configuration
+fancu .commune_webui_can_apply sepi .json_valid du namcu e .preview_ready du namcu jalge jetnu gasnu
+    xruti (.json_valid == 1) && (.preview_ready == 1).
+fanmo fancu

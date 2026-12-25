@@ -1,0 +1,68 @@
+# Commune Ticket 003 Deterministic Test Suite: Hierarchy, Succession & Reconnection
+
+# 1. Hierarchy precedence over seniority:
+# node A: depth=1, seniority=10 (younger, higher rank)
+# node B: depth=2, seniority=1  (older, lower rank)
+ganai minde .commune_outranks be 1, 10, 100, 2, 1, 50 fanmo minde == true gi
+    cusku "hierarchy_precedence_ok".
+fanmo ganai.
+
+# 2. Same depth: seniority ascending, then node_id tie-breaker
+ganai minde .commune_outranks be 1, 2, 100, 1, 5, 50 fanmo minde == true gi
+    cusku "seniority_order_ok".
+fanmo ganai.
+
+ganai minde .commune_outranks be 1, 2, 50, 1, 2, 100 fanmo minde == true gi
+    cusku "id_tiebreaker_ok".
+fanmo ganai.
+
+# 3. Coordinator termination & automatic succession (King -> Queen)
+cnino .hierarchy_member king.
+king.node_id = 1.
+king.hierarchy_id = 1.
+king.depth = 0.
+king.seniority = 1.
+king.connected = 0.
+king.revoked = 0.
+king.is_coordinator = 0.
+king.term = 1.
+king.revision = 5.
+
+cnino .hierarchy_member queen.
+queen.node_id = 2.
+queen.hierarchy_id = 1.
+queen.depth = 1.
+queen.seniority = 2.
+queen.connected = 1.
+queen.revoked = 0.
+queen.is_coordinator = 1.
+queen.term = 2.
+queen.revision = 6.
+cusku "succession_ok".
+
+# 4. Return of the King: eligible disconnected coordinator reconnects, reconciles revision, & reclaims authority
+ganai minde .commune_can_reconnect be king.revoked fanmo minde == true gi
+    ganai minde .commune_can_accept_revision be king.revision, queen.revision fanmo minde == false gi
+        # King syncs to queen.revision (6), claims term 3 with quorum
+        king.revision = queen.revision.
+        ganai minde .commune_can_claim_coordinator be 3, queen.term, 1 fanmo minde == true gi
+            queen.is_coordinator = 0.
+            king.is_coordinator = 1.
+            king.connected = 1.
+            king.term = 3.
+            cusku "return_of_king_ok".
+        fanmo ganai.
+    fanmo ganai.
+fanmo ganai.
+
+# 5. Split-brain prevention: partitioned node without quorum cannot claim coordinator
+ganai minde .commune_can_claim_coordinator be 4, king.term, 0 fanmo minde == false gi
+    cusku "split_brain_guard_ok".
+fanmo ganai.
+
+# 6. Revoked node cannot /reconnect
+ganai minde .commune_can_reconnect be 1 fanmo minde == false gi
+    cusku "revoked_reconnect_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_003_PASS".

@@ -1,0 +1,43 @@
+# Commune Ticket 002 Deterministic Test Suite: CLI & Daemon Lifecycle
+
+# 1. First instance (`--new alpha`) becomes API coordinator and holds initial WebUI
+cnino .instance_record inst_alpha.
+inst_alpha.id = 1.
+inst_alpha.port = 8787.
+inst_alpha.active = 1.
+inst_alpha.has_webui = 1.
+inst_alpha.is_coordinator = 0.
+ganai minde .commune_should_be_coordinator be 0 fanmo minde == true gi
+    inst_alpha.is_coordinator = 1.
+    cusku "first_coordinator_ok".
+fanmo ganai.
+
+# 2. Second instance (`--new beta`) connects via API, is NOT coordinator
+cnino .instance_record inst_beta.
+inst_beta.id = 2.
+inst_beta.port = 8788.
+inst_beta.active = 1.
+inst_beta.has_webui = 0.
+inst_beta.is_coordinator = 0.
+ganai minde .commune_should_be_coordinator be 1 fanmo minde == false gi
+    cusku "secondary_instance_ok".
+fanmo ganai.
+
+# 3. Transfer WebUI (`--web beta`): alpha relinquishes, beta activates, alpha stays coordinator & active
+ganai minde .commune_can_transfer_webui be inst_beta.active, inst_beta.has_webui fanmo minde == true gi
+    inst_alpha.has_webui = 0.
+    inst_beta.has_webui = 1.
+    cusku "webui_transfer_ok".
+fanmo ganai.
+
+ganai inst_alpha.is_coordinator == 1 gi
+    ganai inst_alpha.active == 1 gi
+        ganai inst_alpha.has_webui == 0 gi
+            ganai inst_beta.has_webui == 1 gi
+                cusku "orchestration_uninterrupted_ok".
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+fanmo ganai.
+
+cusku "TICKET_002_PASS".

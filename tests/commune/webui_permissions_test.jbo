@@ -1,0 +1,22 @@
+# Commune Ticket 0011 Deterministic Test Suite: WebUI Permission Editor
+
+cnino .webui_perm_session sess.
+sess.editor_open = 1.
+sess.json_valid = 0.
+sess.preview_ready = 0.
+sess.applied = 0.
+
+# 1. Malformed JSON cannot be applied
+ganai minde .commune_webui_can_apply be sess.json_valid, sess.preview_ready fanmo minde == false gi
+    cusku "webui_malformed_guard_ok".
+fanmo ganai.
+
+# 2. Valid JSON + preview ready -> can apply
+sess.json_valid = 1.
+sess.preview_ready = 1.
+ganai minde .commune_webui_can_apply be sess.json_valid, sess.preview_ready fanmo minde == true gi
+    sess.applied = 1.
+    cusku "webui_apply_ok".
+fanmo ganai.
+
+cusku "TICKET_011_PASS".

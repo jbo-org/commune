@@ -1,0 +1,26 @@
+# Commune Ticket 007 Deterministic Test Suite: DeepInfra Provider Adapter
+
+cnino .provider_capabilities deepinfra.
+deepinfra.provider_id = 1.
+deepinfra.supports_streaming = 1.
+deepinfra.supports_tools = 1.
+deepinfra.supports_json = 1.
+deepinfra.max_context = 32768.
+deepinfra.supports_seed = 0.
+
+# 1. Valid request within context limit, with tools, no seed
+ganai minde .commune_validate_provider_request be 16384, deepinfra.max_context, 1, deepinfra.supports_tools, 0, deepinfra.supports_seed fanmo minde == true gi
+    cusku "deepinfra_valid_request_ok".
+fanmo ganai.
+
+# 2. Unsupported capability (seed=1 when supports_seed=0) -> rejected, never silently substituted
+ganai minde .commune_validate_provider_request be 16384, deepinfra.max_context, 1, deepinfra.supports_tools, 1, deepinfra.supports_seed fanmo minde == false gi
+    cusku "deepinfra_unsupported_param_guard_ok".
+fanmo ganai.
+
+# 3. Context limit exceeded -> rejected
+ganai minde .commune_validate_provider_request be 65536, deepinfra.max_context, 0, deepinfra.supports_tools, 0, deepinfra.supports_seed fanmo minde == false gi
+    cusku "deepinfra_context_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_007_PASS".

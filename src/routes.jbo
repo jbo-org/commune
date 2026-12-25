@@ -1,0 +1,2 @@
+# GET /health
+matched = isget && lineend == 20 && message[5] == 104 && message[6] == 101 && message[7] == 97 && message[8] == 108 && message[9] == 116 && message[10] == 104.

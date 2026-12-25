@@ -1,0 +1,20 @@
+# Commune Ticket 009: HTTP Route Dispatch & CLI Command Mapping
+
+# Route IDs:
+# 1 = GET /health
+# 2 = POST /connect
+# 3 = POST /reconnect
+# 4 = POST /revoke
+# 5 = POST /permissions/validate
+# 6 = POST /permissions/preview
+# 7 = PUT /permissions
+# 0 = unknown (404)
+
+fancu .commune_route_requires_auth sepi .route_id du namcu jalge jetnu gasnu
+    xruti (.route_id >= 2) && (.route_id <= 7).
+fanmo fancu
+
+fancu .commune_cli_is_valid_cmd sepi .cmd_id du namcu jalge jetnu gasnu
+    # 1 = --new <id-slug>, 2 = --web <id-slug>
+    xruti (.cmd_id == 1) || (.cmd_id == 2).
+fanmo fancu

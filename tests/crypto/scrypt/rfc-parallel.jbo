@@ -1,0 +1,32 @@
+scryptN = 1024. scryptR = 8. scryptP = 16. derivedsize = 64.
+passwordsize = 8. saltsize = 4.
+password[0] = 112.
+password[1] = 97.
+password[2] = 115.
+password[3] = 115.
+password[4] = 119.
+password[5] = 111.
+password[6] = 114.
+password[7] = 100.
+salt[0] = 78.
+salt[1] = 97.
+salt[2] = 67.
+salt[3] = 108.
+# Expected bytes from RFC 7914 or Python hashlib.scrypt.
+cnino liste expected vasru 64 u8.
+expected[0] = 253. expected[1] = 186. expected[2] = 190. expected[3] = 28.
+expected[4] = 157. expected[5] = 52. expected[6] = 114. expected[7] = 0.
+expected[8] = 120. expected[9] = 86. expected[10] = 231. expected[11] = 25.
+expected[12] = 13. expected[13] = 1. expected[14] = 233. expected[15] = 254.
+expected[16] = 124. expected[17] = 106. expected[18] = 215. expected[19] = 203.
+expected[20] = 200. expected[21] = 35. expected[22] = 120. expected[23] = 48.
+expected[24] = 231. expected[25] = 115. expected[26] = 118. expected[27] = 99.
+expected[28] = 75. expected[29] = 55. expected[30] = 49. expected[31] = 98.
+expected[32] = 46. expected[33] = 175. expected[34] = 48. expected[35] = 217.
+expected[36] = 46. expected[37] = 34. expected[38] = 163. expected[39] = 136.
+expected[40] = 111. expected[41] = 241. expected[42] = 9. expected[43] = 39.
+expected[44] = 157. expected[45] = 152. expected[46] = 48. expected[47] = 218.
+expected[48] = 199. expected[49] = 39. expected[50] = 175. expected[51] = 185.
+expected[52] = 74. expected[53] = 131. expected[54] = 238. expected[55] = 109.
+expected[56] = 131. expected[57] = 96. expected[58] = 203. expected[59] = 223.
+expected[60] = 162. expected[61] = 204. expected[62] = 6. expected[63] = 64.

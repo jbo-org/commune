@@ -1,0 +1,6 @@
+# The three bytes of "abc".
+size = 3.
+source[0] = 97.
+source[1] = 98.
+source[2] = 99.
+bitsize = 256.

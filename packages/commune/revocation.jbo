@@ -1,0 +1,16 @@
+# Commune Ticket 004: Revocation, Atomic Restructuring & Child Promotion
+
+# Any node may revoke itself or any descendant in its subtree (never ancestors, siblings, or unrelated branches)
+fancu .commune_can_revoke sepi .requester_id du namcu e .target_id du namcu e .is_descendant du namcu jalge jetnu gasnu
+    xruti (.requester_id == .target_id) || (.is_descendant == 1).
+fanmo fancu
+
+# Children may be promoted up to and including the revoked node's former depth (new_depth >= target_depth)
+fancu .commune_can_promote sepi .target_depth du namcu e .new_depth du namcu jalge jetnu gasnu
+    xruti (.new_depth >= .target_depth).
+fanmo fancu
+
+# Require an explicitly supplied change parameter (even when empty)
+fancu .commune_has_change_map sepi .has_change du namcu jalge jetnu gasnu
+    xruti (.has_change == 1).
+fanmo fancu

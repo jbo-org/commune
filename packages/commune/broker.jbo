@@ -1,0 +1,24 @@
+# Commune Ticket 006: Tool Broker, Toolkit Registry & Replay-Protected Approvals
+
+stura .tool_def
+    ckaji .tool_id klesi du u32.
+    ckaji .required_perm klesi du u32.
+    ckaji .requires_approval klesi du u32.  # 1 = requires external approval, 0 = perm-only
+    ckaji .timeout_ms klesi du u32.
+fanmo stura.
+
+stura .tool_approval
+    ckaji .approval_id klesi du u32.
+    ckaji .tool_id klesi du u32.
+    ckaji .requester_id klesi du u32.
+    ckaji .args_hash klesi du u32.
+    ckaji .target_id klesi du u32.
+    ckaji .used klesi du u32.           # 0 = unused, 1 = consumed (replay protection)
+fanmo stura.
+
+# Tool broker authorization check:
+# - Must have required permission
+# - If requires_approval == 1, approval must bind to exact tool_id, requester_id, args_hash, target_id, and be unused (used == 0)
+fancu .commune_broker_authorize sepi .perm_ok du namcu e .req_app du namcu e .app_tool du namcu e .tool_id du namcu e .app_req du namcu e .req_id du namcu e .app_args du namcu e .args_hash du namcu e .app_tgt du namcu e .tgt_id du namcu e .app_used du namcu jalge jetnu gasnu
+    xruti (.perm_ok == 1) && ((.req_app == 0) || ((.app_tool == .tool_id) && (.app_req == .req_id) && (.app_args == .args_hash) && (.app_tgt == .tgt_id) && (.app_used == 0))).
+fanmo fancu

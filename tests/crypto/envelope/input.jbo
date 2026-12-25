@@ -1,0 +1,15 @@
+# Fixed test key and nonce, never used for live encryption.
+size = 3.
+source[0] = 97.
+source[1] = 98.
+source[2] = 99.
+index = 0.
+cabna index < 32 gasnu
+    key[index] = index.
+    index = index + 1.
+fanmo cabna.
+index = 0.
+cabna index < 24 gasnu
+    xnonce[index] = index.
+    index = index + 1.
+fanmo cabna.

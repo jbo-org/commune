@@ -1,0 +1,7 @@
+passed = xvalid == 0 && xused == 0.
+fixtureIndex = 0.
+cabna fixtureIndex < 32 gasnu
+    passed = passed && xresult[fixtureIndex] == 0.
+    fixtureIndex = fixtureIndex + 1.
+fanmo cabna.
+passed.

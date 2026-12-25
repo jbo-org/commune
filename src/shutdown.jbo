@@ -1,0 +1,6 @@
+status = .signals .wait().
+ganai status != 0 gi
+    result = .io .line("sigwait failed").
+    exit(1).
+fanmo ganai.
+result = .io .line("communed stopped").

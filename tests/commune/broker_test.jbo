@@ -1,0 +1,33 @@
+# Commune Ticket 006 Deterministic Test Suite: Tool Broker & Replay Protection
+
+cnino .tool_def exec_tool.
+exec_tool.tool_id = 10.
+exec_tool.required_perm = 4.
+exec_tool.requires_approval = 1.
+exec_tool.timeout_ms = 5000.
+
+cnino .tool_approval app.
+app.approval_id = 900.
+app.tool_id = 10.
+app.requester_id = 103.
+app.args_hash = 12345.
+app.target_id = 1.
+app.used = 0.
+
+# 1. Authorized invocation with matching bound approval
+ganai minde .commune_broker_authorize be 1, exec_tool.requires_approval, app.tool_id, 10, app.requester_id, 103, app.args_hash, 12345, app.target_id, 1, app.used fanmo minde == true gi
+    app.used = 1.
+    cusku "broker_allow_ok".
+fanmo ganai.
+
+# 2. Replay attack with same approval (app.used == 1) -> rejected
+ganai minde .commune_broker_authorize be 1, exec_tool.requires_approval, app.tool_id, 10, app.requester_id, 103, app.args_hash, 12345, app.target_id, 1, app.used fanmo minde == false gi
+    cusku "replay_guard_ok".
+fanmo ganai.
+
+# 3. Modified arguments (args_hash 99999 != 12345) -> rejected
+ganai minde .commune_broker_authorize be 1, exec_tool.requires_approval, app.tool_id, 10, app.requester_id, 103, app.args_hash, 99999, app.target_id, 1, 0 fanmo minde == false gi
+    cusku "arg_binding_guard_ok".
+fanmo ganai.
+
+cusku "TICKET_006_PASS".

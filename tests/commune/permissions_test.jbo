@@ -1,0 +1,50 @@
+# Commune Ticket 008 Deterministic Test Suite: Declarative Permission Strings
+
+# Resource IDs (canonicalized abspath):
+# 10 = ../compiler/**, 11 = ../compiler/tickets/**, 20 = ./**
+
+# 1. Read ../compiler/** granted
+cnino .perm_rule r_read_comp.
+r_read_comp.cap_id = 1.
+r_read_comp.resource_id = 10.
+r_read_comp.is_deny = 0.
+
+# 2. Write ../compiler/tickets/** granted (exception inside ../compiler)
+cnino .perm_rule r_write_tickets.
+r_write_tickets.cap_id = 2.
+r_write_tickets.resource_id = 11.
+r_write_tickets.is_deny = 0.
+
+# 3. Explicit denial on git.push:./**
+cnino .perm_rule r_deny_push.
+r_deny_push.cap_id = 3.
+r_deny_push.resource_id = 20.
+r_deny_push.is_deny = 1.
+
+# Test: fs.read on ../compiler/** -> granted
+ganai minde .commune_perm_matches be r_read_comp.cap_id, r_read_comp.resource_id, 1, 10 fanmo minde == true gi
+    ganai minde .commune_resolve_perm be 1, 0 fanmo minde == true gi
+        cusku "read_compiler_ok".
+    fanmo ganai.
+fanmo ganai.
+
+# Test: fs.write on ../compiler/** (10) -> denied by default (only 11 is granted)
+ganai minde .commune_perm_matches be r_write_tickets.cap_id, r_write_tickets.resource_id, 2, 10 fanmo minde == false gi
+    ganai minde .commune_resolve_perm be 0, 0 fanmo minde == false gi
+        cusku "write_compiler_guard_ok".
+    fanmo ganai.
+fanmo ganai.
+
+# Test: fs.write on ../compiler/tickets/** (11) -> granted
+ganai minde .commune_perm_matches be r_write_tickets.cap_id, r_write_tickets.resource_id, 2, 11 fanmo minde == true gi
+    ganai minde .commune_resolve_perm be 1, 0 fanmo minde == true gi
+        cusku "write_tickets_ok".
+    fanmo ganai.
+fanmo ganai.
+
+# Test: explicit denial overrides grant (has_grant=1, has_deny=1 -> false)
+ganai minde .commune_resolve_perm be 1, 1 fanmo minde == false gi
+    cusku "explicit_deny_override_ok".
+fanmo ganai.
+
+cusku "TICKET_008_PASS".

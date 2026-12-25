@@ -19,3 +19,19 @@ Implement a granular, human-readable, machine-generatable permission system back
   2. Canonicalize resource paths to `abspath`.
   3. Implement both `communed` HTTP API endpoints and WebUI permission editor/preview.
   4. File compiler ticket in `~/Projects/jbo-org/compiler/tickets/` (`fancu-metadata-reflection.md`) and pause when blocked by compiler gaps.
+
+---
+### Completion Summary
+- **Ticket:** 0008-tools-and-permission-strings
+- **Branch:** 0008-tools-and-permission-strings
+- **Summary of Changes:**
+  - Implemented `packages/commune/permissions.jbo` with `.perm_rule`, `commune_perm_matches`, and `commune_resolve_perm` (deny-by-default, explicit `!` denial override, order-independent evaluation, wildcard/resource scoping).
+  - Updated `commune.sources` to include `packages/commune/permissions.jbo`.
+  - Added deterministic test suite `tests/commune/permissions_test.jbo` covering the `../compiler/**` read-only + `../compiler/tickets/**` write exception + explicit denial scenario.
+- **Files Modified / Added:**
+  - `commune.sources`
+  - `packages/commune/permissions.jbo`
+  - `tests/commune/permissions_test.jbo`
+- **Verification Results:**
+  - All 8 Commune test suites exited `0` (`MILESTONE_1_PASS` through `TICKET_008_PASS`).
+

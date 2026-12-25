@@ -5,3 +5,4 @@ packages/commune/hierarchy.jbo
 packages/commune/revocation.jbo
 packages/commune/runtime.jbo
 packages/commune/broker.jbo
+packages/commune/provider_deepinfra.jbo

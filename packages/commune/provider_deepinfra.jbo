@@ -1,0 +1,15 @@
+# Commune Ticket 007: DeepInfra (OpenAI-Compatible HTTP) Provider Adapter
+
+stura .provider_capabilities
+    ckaji .provider_id klesi du u32.        # 1 = deepinfra
+    ckaji .supports_streaming klesi du u32.
+    ckaji .supports_tools klesi du u32.
+    ckaji .supports_json klesi du u32.
+    ckaji .max_context klesi du u32.
+    ckaji .supports_seed klesi du u32.
+fanmo stura.
+
+# Validate generation parameters against provider capabilities (no silent substitution)
+fancu .commune_validate_provider_request sepi .req_ctx du namcu e .max_ctx du namcu e .req_tools du namcu e .sup_tools du namcu e .req_seed du namcu e .sup_seed du namcu jalge jetnu gasnu
+    xruti (.req_ctx <= .max_ctx) && ((.req_tools == 0) || (.sup_tools == 1)) && ((.req_seed == 0) || (.sup_seed == 1)).
+fanmo fancu

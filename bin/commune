@@ -261,7 +261,7 @@ stop_daemon() {
 cmd="${1:-}"
 case "$cmd" in
     --version|-v)
-        cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "0.0.1"
+        cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "0.0.2"
         ;;
     --new)
         slug="${2:-}"

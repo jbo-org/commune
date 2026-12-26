@@ -1,7 +1,7 @@
 # Commune Implementation Status Audit (TICKET-0001 through TICKET-0017)
 
 **Audit Date:** 2026-12-25
-**Release:** `v0.0.2` (planned bump) / `TICKET-0017` Operational Integration
+**Release:** `v0.0.2` / `TICKET-0017`–`TICKET-0022` Operational Integration
 
 ## Summary
 

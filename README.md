@@ -1,4 +1,4 @@
-# Commune (`commune` / `communed`) — v0.0.1
+# Commune (`commune` / `communed`) — v0.0.2
 
 Commune is a recursive, heterogeneous AI agent orchestration framework built on JBO (`jbocc`), featuring persistent instance workspaces, declarative capability permission strings, replay-protected tool approvals, persistent scratchpads with revision conflict detection, an authoritative Markdown Ticket Board, hybrid semantic/lexical RAG knowledge retrieval (with JSON & SQLite import/export), and a multi-instance WebUI.
 

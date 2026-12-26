@@ -650,25 +650,134 @@
     100% { opacity: 1; transform: translateY(0) scale(1); }
   }
   .msg.commune-just-sent { animation: commune-msg-slide-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .commune-kanban { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; align-items: start; }
+  .commune-kanban-col { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 220px; }
+  .commune-ticket-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+  .commune-ticket-card:hover { border-color: #38bdf8; transform: translateY(-1px); }
+  .commune-progress-track { height: 6px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .commune-progress-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #10b981); }
+  .commune-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+  .commune-comment-bubble { background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid #38bdf8; border-radius: 8px; padding: 8px 10px; }
+  .chat-envelope { margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+  .chat-address-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 9px 12px; }
+  .chat-address-row + .chat-address-row { border-top: 1px solid var(--border); }
+  .chat-address-label { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+  #chat-from-address, .chat-recipient code, .message-address { overflow-wrap: anywhere; }
+  #commune-chat-recipients-bar { display: grid; gap: 6px; }
+  .chat-recipient { display: flex; align-items: baseline; gap: 8px; justify-self: start; cursor: pointer; }
+  .chat-recipient input { margin: 0; align-self: center; accent-color: #60a5fa; }
+  .chat-recipient small { display: block; color: var(--muted); margin-top: 2px; }
+  .chat-recipient code { font-size: 0.85rem; }
+  .chat-recipient:has(input:checked) code, #chat-from-address { color: #bae6fd; }
+  .message-address { text-transform: none; font-size: 0.83rem; }
+  #chat-typed-address { margin: 0; font-family: monospace; color: #bae6fd; }
+  .chat-inbox { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+  #chat-inbox-messages { max-height: 200px; overflow-y: auto; }
+  .chat-inbox-message { padding: 8px 0; border-top: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .message-destinations { text-transform: none; margin-top: 3px; font-size: 0.78rem; }
+
+  .library-panel h2 { margin: 0; font-size: 1.25rem; }
+  .library-panel p { margin: 6px 0; }
+  .library-grid { display: grid; gap: 12px; margin: 10px 0; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+  .library-grid label, .library-panel label { display: grid; gap: 5px; font-size: 0.85rem; min-width: 0; }
+  .library-grid input, .library-grid select, .library-panel textarea { width: 100%; }
+  .library-actions { flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .network-card { padding: clamp(14px, 2vw, 24px); }
+  .network-card h2, .network-card h3, .network-card p { margin: 0; }
+  .network-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+  .network-header h2 { font-size: 1.35rem; margin-bottom: 5px; }
+  .network-members { display: grid; gap: 8px; margin: 16px 0; }
+  .network-member { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+  .network-member code, .network-member p { overflow-wrap: anywhere; }
+  .network-member p { margin-top: 4px; }
+  .network-member-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .network-indicator { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .network-indicator.online { background: #34d399; }
+  .network-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 18px; border-top: 1px solid var(--border); padding-top: 16px; }
+  .network-form { display: grid; align-content: start; justify-items: start; gap: 9px; min-width: 0; }
+  .network-form label { display: grid; gap: 4px; width: 100%; font-size: 0.85rem; }
+  .network-form input, .network-form select { width: 100%; }
+  #hier-action-status:not(:empty) { margin-top: 12px; }
+
+  .context-menu { display: grid; gap: 12px; }
+  .context-group { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); }
+  .context-group h2 { margin: 0 0 2px; font-size: 0.9rem; }
+  .context-group label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+  .context-group :is(input, select) { width: 100%; min-width: 0; }
+  .context-links { display: grid; gap: 5px; }
+  .context-links button { text-align: left; }
+  .network-member.context-selected { border-color: var(--accent); }
+  .knowledge-transfer > summary { cursor: pointer; font-size: 0.85rem; }
+  .knowledge-transfer .library-grid { max-width: 520px; }
+  .knowledge-document { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; }
+  @media (max-width: 860px) {
+    main.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
+    main.sidebar-collapsed > aside { display: none; }
+  }
+
+  .markdown-tree details > summary { padding: 5px 2px; cursor: pointer; font-size: 0.84rem; overflow-wrap: anywhere; }
+  #markdown-tree details > summary::before { content: ""; display: inline-block; width: 0.85em; height: 0.66em; margin: 0 5px 0 3px; background: var(--muted); clip-path: polygon(0 0, 42% 0, 54% 24%, 100% 24%, 100% 100%, 0 100%); }
+  #markdown-tree details[open] > summary::before { background: #7dd3fc; }
+  .markdown-tree details > div { margin-left: 8px; padding-left: 7px; border-left: 1px solid var(--border); }
+  .markdown-tree button { display: block; width: 100%; margin: 2px 0; padding: 5px 7px; border: 1px solid transparent; background: transparent; text-align: left; font-size: 0.8rem; overflow-wrap: anywhere; }
+  .markdown-tree button:hover, .markdown-tree button[aria-current="true"] { border-color: var(--border); background: var(--panel); }
+  .markdown-tree button[aria-current="true"] { border-color: var(--accent); }
+  #markdown-workspace-path { font-family: monospace; overflow-wrap: anywhere; }
+  .permission-dialog { width: min(680px, calc(100% - 24px)); max-height: 85dvh; overflow: auto; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); }
+  .permission-dialog::backdrop { background: rgba(4, 8, 16, 0.76); }
+  .permission-header, .permission-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .permission-header h2 { margin: 0; font-size: 1.2rem; }
+  .permission-tree { display: grid; gap: 8px; margin: 10px 0; }
+  .permission-tree details { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+  .permission-dialog summary { cursor: pointer; }
+  .permission-branches { margin: 6px 0 0 6px; padding-left: 12px; border-left: 1px solid var(--border); display: grid; gap: 8px; }
+  .permission-branches label { display: grid; gap: 4px; font-size: 0.78rem; min-width: 0; }
+  .permission-branches input, .permission-dialog textarea { width: 100%; }
+  .permission-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 8px; }
+  .permission-rule-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  #permission-json-panel { margin-top: 12px; }
+  #permission-json-panel label { display: block; margin: 6px 0; }
+  .permission-footer { margin-top: 10px; }
+  @media (max-width: 450px) { .permission-rule { grid-template-columns: minmax(0, 1fr) auto; } .permission-rule > :first-child { grid-column: 1 / -1; } }
+  .files-tree-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px; }
+  .files-tree-header button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; }
+  .markdown-tree summary.folder-selected { color: #bae6fd; }
+  .files-code-editor { display: grid; grid-template-columns: minmax(42px, auto) minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .files-code-surface { position: relative; min-width: 0; }
+  .files-code-editor #files-line-numbers, .files-code-editor #files-syntax, .files-code-editor #markdown-content { margin: 0; padding: 10px; border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 4; }
+  .files-code-editor #files-syntax, .files-code-editor #markdown-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #files-line-numbers { height: 0; min-height: 100%; overflow: hidden; text-align: right; color: var(--muted); background: var(--panel-2); user-select: none; }
+  #files-line-numbers span { display: block; }
+  #files-syntax { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: var(--text); }
+  .files-code-editor #markdown-content { position: relative; display: block; min-height: 21rem; width: 100%; resize: vertical; color: transparent; caret-color: var(--text); background: transparent; overflow: auto; }
+  .files-code-editor #markdown-content::selection { background: rgba(96, 165, 250, .35); color: transparent; }
+  .files-code-editor:focus-within { outline: 1px solid var(--accent); }
 </style>
 </head>
 <body class="auth-locked">
   <div id="app-shell">
     <header>
       <div class="brand">
+        <button id="toggle-sidebar-btn" type="button" onclick="toggleLeftSidebar()" aria-controls="context-sidebar" aria-expanded="true" aria-label="Hide context sidebar" title="Hide context sidebar"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
         <span>Commune WebUI</span>
         <span class="badge" id="commune-version-badge">v0.0.1</span>
-        <span class="badge" id="active-provider-badge">no endpoint</span>
+        <span class="badge" id="active-provider-badge">Checking route</span>
         <span class="badge" id="active-skills-badge">0 skills in use</span>
       </div>
       <div class="nav-tabs">
         <button id="tab-chat" class="active" onclick="switchView('chat')">Chat</button>
+        <button id="tab-tickets" onclick="switchView('tickets')">Tickets</button>
+        <button id="tab-hierarchy" onclick="switchView('hierarchy')">Network</button>
+        <button id="tab-rag" onclick="switchView('rag')">Knowledge</button>
+        <button id="tab-agents" onclick="switchView('agents')">Agents</button>
+        <button id="tab-files" onclick="switchView('files')">Files</button>
         <button id="tab-settings" onclick="switchView('settings')">Settings</button>
-</div>
+      </div>
     </header>
 
     <main>
-      <aside>
+      <aside id="context-sidebar" aria-label="Section navigation">
+        <div id="sidebar-chat" class="context-menu">
         <details class="ss-aside-accordion" id="aside-acc-chat" open>
           <summary>
             <div class="row" style="gap:8px;align-items:center;">
@@ -692,6 +801,7 @@
               <span>Available Tools</span>
               <div class="row">
                 <button class="primary" onclick="refreshToolsCatalog()">Refresh Tools</button>
+                <button type="button" onclick="editLivePermissions()">Edit permissions</button>
                 
               </div>
             </div>
@@ -742,64 +852,434 @@
           </div>
           </div>
         </details>
+
+        </div>
+
+        <div id="sidebar-tickets" class="context-menu hidden">
+          <section class="context-group" aria-label="Tickets">
+            <h2>Tickets</h2>
+            <label>Open ticket<select id="ticket-picker" onchange="selectSidebarTicket(this.value)"></select></label>
+            <button onclick="toggleNewTicketForm()">New ticket</button>
+          </section>
+          <section class="context-group" aria-label="Ticket filters">
+            <h2>Filters</h2>
+            <label>Status<select id="ticket-filter-status" onchange="refreshCommuneTickets()">
+                  <option value="">All Statuses</option>
+                  <option value="OPEN">OPEN</option>
+                  <option value="IN_PROGRESS">IN PROGRESS</option>
+                  <option value="BLOCKED">BLOCKED</option>
+                  <option value="COMPLETE">COMPLETE</option>
+                </select></label>
+            <label>Priority<select id="ticket-filter-priority" onchange="refreshCommuneTickets()">
+                  <option value="">All Priorities</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select></label>
+            <label>Assigned node<input id="ticket-filter-node" type="text" placeholder="Filter by node..." oninput="refreshCommuneTickets()" /></label>
+          </section>
+        </div>
+
+        <div id="sidebar-hierarchy" class="context-menu hidden">
+          <section class="context-group" aria-label="Nodes">
+            <h2>Nodes</h2>
+            <label>Inspect node<select id="network-node-picker" onchange="selectSidebarNode(this.value)"></select></label>
+            <div class="context-links">
+              <button type="button" onclick="focusContextSection('network-scratchpad')">Scratchpad</button>
+              <button type="button" onclick="focusContextSection('network-approvals')">Approvals and audit</button>
+            </div>
+          </section>
+          <section class="context-group" aria-label="Chat routing">
+            <h2>Chat routing</h2>
+            <label>Default agent<select id="hier-delegate-select"></select></label>
+                <button type="button" onclick="saveNodeDelegateUi()">Save route</button>
+            <label>Multi-node replies
+                  <select id="hier-presentation-select" onchange="changeInstancePresentation(this.value)">
+                    <option value="individual">Individual replies</option>
+                    <option value="collective">Collective reply</option>
+                  </select>
+                </label>
+          </section>
+        </div>
+
+        <div id="sidebar-rag" class="context-menu hidden">
+          <section class="context-group" aria-label="Collections">
+            <h2>Collections</h2>
+            <label>Collection<select id="rag-collection-picker" onchange="selectKnowledgeCollection()"><option value="">All collections</option></select></label>
+          </section>
+          <section class="context-group" aria-label="Documents">
+            <h2 id="knowledge-tree-heading">Documents</h2>
+            <nav id="knowledge-tree" class="markdown-tree" aria-labelledby="knowledge-tree-heading"></nav>
+          </section>
+          <section class="context-group" aria-label="Search options">
+            <h2>Search</h2>
+            <label>Method<select id="rag-search-mode">
+                  <option value="hybrid">Hybrid (RRF)</option>
+                  <option value="semantic">Semantic (Cosine)</option>
+                  <option value="lexical">Lexical</option>
+                </select></label>
+          </section>
+        </div>
+
+        <div id="sidebar-agents" class="context-menu hidden">
+          <section class="context-group" aria-label="Agent setups">
+            <h2>Agent setups</h2>
+            <label>Saved setup<select id="agent-setup-picker"></select></label>
+            <button id="agent-setup-activate" class="primary" type="button" onclick="activateAgentSetup()">Activate setup</button>
+          </section>
+          <section class="context-group" aria-label="Agent configuration">
+            <h2>Configuration</h2>
+            <div class="context-links">
+              <button type="button" onclick="focusContextSection('commune-agent-workspace-card')">Current agent</button>
+              <button type="button" onclick="focusContextSection('agent-runtime-settings')">Advanced runtime settings</button>
+            </div>
+          </section>
+        </div>
+
+        <div id="sidebar-files" class="context-menu hidden">
+          <section class="context-group" aria-labelledby="markdown-tree-heading">
+            <div class="files-tree-header">
+              <h2 id="markdown-tree-heading">Workspace files</h2>
+              <button id="files-new-folder" type="button" onclick="openFileCreate(true)" title="New folder" aria-label="New folder">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h6l2 2h10v12H3zM12 11v6m-3-3h6"/></svg>
+              </button>
+              <button id="files-new-file" type="button" onclick="openFileCreate(false)" title="New file" aria-label="New file">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M12 11v7m-3.5-3.5h7"/></svg>
+              </button>
+            </div>
+            <nav id="markdown-tree" class="markdown-tree" aria-labelledby="markdown-tree-heading"></nav>
+          </section>
+        </div>
+
+        <div id="sidebar-settings" class="context-menu hidden">
+          <section class="context-group" aria-label="Settings pages">
+            <h2>Settings</h2>
+            <div class="context-links" id="settings-subtabs">
+                <button id="subtab-cfg-config" type="button" class="active" onclick="switchSettingsSubtab('config')">Workspace</button>
+                <button id="subtab-cfg-session" type="button" onclick="switchSettingsSubtab('session')">Session</button>
+                <button id="subtab-cfg-packages" type="button" onclick="switchSettingsSubtab('packages')">JBO Modules</button>
+              </div>
+          </section>
+        </div>
       </aside>
 
       <section class="content">
         <div id="view-chat" class="stack" style="height: 100%;">
           <div class="card" style="flex: 1; min-height: 0;">
-            <div class="card-title">
-              <div class="row" style="gap:10px;align-items:center;"><button id="toggle-sidebar-btn" type="button" onclick="toggleLeftSidebar()" aria-label="Toggle left panel" title="Toggle left panel"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button><span id="active-chat-header-title">Chat 1</span></div>
-              <button onclick="clearMessages()">Clear Chat</button>
+            <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+              <div class="row" style="gap:10px;align-items:center;"><span id="active-chat-header-title">Chat 1</span></div>
+              <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                <button onclick="clearMessages()">Clear Chat</button>
+              </div>
             </div>
+            <div class="chat-envelope" aria-label="Message addresses">
+              <div class="chat-address-row">
+                <span class="chat-address-label">From</span>
+                <div>
+                  <code id="chat-from-address">Checking node…</code>
+                  <span class="small" id="chat-reply-address"></span>
+                </div>
+              </div>
+              <div class="chat-address-row">
+                <span class="chat-address-label">To</span>
+                <div>
+                  <div id="commune-chat-recipients-bar" role="group" aria-label="Recipients"></div>
+                  <p id="chat-typed-address" class="hidden" aria-live="polite"></p>
+                </div>
+              </div>
+            </div>
+            <div id="commune-unusable-banner" class="small hidden" style="padding:8px 10px;margin-bottom:8px;border-radius:7px;background:rgba(220,38,38,0.18);border:1px solid #dc2626;color:#fecaca;"></div>
+            <details id="chat-inbox" class="chat-inbox hidden">
+              <summary id="chat-inbox-title">Inbox</summary>
+              <div id="chat-inbox-messages"></div>
+            </details>
             <div id="messages" class="messages"></div>
             <div class="stack" style="margin-top: 8px;">
-              <textarea id="chat-input" rows="3" placeholder="Ask anything... (supports Markdown tables in responses)"></textarea>
+              <textarea id="chat-input" rows="3" placeholder="Write a message…" aria-describedby="chat-address-help"></textarea>
+              <div id="chat-address-help" class="small">Leave recipients unchecked to talk to this node. Type an address on the first line to route elsewhere, or enter <code>/help</code> for local commands.</div>
               <div class="row" style="justify-content: space-between;">
                 <span class="small" id="chat-status">Ready</span>
-                <button class="primary" onclick="sendChat()">Send</button>
+                <button id="chat-send" class="primary" onclick="sendChat()">Send</button>
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- TICKET BOARD VIEW (Section 12) -->
+        <div id="view-tickets" class="stack hidden">
+          <div class="card">
+            <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+              <span>Ticket board</span>
+              <button type="button" onclick="refreshCommuneTickets()">Refresh</button>
+            </div>
+            <div class="small" id="tickets-board-status">Authoritative task board backed by <code>tickets/*.md</code>.</div>
+          </div>
+
+          <div id="new-ticket-card" class="card hidden">
+            <div class="card-title">
+              <span>Create New Markdown Ticket</span>
+              <button onclick="toggleNewTicketForm()">Close</button>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;">
+              <input id="new-ticket-title" type="text" placeholder="Ticket title (e.g. TICKET-0018 — Multi-Node Sync)" style="flex:2;min-width:220px;" />
+              <select id="new-ticket-priority">
+                <option value="HIGH">HIGH</option>
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="MEDIUM" selected>MEDIUM</option>
+                <option value="LOW">LOW</option>
+              </select>
+              <input id="new-ticket-nodes" type="text" placeholder="Assigned nodes (comma-sep)" style="flex:1;min-width:160px;" />
+              <input id="new-ticket-deps" type="text" placeholder="Depends on (e.g. TICKET-0017)" style="flex:1;min-width:160px;" />
+            </div>
+            <textarea id="new-ticket-body" rows="5" class="mono" placeholder="Describe objective and acceptance criteria (`- [ ] item`)..."></textarea>
+            <div class="row" style="justify-content:flex-end;">
+              <button class="primary" onclick="createCommuneTicket()">Create Ticket</button>
+            </div>
+          </div>
+
+          <div id="ticket-detail-card" class="card hidden"></div>
+          <div id="tickets-kanban-grid" class="commune-kanban"></div>
+        </div>
+
+        <!-- HIERARCHY, SCRATCHPADS & BROKER APPROVALS VIEW (Sections 9, 10, 13) -->
+        <div id="view-hierarchy" class="stack hidden">
+          <div class="card network-card">
+            <div class="network-header">
+              <div>
+                <h2>Network</h2>
+                <p id="hier-summary-line" class="small" aria-live="polite">Checking node connections…</p>
+              </div>
+              <button type="button" onclick="refreshCommuneHierarchyTab()">Refresh</button>
+            </div>
+            <div id="hier-members-list" class="network-members"></div>
+            <div class="network-controls">
+              <form class="network-form" id="hier-link-form" onsubmit="event.preventDefault(); registerChildNodeUi()">
+                <h3>Link a running child</h3>
+                <label>Node ID<input id="hier-connect-id" required maxlength="64" placeholder="worker-1" /></label>
+                <label>Node origin<input id="hier-connect-ep" required type="url" placeholder="https://worker.example.org" /></label>
+                <button id="hier-link-button" type="submit" class="primary">Link child</button>
+              </form>
+
+            </div>
+            <p id="hier-action-status" class="small" role="status"></p>
+          </div>
+
+          <div class="commune-grid-2">
+            <div class="card" id="network-scratchpad">
+              <div class="card-title">
+                <span>Persistent Scratchpad (<span class="mono" id="sp-rev-badge">r1</span>)</span>
+                <div class="row" style="gap:6px;">
+                  <button class="primary" onclick="saveLocalScratchpadUi()">Save Owned</button>
+                  <button onclick="proposeScratchpadUi('local')">Propose Local</button>
+                  <button onclick="proposeScratchpadUi('parent')">Request Parent Edit</button>
+                </div>
+              </div>
+              <textarea id="sp-editor" rows="8" class="mono" placeholder="# Scratchpad"></textarea>
+              <div class="small" id="sp-status"></div>
+              <div id="sp-proposals-box" class="stack" style="margin-top:8px;"></div>
+              <details style="margin-top:8px;">
+                <summary class="small" style="cursor:pointer;">Ancestor Scratchpads &amp; Revision History</summary>
+                <div id="sp-ancestors-history" class="stack small" style="margin-top:6px;"></div>
+              </details>
+            </div>
+
+            <div class="card" id="network-approvals">
+              <div class="card-title">
+                <span>Tool Broker, Approvals &amp; Audit Journal</span>
+                <button onclick="refreshCommuneHierarchyTab()">Refresh</button>
+              </div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <select id="broker-tool-select">
+                  <option value="commune.status">commune.status</option>
+                  <option value="tickets.list">tickets.list</option>
+                  <option value="tickets.read">tickets.read</option>
+                  <option value="fs.list">fs.list</option>
+                  <option value="fs.read">fs.read</option>
+                  <option value="scratchpad.read">scratchpad.read</option>
+                  <option value="scratchpad.propose">scratchpad.propose</option>
+                  <option value="commune.message">commune.message</option>
+                  <option value="rag.search">rag.search</option>
+                </select>
+                <input id="broker-tool-args" type="text" class="mono" value='{}' placeholder='{"path":"README.md"}' style="flex:1;min-width:160px;" />
+                <button class="primary" onclick="execToolViaBrokerUi()">Execute</button>
+              </div>
+              <pre id="broker-exec-output" class="json-box" style="max-height:130px;margin-top:6px;">Tool output appears here.</pre>
+              <div id="broker-approvals-box" class="stack" style="margin-top:8px;"></div>
+              <div class="small" style="margin-top:8px;font-weight:700;">Recent Audit Entries</div>
+              <div id="broker-audit-box" class="stack small" style="max-height:200px;overflow:auto;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- KNOWLEDGE / RAG VIEW (Section 14) -->
+        <div id="view-rag" class="stack hidden">
+          <div class="card library-panel">
+            <h2>Knowledge</h2>
+            <p class="small" id="rag-store-status" role="status">Loading knowledge…</p>
+            <details class="knowledge-transfer">
+              <summary>Import and export</summary>
+              <div class="library-grid">
+                <label>Format
+                  <select id="rag-io-format">
+                    <option value="json">JSON</option>
+                    <option value="sqlite">SQLite</option>
+                  </select>
+                </label>
+                <label>Content
+                  <select id="rag-io-mode">
+                    <option value="embedded">Text and vectors</option>
+                    <option value="raw">Text only</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row library-actions">
+                <button class="primary" type="button" onclick="exportCommuneRagUi()">Export</button>
+                <button type="button" onclick="importCommuneRagSqliteUi()">Import SQLite</button>
+                <label>Import JSON
+                  <input id="rag-import-file" type="file" accept="application/json,.json" onchange="importCommuneRagJsonFile(event)" />
+                </label>
+                <button type="button" onclick="refreshCommuneRag()">Refresh</button>
+              </div>
+            </details>
+          </div>
+
+          <section id="rag-document-panel" class="card hidden" aria-labelledby="rag-document-title">
+            <div class="card-title">
+              <span id="rag-document-title"></span>
+              <button id="rag-document-delete" type="button" class="danger">Delete document</button>
+            </div>
+            <pre id="rag-document-content" class="knowledge-document"></pre>
+          </section>
+          <div class="commune-grid-2">
+            <div class="card">
+              <div class="card-title"><span>Ingest Document into Knowledge Base</span></div>
+              <div class="row" style="gap:8px;">
+                <input id="rag-doc-collection" type="text" value="default" placeholder="Collection" style="max-width:140px;" />
+                <input id="rag-doc-title" type="text" placeholder="Document title" style="flex:1;" />
+                <input id="rag-chunk-size" type="number" value="500" title="Chunk size" style="max-width:90px;" />
+              </div>
+              <textarea id="rag-doc-content" rows="6" placeholder="Paste Markdown or text knowledge to chunk, embed, and index..."></textarea>
+              <div class="row" style="justify-content:space-between;">
+                <span class="small" id="rag-ingest-status"></span>
+                <button class="primary" onclick="ingestCommuneRagUi()">Ingest &amp; Index</button>
+              </div>
+
+            </div>
+
+            <div class="card">
+              <div class="card-title"><span>Search knowledge</span></div>
+              <div class="row" style="gap:8px;">
+                <input id="rag-search-query" type="text" placeholder="Search indexed knowledge..." style="flex:1;" onkeydown="if(event.key==='Enter')searchCommuneRagUi();" />
+                <button class="primary" onclick="searchCommuneRagUi()">Search</button>
+              </div>
+              <div id="rag-search-results" class="stack" style="margin-top:8px;max-height:300px;overflow:auto;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="view-agents" class="stack hidden">
+          <section class="card library-panel" aria-labelledby="agent-setups-heading">
+            <h2 id="agent-setups-heading">Agent setups</h2>
+            <p class="small" id="agent-active-setup">Loading setups…</p>
+            <div class="library-grid">
+              <label>New setup name<input id="agent-setup-name" maxlength="100" placeholder="Research assistant" /></label>
+            </div>
+            <div class="row library-actions">
+              <button type="button" onclick="saveAgentSetup()">Save current as setup</button>
+            </div>
+            <p id="agent-setup-status" class="small" role="status"></p>
+          </section>
+          <div class="card" id="commune-agent-workspace-card">
+            <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+              <span>Current agent</span>
+              <div class="row" style="gap:8px;flex-wrap:wrap;">
+                <button onclick="loadCommuneWorkspaceConfig()">Reload agent</button>
+                <button onclick="exportCommuneWorkspaceJson()">Export agent JSON</button>
+                <label style="padding:7px 12px;border-radius:7px;border:1px solid var(--border);background:var(--panel-2);cursor:pointer;font-size:13px;">
+                  Import agent JSON
+                  <input type="file" accept="application/json,.json" style="display:none;" onchange="importCommuneWorkspaceJson(event)" />
+                </label>
+                <button class="primary" onclick="saveCommuneWorkspaceConfig()">Save agent</button>
+              </div>
+            </div>
+            <div class="library-grid">
+              <label>Name<input id="cw-agent-name" /></label>
+              <label>Source<input id="cw-agent-source" placeholder="Leave blank to disable the local agent" /></label>
+              <label>Provider<input id="cw-agent-provider" /></label>
+              <label>Model<input id="cw-agent-model" /></label>
+              <label>OpenAI-compatible endpoint<input id="cw-agent-endpoint" /></label>
+              <label>Approval-required tools<input id="cw-approval-req" placeholder="Comma-separated tool names" /></label>
+            </div>
+            <p class="small">Edit the current agent’s role documents and system prompt in <button type="button" onclick="switchView('files')">Files</button>.</p>
+            <div class="commune-grid-2" style="margin-top:8px;">
+              <div>
+                <div class="row library-actions">
+                  <button type="button" onclick="editAgentPermissions()">Edit permissions</button>
+                  <span class="small" id="cw-permission-summary"></span>
+                </div>
+              </div>
+              <div>
+                <div class="small"><strong>Agent JSON</strong></div>
+                <textarea id="cw-raw-json" rows="9" class="mono"></textarea>
+              </div>
+            </div>
+            <div class="small" id="cw-unsupported-note" style="margin-top:6px;opacity:0.8;"></div>
+            <div class="small" id="cw-save-status" style="margin-top:4px;color:#38bdf8;"></div>
+          </div>
+
+          <details class="card library-panel" id="agent-runtime-settings">
+            <summary>Advanced runtime settings</summary>
+            <div class="row library-actions">
+              <button type="button" onclick="fetchAndHydrateSettings()">Reload</button>
+              <button id="big-save-btn" type="button" disabled onclick="openSaveConfirmModal()">Save</button>
+            </div>
+            <div class="small" id="settings-fetch-status"></div>
+            <div id="dynamic-config-sections" class="stack"></div>
+            <label>Runtime settings JSON<textarea id="config-lua-source" rows="8" class="mono"></textarea></label>
+            <div class="row library-actions">
+              <label>Import runtime JSON
+                <input id="config-lua-file" type="file" accept="application/json,.json,text/plain" onchange="handleConfigFileUpload(event)" />
+              </label>
+              <button type="button" onclick="applyConfigLuaSource()">Load JSON into editor</button>
+              <button type="button" onclick="downloadConfigLua()">Download JSON</button>
+              <button type="button" onclick="copyConfigLua()">Copy JSON</button>
+            </div>
+            <div class="small" id="config-lua-status"></div>
+          </details>
+        </div>
+
+        <div id="view-files" class="stack hidden">
+          <section class="card library-panel" aria-labelledby="markdown-library-heading">
+            <h2 id="markdown-library-heading">Files</h2>
+            <p class="small" id="files-index-status" role="status">Checking Knowledge index…</p>
+            <p class="small" id="markdown-workspace-path"></p>
+            <form id="markdown-form" class="stack" onsubmit="event.preventDefault(); saveMarkdownVersion()">
+              <label id="markdown-kind-row" class="hidden">Document type<select id="markdown-kind"></select></label>
+              <label>Friendly name<input id="markdown-name" maxlength="100" placeholder="Research voice" /></label>
+              <label for="markdown-content">File contents <span class="small" id="files-editor-language"></span></label>
+              <div class="files-code-editor">
+                <pre id="files-line-numbers" aria-hidden="true"></pre>
+                <div class="files-code-surface">
+                  <pre id="files-syntax" aria-hidden="true"></pre>
+                  <textarea id="markdown-content" rows="16" wrap="soft" spellcheck="false"></textarea>
+                </div>
+              </div>
+              <div class="row library-actions">
+                <button id="markdown-save-current" class="primary" type="button" onclick="saveCurrentMarkdown()">Save file</button>
+                <button type="submit">Save version</button>
+                <button id="markdown-apply" type="button" onclick="applyMarkdownVersion()">Use saved version</button>
+              </div>
+            </form>
+            <p id="markdown-status" class="small" role="status"></p>
+          </section>
         </div>
 
         <div id="view-settings" class="stack hidden">
-          <div class="card" id="settings-subnav-card">
-            <div class="card-title">
-              <span>Settings</span>
-              <div class="row" id="settings-subtabs">
-                <button id="subtab-cfg-config" type="button" class="active" onclick="switchSettingsSubtab('config')">config.lua</button>
-                <button id="subtab-cfg-session" type="button" onclick="switchSettingsSubtab('session')">Session</button>
-                <button id="subtab-cfg-packages" type="button" onclick="switchSettingsSubtab('packages')">Packages</button>
-                <button id="big-save-btn" type="button" disabled onclick="openSaveConfirmModal()">SAVE</button>
-              </div>
-            </div>
-            <div class="small" id="settings-fetch-status">Synced with server (commune.json)</div>
-          </div>
 <div id="settings-panel-config" class="stack">
-
-            <div class="small" id="settings-fetch-status">Synced with server (commune.json)</div>
+          <div class="card" id="settings-danger-row" style="display:flex;justify-content:flex-end;">
+            <button id="nuke-open-btn" type="button" onclick="openNukeModal()"><strong>DELETE EVERYTHING</strong></button>
           </div>
-
-          <div id="dynamic-config-sections" class="stack"></div>
-
-        <div class="card" id="settings-danger-row" style="display:flex;flex-direction:row;justify-content:flex-end;align-items:center;">
-          <button id="nuke-open-btn" type="button" onclick="openNukeModal()"><strong>DELETE EVERYTHING</strong></button>
-        </div>
-        <div class="card">
-          <div class="card-title">
-            <span>config.lua Source &amp; Actions</span>
-          </div>
-          <div class="row">
-                <input id="config-lua-file" type="file" accept=".lua,text/plain" style="max-width: 220px;" onchange="handleConfigFileUpload(event)" />
-                <button onclick="fetchAndHydrateSettings()">Reload /api/config</button>
-                <button onclick="applyConfigLuaSource()">Parse &amp; Rebuild Sections</button>
-                <button onclick="downloadConfigLua()">Download config.lua</button>
-                <button onclick="copyConfigLua()">Copy config.lua</button>
-              </div>
-            <textarea id="config-lua-source" rows="8" class="mono" placeholder="return { provider = { url = '', token = '', model = 'gpt-4o-mini' } }"></textarea>
-            <div class="small" id="config-lua-status"></div>
-          </div>
-
           <div class="card">
             <div class="card-title">
               <span>Current Objects (Live State JSON)</span>
@@ -846,13 +1326,52 @@
   </div>
 
   <!-- Mandatory Token Auth Gate Modal -->
+  <dialog id="files-create-dialog" class="permission-dialog" aria-labelledby="files-create-title">
+    <form class="stack" onsubmit="event.preventDefault(); createWorkspaceEntry()">
+      <div class="permission-header"><h2 id="files-create-title"></h2></div>
+      <label>Folder<select id="files-create-parent"></select></label>
+      <label>Name<input id="files-create-name" required autocomplete="off" /></label>
+      <p id="files-create-status" class="small" role="status"></p>
+      <div class="permission-footer">
+        <button type="button" onclick="document.getElementById('files-create-dialog').close()">Cancel</button>
+        <button type="submit" class="primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="permission-editor" class="permission-dialog" aria-labelledby="permission-editor-title">
+    <div class="permission-header">
+      <h2 id="permission-editor-title">Edit permissions</h2>
+      <button type="button" id="permission-close" aria-label="Close permission editor">Close</button>
+    </div>
+    <p class="small">Rules are grouped by capability. Deny rules take precedence over matching allow rules.</p>
+    <div id="permission-tree" class="permission-tree"></div>
+    <button type="button" id="permission-add">Add capability</button>
+    <details id="permission-json-panel">
+      <summary>Copy or paste JSON</summary>
+      <label class="small" for="permission-json">Permission rules as a JSON array</label>
+      <textarea id="permission-json" rows="6" class="mono" spellcheck="false"></textarea>
+      <div class="row library-actions">
+        <button type="button" id="permission-json-load">Load into tree</button>
+        <button type="button" id="permission-json-reset">Discard text edits</button>
+        <button type="button" id="permission-json-copy">Copy JSON</button>
+      </div>
+    </details>
+    <p id="permission-status" class="small" role="status"></p>
+    <div id="permission-preview" class="stack small"></div>
+    <div class="permission-footer">
+      <button type="button" id="permission-check">Preview effective access</button>
+      <button type="button" id="permission-apply" class="primary">Apply to draft</button>
+    </div>
+  </dialog>
+
   <div id="auth-gate-modal" class="modal-backdrop open">
     <div class="modal-dialog auth-box">
       <div style="font-size:17px;font-weight:800;color:#fff;">Daemon Token Required</div>
       <div class="small" style="line-height:1.45;">
-        Enter your <code>ss</code> daemon bearer token (from <code>~/.ss/daemon.token</code> or <code>?token=...</code>) to unlock the WebUI.
+        Enter your Commune daemon bearer token (e.g. <code>commune-local</code> or via <code>?token=...</code>) to unlock the WebUI.
       </div>
-      <input id="daemon-token-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste daemon token..." onkeydown="if(event.key==='Enter'){event.preventDefault();submitDaemonToken();}" />
+      <input id="daemon-token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste daemon token..." onkeydown="if(event.key==='Enter'){event.preventDefault();submitDaemonToken();}" />
       <div class="small" id="auth-gate-error" style="color:#fca5a5;"></div>
       <button id="daemon-token-submit" type="button" class="primary" onclick="submitDaemonToken()">Unlock WebUI</button>
     </div>
@@ -876,7 +1395,7 @@
     <div class="modal-dialog danger-border">
       <div style="font-size:17px;font-weight:900;color:#ff4d6d;">DELETE EVERYTHING</div>
       <div class="small" style="color:#cbd5e1;line-height:1.45;">
-        This wipes all <code>localStorage</code> and <code>sessionStorage</code>, clears chat history and session state, and restores defaults from <code>config.lua.default</code>.
+        This wipes all <code>localStorage</code> and <code>sessionStorage</code>, clears chat history and session state, and restores default <code>commune.json</code> settings.
         Type <strong style="color:#fff;font-family:var(--mono);">DELETE EVERYTHING</strong> and click the button underneath.
       </div>
       <input id="nuke-phrase-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type DELETE EVERYTHING" />
@@ -888,5 +1407,6 @@
   </div>
 
   <script src="app.js"></script>
+  <script src="commune_ui.js"></script>
 </body>
 </html>

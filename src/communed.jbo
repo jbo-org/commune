@@ -1,6 +1,50 @@
-# Only bind the local IPv4 loopback interface.
+# Bind the local IPv4 loopback interface on COMMUNE_PORT (default 8787).
+listen_port = 8787.
+port_env = getenv("COMMUNE_PORT").
+ganai port_env != 0 gi
+    parsed_port = atoi(port_env).
+    ganai parsed_port > 0 && parsed_port < 65536 gi
+        listen_port = parsed_port.
+    fanmo ganai.
+fanmo ganai.
+
+workspace_path = getenv("COMMUNE_INSTANCE_DIR").
+req_path_buf = ffi_alloc(4096).
+resp_path_buf = ffi_alloc(4096).
+n_req_p = snprintf(req_path_buf, 4096, "%s/data/http-request.bin", workspace_path).
+n_resp_p = snprintf(resp_path_buf, 4096, "%s/data/http-response.bin", workspace_path).
+
+# Initialize Commune JBO lifecycle, workspace, and runtime state records.
+cnino .instance_record daemon_inst.
+daemon_inst.id = listen_port.
+daemon_inst.port = listen_port.
+daemon_inst.active = 1.
+daemon_inst.is_coordinator = 0.
+daemon_inst.has_webui = 0.
+ganai listen_port == 8787 gi
+    ganai minde .commune_should_be_coordinator be 0 fanmo minde == true gi
+        daemon_inst.is_coordinator = 1.
+        daemon_inst.has_webui = 1.
+    fanmo ganai.
+fanmo ganai.
+
+cnino .commune_instance_cfg daemon_cfg.
+daemon_cfg.is_root = daemon_inst.is_coordinator.
+daemon_cfg.has_agent_end = 1.
+daemon_cfg.webui_proxy_to = 0.
+
+cnino .agent_instance daemon_agent.
+daemon_agent.agent_id = 1.
+daemon_agent.role_id = 1.
+daemon_agent.provider_id = 1.
+daemon_agent.model_id = 1.
+daemon_agent.state = 0.
+ganai minde .commune_instance_chat_usable be daemon_cfg.has_agent_end fanmo minde == true gi
+    daemon_agent.state = 1.
+fanmo ganai.
+
 address = ffi_alloc(16).
-addrlen = .net .endpoint(address, inet_addr("127.0.0.1"), 8787).
+addrlen = .net .endpoint(address, inet_addr("127.0.0.1"), listen_port).
 stura .health
     ckaji .status klesi du u32.
 fanmo stura.

@@ -3,10 +3,17 @@ Description=Commune collaboration daemon
 
 [Service]
 Type=simple
+WorkingDirectory=/usr/local/share/commune
+StateDirectory=commune
+StateDirectoryMode=0700
+Environment=COMMUNE_REPO_ROOT=/usr/local/share/commune
+Environment=COMMUNE_INSTANCE_DIR=/var/lib/commune
+EnvironmentFile=-/etc/commune/communed.env
+ExecStartPre=/usr/bin/mkdir -p /var/lib/commune/data
 ExecStart=/usr/local/bin/jbocc --run /usr/local/share/commune/communed.jbo
 DynamicUser=yes
 CapabilityBoundingSet=
-RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

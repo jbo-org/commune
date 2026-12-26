@@ -64,11 +64,10 @@ function setAuthLocked(locked, errMsg) {
 
 async function verifyDaemonToken(candidateTok) {
   const tok = String(candidateTok || "").trim();
-  if (!tok) return false;
   try {
     const r = await fetch("/api/status?_auth_check=" + Date.now(), {
       cache: "no-store",
-      headers: { Authorization: "Bearer " + tok }
+      headers: tok ? { Authorization: "Bearer " + tok } : {}
     });
     if (!r.ok) return false;
     const j = await r.json();
@@ -95,6 +94,7 @@ async function submitDaemonToken() {
   localStorage.setItem(TOKEN_KEY, tok);
   setAuthLocked(false, "");
   await fetchAndHydrateSettings();
+  switchView(window.location.hash.slice(1));
 }
 
 function authHeaders(extra) {
@@ -107,16 +107,11 @@ function authHeaders(extra) {
 }
 
 async function authedFetch(url, init = {}) {
-  const tok = getStoredToken();
-  if (!tok) {
-    setAuthLocked(true, "No daemon token provided. Enter your token to continue.");
-    throw new Error("Unauthorized: daemon token required");
-  }
   const mergedInit = Object.assign({}, init, {
     headers: authHeaders(init.headers)
   });
   const r = await fetch(url, mergedInit);
-  if (r.status === 401 || r.status === 403) {
+  if (r.status === 401) {
     localStorage.removeItem(TOKEN_KEY);
     setAuthLocked(true, "Token rejected (401 Unauthorized). Enter a valid daemon token.");
     throw new Error("Unauthorized (401)");
@@ -388,7 +383,11 @@ function switchSettingsSubtab(sub) {
     const panel = document.getElementById("settings-panel-" + s);
     const btn = document.getElementById("subtab-cfg-" + s);
     if (panel) panel.classList.toggle("hidden", s !== activeSub);
-    if (btn) btn.classList.toggle("active", s === activeSub);
+    if (btn) {
+      btn.classList.toggle("active", s === activeSub);
+      if (s === activeSub) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    }
   }
   if (activeSub === "session") {
     syncSessionJsonEditor();
@@ -398,17 +397,48 @@ function switchSettingsSubtab(sub) {
 }
 
 function switchView(name) {
-  const activeView = ["chat", "settings"].includes(name) ? name : "chat";
-  for (const v of ["chat", "settings"]) {
+  if (name === "markdown") name = "files";
+  const views = ["chat", "tickets", "hierarchy", "rag", "agents", "files", "settings"];
+  const activeView = views.includes(name) ? name : "chat";
+  if (location.hash !== "#" + activeView) history.replaceState(null, "", "#" + activeView);
+  for (const v of views) {
     const elView = document.getElementById("view-" + v);
     const elTab = document.getElementById("tab-" + v);
+    const contextMenu = document.getElementById("sidebar-" + v);
+    if (contextMenu) contextMenu.classList.toggle("hidden", v !== activeView);
     if (elView) elView.classList.toggle("hidden", v !== activeView);
-    if (elTab) elTab.classList.toggle("active", v === activeView);
+    if (elTab) {
+      elTab.classList.toggle("active", v === activeView);
+      if (v === activeView) elTab.setAttribute("aria-current", "page");
+      else elTab.removeAttribute("aria-current");
+    }
   }
-  if (activeView === "settings") {
-    switchSettingsSubtab("config");
+  if (activeView === "agents") {
+    window.loadAgentSetups?.();
+    window.loadCommuneWorkspaceConfig?.();
     fetchAndHydrateSettings();
+  } else if (activeView === "files") {
+    window.loadMarkdownLibrary?.();
+  } else if (activeView === "tickets" && typeof window.refreshCommuneTickets === "function") {
+    window.refreshCommuneTickets();
+  } else if (activeView === "hierarchy" && typeof window.refreshCommuneHierarchyTab === "function") {
+    window.refreshCommuneHierarchyTab();
+  } else if (activeView === "rag" && typeof window.refreshCommuneRag === "function") {
+    window.refreshCommuneRag();
+  } else if (activeView === "chat" && typeof window.refreshChatRecipientsBar === "function") {
+    window.refreshChatRecipientsBar();
   }
+}
+
+window.addEventListener("hashchange", () => switchView(window.location.hash.slice(1)));
+
+function focusContextSection(id) {
+  const section = document.getElementById(id);
+  if (!section) return;
+  if (section instanceof HTMLDetailsElement) section.open = true;
+  section.tabIndex = -1;
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({ block: "nearest" });
 }
 
 function flattenLeaves(obj, prefix = "", out = {}) {
@@ -442,22 +472,48 @@ function collectSettingChanges() {
 
 async function fetchAndHydrateSettings() {
   const statusEl = document.getElementById("settings-fetch-status");
-  statusEl.textContent = "Fetching config.lua from server...";
-  let serverLua = null;
+  let serverCfg = null;
   try {
     const res = await window.ssApi.getConfig();
-    if (res && res.ok && typeof res.raw === "string" && res.raw.trim() !== "") {
-      serverLua = res.raw;
+    if (res && res.ok && res.config && typeof res.config === "object") {
+      serverCfg = res.config;
+      window.__communeInitialServerCfgJson = JSON.stringify(res.config);
     }
   } catch (_) {}
 
   let hydrated = state.configLua.parsed;
-  if (serverLua) {
-    try {
-      hydrated = parseLuaConfig(serverLua);
-    } catch (_) {}
+  if (serverCfg) {
+    const ag = serverCfg.agent || {};
+    hydrated = mergeWithTemplate({
+      provider: {
+        url: ag.endpoint || "https://api.deepinfra.com/v1/openai/chat/completions",
+        token: "",
+        model: ag.model || "nvidia/NVIDIA-Nemotron-3.5-Lightning"
+      },
+      server: {
+        host: "127.0.0.1",
+        port: Number(serverCfg.port || 8787),
+        stream: false
+      },
+      persona: {
+        systemPrompt: ag.system_prompt || "",
+        userPersona: state.configLua.parsed?.persona?.userPersona || ""
+      },
+      sampling: {
+        temperature: Number(ag.temperature ?? 0.7),
+        top_p: Number(ag.top_p ?? 1.0),
+        max_tokens: Number(ag.max_tokens ?? 1024),
+        presence_penalty: 0,
+        frequency_penalty: 0
+      },
+      turns: {
+        initialTurns: Number(ag.limits?.max_turns ?? 10)
+      },
+      debug: state.configLua.parsed?.debug || { printDebugInfo: false }
+    }, TEMPLATE_PARSED);
+  } else {
+    hydrated = mergeWithTemplate(hydrated, TEMPLATE_PARSED);
   }
-  hydrated = mergeWithTemplate(hydrated, TEMPLATE_PARSED);
 
   state.configLua.parsed = deepClone(hydrated);
   state.configLua.raw = generateConfigLua(hydrated);
@@ -465,9 +521,11 @@ async function fetchAndHydrateSettings() {
   settingsDraft = deepClone(hydrated);
   saveState();
 
-  statusEl.textContent = serverLua
-    ? "Loaded fresh config.lua from server (missing fields populated from config.lua.default)."
-    : "Hydrated from local config.lua & config.lua.default.";
+  if (statusEl) {
+    statusEl.textContent = serverCfg
+      ? "Synced with server (commune.json)."
+      : "Loaded cached configuration (commune.json).";
+  }
   renderSettingsView();
 }
 
@@ -657,6 +715,19 @@ function closeSaveConfirmModal() {
 
 async function confirmSaveSettings() {
   closeSaveConfirmModal();
+  const statusEl = document.getElementById("settings-fetch-status");
+  try {
+    const check = await window.ssApi.getConfig();
+    if (check && check.ok && check.config && window.__communeInitialServerCfgJson) {
+      const currentJson = JSON.stringify(check.config);
+      if (currentJson !== window.__communeInitialServerCfgJson) {
+        await fetchAndHydrateSettings();
+        if (statusEl) statusEl.textContent = "Invalidated: server commune.json changed externally. Reloaded latest server state — review and save again.";
+        return;
+      }
+    }
+  } catch (_) {}
+
   state.configLua.parsed = mergeWithTemplate(deepClone(settingsDraft), TEMPLATE_PARSED);
   state.configLua.raw = generateConfigLua(state.configLua.parsed);
   settingsBaseline = deepClone(state.configLua.parsed);
@@ -664,15 +735,32 @@ async function confirmSaveSettings() {
   saveState();
 
   try {
-    await window.ssApi.saveConfig(state.configLua.raw);
+    const p = state.configLua.parsed;
+    const saved = await window.ssApi.saveConfig({
+      port: Number(p.server?.port || 8787),
+      agent: {
+        endpoint: p.provider?.url || "https://api.deepinfra.com/v1/openai/chat/completions",
+        model: p.provider?.model || "nvidia/NVIDIA-Nemotron-3.5-Lightning",
+        system_prompt: p.persona?.systemPrompt || "",
+        temperature: Number(p.sampling?.temperature ?? 0.7),
+        top_p: Number(p.sampling?.top_p ?? 1.0),
+        max_tokens: Number(p.sampling?.max_tokens ?? 1024),
+        limits: { max_turns: Number(p.turns?.initialTurns ?? 10), timeout_seconds: 120 }
+      }
+    });
+    if (saved && saved.config) {
+      window.__communeInitialServerCfgJson = JSON.stringify(saved.config);
+    }
     await window.ssApi.updateSession({
       provider: state.session.provider,
       persona: state.session.persona,
       sampling: state.session.sampling
     });
-    document.getElementById("settings-fetch-status").textContent = "Saved settings to localStorage and synced with server.";
+    window.loadAgentSetups?.();
+    window.loadCommuneWorkspaceConfig?.();
+    if (statusEl) statusEl.textContent = "Saved settings and synced with server (commune.json).";
   } catch (_) {
-    document.getElementById("settings-fetch-status").textContent = "Saved settings to localStorage (server endpoint offline).";
+    if (statusEl) statusEl.textContent = "Saved settings locally (server endpoint offline).";
   }
   renderSettingsView();
 }
@@ -703,18 +791,18 @@ function handleConfigFileUpload(ev) {
 
 function downloadConfigLua() {
   const text = generateConfigLua(settingsDraft);
-  const blob = new Blob([text], { type: "text/x-lua" });
+  const blob = new Blob([text], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "config.lua";
+  a.download = "commune.json";
   a.click();
   URL.revokeObjectURL(url);
 }
 
 function copyConfigLua() {
   navigator.clipboard?.writeText(generateConfigLua(settingsDraft));
-  document.getElementById("config-lua-status").textContent = "Copied generated config.lua to clipboard.";
+  document.getElementById("config-lua-status").textContent = "Copied JSON configuration to clipboard.";
 }
 
 function initWipeModalControls() {
@@ -1184,6 +1272,7 @@ function detectCodeLanguage(codeStr, explicitLang) {
 }
 
 const LANG_KEYWORDS = {
+  jbo: new Set(["bartu_fancu","cabna","ckaji","cnino","du","fanmo","ganai","gasnu","gi","klesi","stura"]),
   lua: new Set(["and","break","do","else","elseif","end","false","for","function","goto","if","in","local","nil","not","or","repeat","return","then","true","until","while"]),
   go: new Set(["break","case","chan","const","continue","default","defer","else","fallthrough","for","func","go","goto","if","import","interface","map","package","range","return","select","struct","switch","type","var"]),
   c: new Set(["auto","break","case","char","const","continue","default","do","double","else","enum","extern","float","for","goto","if","inline","int","long","register","restrict","return","short","signed","sizeof","static","struct","switch","typedef","union","unsigned","void","volatile","while","NULL","true","false"]),
@@ -1195,11 +1284,11 @@ function highlightCodeSource(codeStr, lang) {
   const src = String(codeStr ?? "");
   const kws = LANG_KEYWORDS[lang] || null;
   const isLua = lang === "lua";
-  const isShellOrPy = lang === "bash" || lang === "python";
+  const usesHashComments = ["bash", "python", "jbo"].includes(lang);
 
   const tokenRegex = isLua
     ? /(--\[\[[\s\S]*?\]\]|--[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g
-    : isShellOrPy
+    : usesHashComments
       ? /(#[^\n]*|\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g
       : /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
 
@@ -1540,9 +1629,7 @@ async function toggleToolEnabled(toolName) {
 // === SS_TOOLS_BLOCK_END ===
 function buildEffectiveSystemMessage() {
   const parts = [];
-  const sysPrompt = state.session.persona?.systemPrompt || "";
   const userPersona = state.session.persona?.userPersona || "";
-  if (sysPrompt.trim()) parts.push(sysPrompt.trim());
   if (userPersona.trim()) parts.push("User Persona:\n" + userPersona.trim());
 
   const activeSkills = state.skills.installed.filter(s => state.skills.activeIds.includes(s.id));
@@ -1833,18 +1920,17 @@ function getActiveSessionId() {
   return state?.session?.activeChatId || "default";
 }
 
-async function callCompletionsTurn(endpoint, headers, prov, samp, payloadMessages, dbgLogs, onStreamDelta) {
+async function callCompletionsTurn(route, payloadMessages, dbgLogs, onStreamDelta) {
   const startedAt = Date.now();
-  const lastMsg = payloadMessages && payloadMessages.length ? payloadMessages[payloadMessages.length - 1].content : "";
-  const sid = getActiveSessionId();
+  const lastMsg = payloadMessages.length ? payloadMessages[payloadMessages.length - 1].content : "";
   const res = await authedFetch("/api/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      session_id: sid,
+      ...route,
       mode: "chat",
       message: lastMsg,
-      messages: Array.isArray(payloadMessages) ? payloadMessages : []
+      messages: payloadMessages
     })
   });
 
@@ -1862,6 +1948,14 @@ async function callCompletionsTurn(endpoint, headers, prov, samp, payloadMessage
   const data = await res.json();
   const reply = data.reply || "";
   const reasoning = data.reasoning || "";
+  const serverTools = Array.isArray(data.tool_calls) ? data.tool_calls.map(tc => ({
+    id: tc.id || "tool",
+    function: { name: tc.tool, arguments: JSON.stringify(tc.args || {}) },
+    result: tc.result
+  })) : [];
+  if (serverTools.length > 0) {
+    dbgLogs.push("[" + new Date().toISOString() + "] Executed " + serverTools.length + " backend tool(s): " + serverTools.map(t => t.function.name).join(", "));
+  }
   if (typeof onStreamDelta === "function" && (reply || reasoning)) {
     const maxLen = Math.max(reply.length, reasoning.length);
     const chunkSize = Math.max(2, Math.ceil(maxLen / 55));
@@ -1869,55 +1963,60 @@ async function callCompletionsTurn(endpoint, headers, prov, samp, payloadMessage
     for (let i = 1; i <= steps; i++) {
       onStreamDelta(
         reply.slice(0, i * chunkSize),
-        reasoning.slice(0, i * chunkSize)
+        reasoning.slice(0, i * chunkSize),
+        serverTools
       );
       if (i < steps) {
         await new Promise(r => setTimeout(r, 28));
       }
     }
   }
-  return { content: reply, reasoning: reasoning, toolCalls: [] };
+  const responders = data.responder ? [data.responder]
+    : data.command ? [{ address: "node:" + data.instance }]
+    : data.node_replies ? data.node_replies.filter(node => node.ok).map(node => ({
+      agent: node.agent,
+      node_id: node.answered_by,
+      address: node.address,
+      route: node.route
+    })) : data.instance ? [{ agent: data.agent, node_id: data.instance }] : [];
+  return { content: reply, reasoning, toolCalls: [], responders };
 }
+
+const sendingChats = new Set();
 
 async function sendChat() {
   const input = document.getElementById("chat-input");
   const status = document.getElementById("chat-status");
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || document.getElementById("chat-send").disabled) return;
 
-  state.session.history.messages.push({
+  const sid = getActiveSessionId();
+  if (sendingChats.has(sid)) return;
+  const route = {
+    session_id: sid,
+    recipients: [...(window.__communeSelectedRecipients || [])],
+    collective: window.__communeCollectiveChat
+  };
+  sendingChats.add(sid);
+  const history = state.session.history;
+  const envelope = window.communeChatEnvelope?.(text);
+  history.messages.push({
     role: "user",
+    envelope,
     content: text,
     timestamp: new Date().toISOString(),
     _justSent: true
   });
   input.value = "";
-
-  const prov = state.session.provider || {};
-  if (!prov.url) {
-    state.session.history.messages.push({
-      role: "assistant",
-      content: "Set **provider.url** in **Settings** first so I can send requests.",
-      timestamp: new Date().toISOString()
-    });
-    saveState();
-    return;
-  }
+  input.dispatchEvent(new Event("input"));
 
   const payloadMessages = [];
   const sysContent = buildEffectiveSystemMessage();
   if (sysContent) {
     payloadMessages.push({ role: "system", content: sysContent });
   }
-  for (const m of state.session.history.messages) {
+  for (const m of history.messages) {
     payloadMessages.push({ role: m.role, content: m.content });
-  }
-
-  const samp = state.session.sampling || {};
-  const endpoint = buildCompletionsEndpoint(prov.url);
-  const headers = { "Content-Type": "application/json" };
-  if (prov.token) {
-    headers["Authorization"] = "Bearer " + prov.token;
   }
 
   const turnState = getSessionTurnState();
@@ -1925,25 +2024,24 @@ async function sendChat() {
   let turnBudget = Math.max(turnState.turn_budget, turnsUsed + getInitialTurnBudget());
   saveSessionTurnState(turnsUsed, turnBudget);
 
-  const dbgLogs = ["[" + new Date().toISOString() + "] Session start turns_used=" + turnsUsed + " turn_budget=" + turnBudget + " endpoint=" + endpoint];
+  const dbgLogs = ["[" + new Date().toISOString() + "] Session start turns_used=" + turnsUsed + " turn_budget=" + turnBudget];
   const allToolCalls = [];
   const allThinking = [];
   const visibleParts = [];
 
-  const msgIdx = state.session.history.messages.length;
-  state.session.history.messages.push({
+  const msgObj = {
     role: "assistant",
     content: "",
     timestamp: new Date().toISOString(),
     _debugMeta: { thinking: "", toolCalls: [], logs: dbgLogs, hasError: false }
-  });
+  };
+  history.messages.push(msgObj);
   saveState();
 
   function syncUiMessage(currentPartial, currentReasoning, currentTools, hasError = false) {
     const extracted = extractThinkingAndContent(currentPartial);
     const combinedVisible = [...visibleParts, extracted.content].filter(Boolean).join("\n\n");
     const combinedThinking = [...allThinking, currentReasoning, extracted.thinking].filter(Boolean).join("\n\n---\n\n");
-    const msgObj = state.session.history.messages[msgIdx];
     msgObj.content = combinedVisible;
     msgObj._debugMeta = {
       thinking: combinedThinking,
@@ -1953,7 +2051,7 @@ async function sendChat() {
     };
     const msgBox = document.getElementById("messages");
     const lastMd = msgBox ? msgBox.querySelector(".msg.assistant:last-child .md") : null;
-    if (lastMd) {
+    if (lastMd && state.session.history === history && history.messages.at(-1) === msgObj) {
       lastMd.innerHTML = renderMarkdown(combinedVisible);
       msgBox.scrollTop = msgBox.scrollHeight;
     }
@@ -1969,7 +2067,7 @@ async function sendChat() {
           ...payloadMessages,
           { role: "user", content: checkInPrompt }
         ];
-        const checkRes = await callCompletionsTurn(endpoint, headers, prov, samp, checkMessages, dbgLogs, null);
+        const checkRes = await callCompletionsTurn(route, checkMessages, dbgLogs, null);
         const ext = parseTurnExtensionReply(checkRes.content);
         dbgLogs.push("[" + new Date().toISOString() + "] Turn check-in reply: " + JSON.stringify(checkRes.content) + " -> parsed=" + JSON.stringify(ext));
         if (!ext.continueWorking || ext.moreTurns <= 0) {
@@ -1977,24 +2075,28 @@ async function sendChat() {
           break;
         }
         turnBudget = turnsUsed + ext.moreTurns;
-        saveSessionTurnState(turnsUsed, turnBudget);
+        if (getActiveSessionId() === sid) saveSessionTurnState(turnsUsed, turnBudget);
         payloadMessages.push({ role: "user", content: checkInPrompt });
         payloadMessages.push({ role: "assistant", content: checkRes.content });
       }
 
       status.textContent = "Turn " + (turnsUsed + 1) + " / " + turnBudget + "...";
       const turnRes = await callCompletionsTurn(
-        endpoint,
-        headers,
-        prov,
-        samp,
+        route,
         payloadMessages,
         dbgLogs,
         (partial, reasoning, partialTools) => syncUiMessage(partial, reasoning, partialTools, false)
       );
 
+      if (turnRes.responders.length && window.communeAgentAddress) {
+        msgObj.envelope = {
+          from: turnRes.responders.map(node => node.address || window.communeAgentAddress(node.agent, node.node_id)),
+          to: [{ address: "user@" + sid }],
+          via: turnRes.responders.map(node => (node.route || []).slice(1, -1).reverse().join(" → ")).filter(Boolean)
+        };
+      }
       turnsUsed += 1;
-      saveSessionTurnState(turnsUsed, turnBudget);
+      if (getActiveSessionId() === sid) saveSessionTurnState(turnsUsed, turnBudget);
 
       const extracted = extractThinkingAndContent(turnRes.content);
       if (turnRes.reasoning) allThinking.push(turnRes.reasoning);
@@ -2052,8 +2154,32 @@ async function sendChat() {
     }
     syncUiMessage("", "", [], true);
     saveState();
+  } finally {
+    sendingChats.delete(sid);
   }
 }
+
+window.receiveCommuneChatReplies = function receiveCommuneChatReplies(entries) {
+  let changed = false;
+  for (const entry of entries) {
+    const chat = state.session.chats?.find(item => item.id === entry.chat_id);
+    const messages = chat?.history?.messages;
+    if (!messages || messages.some(item => item.inboxId === entry.id)) continue;
+    messages.push({
+      role: "assistant",
+      content: entry.message,
+      timestamp: new Date(entry.ts * 1000).toISOString(),
+      inboxId: entry.id,
+      envelope: {
+        from: entry.from,
+        to: [{ address: entry.to }],
+        via: [entry.route.slice(1, -1).join(" → ")].filter(Boolean)
+      }
+    });
+    changed = true;
+  }
+  if (changed) saveState();
+};
 
 function clearMessages() {
   state.session.history.messages = [];
@@ -2074,11 +2200,7 @@ function refreshObjectsInspector() {
 }
 
 function renderAll() {
-  const prov = state.session.provider || {};
   const activeSkills = state.skills.installed.filter(s => state.skills.activeIds.includes(s.id));
-
-  document.getElementById("active-provider-badge").textContent =
-    prov.url ? (prov.model || "configured") : "no endpoint";
   document.getElementById("active-skills-badge").textContent =
     activeSkills.length + " skill" + (activeSkills.length === 1 ? "" : "s") + " in use";
   document.getElementById("sidebar-inuse-count").textContent = String(activeSkills.length);
@@ -2155,21 +2277,30 @@ function renderAll() {
     }
   }
 
+  const replyAddress = document.getElementById("chat-reply-address");
+  replyAddress.textContent = state.session.activeChatId ? " · Reply address user@" + state.session.activeChatId : "";
   const msgBox = document.getElementById("messages");
   const msgs = state.session.history?.messages || [];
   msgBox.innerHTML = msgs.map((m, i) => {
     const justSentClass = m._justSent ? " commune-just-sent" : "";
     if (m._justSent) delete m._justSent;
+    const from = [].concat(m.envelope?.from || []).filter(Boolean).join(", ");
+    const destinations = (m.envelope?.to || []).map(route =>
+      escapeHtml(route.address) + (route.via ? " via " + escapeHtml(route.via) : "")
+    );
+    const via = Array.from(new Set(m.envelope?.via || [])).map(escapeHtml);
     return (
       '<div class="msg ' + (m.role === "user" ? "user" : "assistant") + justSentClass + '" data-msg-index="' + i + '" data-raw-content="' + escapeHtml(String(m.content ?? "")) + '">' +
-      '<div class="msg-role">' + escapeHtml(m.role) + '</div>' +
+      `<div class="msg-role">` + (from ? 'From <code class="message-address">' + escapeHtml(from) + '</code>' : escapeHtml(m.role)) + (m.timestamp ? ' · <span class="small" style="font-weight:400;opacity:0.65;">' + escapeHtml(new Date(m.timestamp).toLocaleTimeString()) + '</span>' : '') + '</div>' +
+      (destinations.length ? '<div class="small message-destinations">To <code>' + destinations.join(", ") + '</code>' +
+        (via.length ? ' via <code>' + via.join(", ") + '</code>' : '') + '</div>' : '') +
       '<div class="md">' + renderMarkdown(m.content) + '</div>' +
       renderObservabilityBlocks(m) + '</div>'
     );
   }).join("");
   msgBox.scrollTop = msgBox.scrollHeight;
 
-  if (!document.getElementById("view-settings").classList.contains("hidden")) {
+  if (!document.getElementById("view-agents").classList.contains("hidden")) {
     renderSettingsView();
   }
   const sessPanel = document.getElementById("settings-panel-session");
@@ -2204,20 +2335,16 @@ if (chatInputEl && !chatInputEl.dataset.ctrlEnterBound) {
   }
 
   const existingTok = getStoredToken();
-  if (!existingTok) {
-    setAuthLocked(true, "Enter your ~/.ss/daemon.token to unlock.");
-    renderAll();
-    return;
-  }
   const ok = await verifyDaemonToken(existingTok);
   if (!ok) {
     if (existingTok) localStorage.removeItem(TOKEN_KEY);
-    setAuthLocked(true, "Enter your ~/.ss/daemon.token to unlock.");
+    setAuthLocked(true, "Enter the node’s COMMUNE_ADMIN_TOKEN if configured.");
     renderAll();
     return;
   }
 
   setAuthLocked(false, "");
+  switchView(window.location.hash.slice(1));
   saveState();
   await fetchAndHydrateSettings();
   if (typeof refreshToolsCatalog === "function") {
@@ -2462,8 +2589,6 @@ syncChatInputSvgOutline();
     menuEl.innerHTML = state.session.chats.map((c) => {
       const isCur = c.id === active.id;
       const msgCount = Array.isArray(c.history?.messages) ? c.history.messages.length : 0;
-      const modelLabel = c.provider?.model || "default model";
-      const tempLabel = c.sampling?.temperature !== undefined ? ("t=" + c.sampling.temperature) : "";
       return (
         '<div class="skill-item ' + (isCur ? "in-use" : "") + '" style="padding:8px 10px;">' +
         '<div class="row" style="justify-content:space-between;align-items:center;gap:6px;">' +
@@ -2473,7 +2598,7 @@ syncChatInputSvgOutline();
         '<button type="button" title="Rename chat" aria-label="Rename chat" style="padding:4px 7px;" onclick="renameChatSession(\'' + escapeHtml(c.id) + '\')">✎</button>' +
         '<button type="button" class="danger" title="Delete chat" aria-label="Delete chat" style="padding:4px 7px;" onclick="deleteChatSession(\'' + escapeHtml(c.id) + '\')">✕</button>' +
         '</div>' +
-        '<div class="small mono" style="font-size:11px;opacity:0.85;">' + escapeHtml(modelLabel) + (tempLabel ? (" · " + escapeHtml(tempLabel)) : "") + ' · ' + msgCount + ' msg(s)</div>' +
+        '<div class="small mono" style="font-size:11px;opacity:0.85;">' + msgCount + (msgCount === 1 ? ' message' : ' messages') + '</div>' +
         '</div>'
       );
     }).join("");
@@ -2663,7 +2788,9 @@ syncChatInputSvgOutline();
       body: JSON.stringify(Object.assign({
         session_id: getActiveSessionId(),
         mode: mode,
-        messages: messages
+        messages: messages,
+        recipients: window.__communeSelectedRecipients,
+        collective: window.__communeCollectiveChat
       }, extra || {}))
     });
     if (!r.ok) {
@@ -3088,8 +3215,10 @@ function applyLeftSidebarState(collapsed) {
   if (mainEl) {
     mainEl.classList.toggle("sidebar-collapsed", isCollapsed);
   }
+  const sidebar = document.getElementById("context-sidebar");
+  if (sidebar) sidebar.inert = isCollapsed;
   if (btnEl) {
-    const label = isCollapsed ? "Show left panel" : "Hide left panel";
+    const label = isCollapsed ? "Show context sidebar" : "Hide context sidebar";
     btnEl.setAttribute("aria-label", label);
     btnEl.setAttribute("title", label);
     btnEl.setAttribute("aria-expanded", String(!isCollapsed));

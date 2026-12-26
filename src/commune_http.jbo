@@ -78,8 +78,8 @@ ganai is_health == 0 gi
             hcur = hcur + 1.
         fanmo cabna.
 
-        # Write raw request + any remaining body bytes to /tmp/commune_req.bin.
-        req_f = fopen("/tmp/commune_req.bin", "w").
+        # Write raw request + any remaining body bytes to workspace request file.
+        req_f = fopen(req_path_buf, "w").
         ganai req_f != 0 gi
             i = 0.
             cabna i < total gasnu
@@ -111,8 +111,11 @@ ganai is_health == 0 gi
             fanmo cabna.
             rc = fclose(req_f).
         fanmo ganai.
-        rc_sys = system("python3 -c 'import sys, pathlib; raw=pathlib.Path(\"/tmp/commune_req.bin\").read_bytes(); hdr,_,body=raw.partition(b\"\\r\\n\\r\\n\"); line=hdr.split(b\"\\r\\n\")[0].decode(\"utf-8\",\"replace\").split(\" \"); m=line[0] if len(line)>0 else \"GET\"; p=line[1] if len(line)>1 else \"/\"; pathlib.Path(\"/tmp/commune_body.txt\").write_bytes(body); import subprocess; subprocess.run([\"python3\",\"src/api_handler.py\",m,p,\"/tmp/commune_body.txt\",\"/tmp/commune_resp.http\"])'").
-        resp_f = fopen("/tmp/commune_resp.http", "r").
+        rc_sys = system("python3 -B \"${COMMUNE_REPO_ROOT:-.}/src/api_handler.py\" --http").
+        resp_f = 0.
+        ganai rc_sys == 0 gi
+            resp_f = fopen(resp_path_buf, "r").
+        fanmo ganai.
         ganai resp_f != 0 gi
             n = fread(chunk, 1, 4096, resp_f).
             cabna n > 0 gasnu
@@ -120,6 +123,7 @@ ganai is_health == 0 gi
                 n = fread(chunk, 1, 4096, resp_f).
             fanmo cabna.
             rc = fclose(resp_f).
+            removed_response = unlink(resp_path_buf).
         fanmo ganai.
     fanmo ganai.
 fanmo ganai.

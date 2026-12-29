@@ -74,10 +74,34 @@ ganai is_health == 0 gi
     fanmo ganai.
 
     ganai is_root == 0 && is_appjs == 0 && is_uijs == 0 gi
-        # Handle native in-process JBO routes when no admin token is enforced.
+        # Handle native in-process JBO routes only when no admin token is enforced
+        # AND Host is loopback (127.0.0.1/localhost) AND no cross-origin Origin header is present.
         native_route = 0.
         admin_tok_env = getenv("COMMUNE_ADMIN_TOKEN").
-        ganai admin_tok_env == 0 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
+        host_ok = 1.
+        hc_pos = lineend + 2.
+        cabna headerend > 0 && hc_pos + 5 < headerend gasnu
+            ganai .http .lower(message[hc_pos]) == 104 && .http .lower(message[hc_pos + 1]) == 111 && .http .lower(message[hc_pos + 2]) == 115 && .http .lower(message[hc_pos + 3]) == 116 && message[hc_pos + 4] == 58 gi
+                hv = hc_pos + 5.
+                cabna hv < headerend && (message[hv] == 32 || message[hv] == 9) gasnu
+                    hv = hv + 1.
+                fanmo cabna.
+                is_127 = hv + 9 <= headerend && message[hv] == 49 && message[hv + 1] == 50 && message[hv + 2] == 55 && message[hv + 3] == 46 && message[hv + 4] == 48 && message[hv + 5] == 46 && message[hv + 6] == 48 && message[hv + 7] == 46 && message[hv + 8] == 49 && (message[hv + 9] == 58 || message[hv + 9] == 13 || message[hv + 9] == 10).
+                is_lh = hv + 9 <= headerend && .http .lower(message[hv]) == 108 && .http .lower(message[hv + 1]) == 111 && .http .lower(message[hv + 2]) == 99 && .http .lower(message[hv + 3]) == 97 && .http .lower(message[hv + 4]) == 108 && .http .lower(message[hv + 5]) == 104 && .http .lower(message[hv + 6]) == 111 && .http .lower(message[hv + 7]) == 115 && .http .lower(message[hv + 8]) == 116 && (message[hv + 9] == 58 || message[hv + 9] == 13 || message[hv + 9] == 10).
+                ganai is_127 == 0 && is_lh == 0 gi
+                    host_ok = 0.
+                fanmo ganai.
+            fanmo ganai.
+            # If an Origin header is present, defer to Python for exact same-origin check.
+            ganai hc_pos + 7 < headerend && .http .lower(message[hc_pos]) == 111 && .http .lower(message[hc_pos + 1]) == 114 && .http .lower(message[hc_pos + 2]) == 105 && .http .lower(message[hc_pos + 3]) == 103 && .http .lower(message[hc_pos + 4]) == 105 && .http .lower(message[hc_pos + 5]) == 110 && message[hc_pos + 6] == 58 gi
+                host_ok = 0.
+            fanmo ganai.
+            cabna hc_pos < headerend && message[hc_pos] != 10 gasnu
+                hc_pos = hc_pos + 1.
+            fanmo cabna.
+            hc_pos = hc_pos + 1.
+        fanmo cabna.
+        ganai admin_tok_env == 0 && host_ok == 1 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
             rline = ffi_alloc(lineend + 4).
             ri = 0.
             cabna ri < lineend gasnu
@@ -1227,6 +1251,527 @@ ganai is_health == 0 gi
             fanmo ganai.
             ffi_free(cfg_b15).
             ffi_free(cfg_p15).
+        fanmo ganai.
+
+        ganai native_route == 16 gi
+            # Native pure-JBO handler for POST /api/permissions/validate and /permissions/validate
+            blen16 = 0.
+            ganai headerend > 0 && total > headerend gi
+                blen16 = total - headerend.
+            fanmo ganai.
+            bbuf16 = ffi_alloc(blen16 + 16).
+            idx16 = 0.
+            cabna idx16 < blen16 gasnu
+                ignored = .cstr .set_byte(bbuf16, idx16, message[headerend + idx16]).
+                idx16 = idx16 + 1.
+            fanmo cabna.
+            kb16 = ffi_alloc(32).
+            ignored = memcpy(kb16, "permissions", 11).
+            ap16 = .cjson .find_key(bbuf16, 0, blen16, kb16, 11).
+            handled_pv16 = 0.
+            ganai ap16 >= 0 && .cstr .byte_at(bbuf16, ap16) == 91 gi
+                cur16 = .cjson .skip_ws(bbuf16, ap16 + 1, blen16).
+                all_valid16 = 1.
+                item16 = ffi_alloc(528).
+                cabna all_valid16 == 1 && cur16 < blen16 && .cstr .byte_at(bbuf16, cur16) != 93 gasnu
+                    ganai .cstr .byte_at(bbuf16, cur16) != 34 gi
+                        all_valid16 = 0.
+                    fanmo ganai.
+                    ganai all_valid16 == 1 gi
+                        iend16 = .cjson .scan_string(bbuf16, cur16, blen16).
+                        ilen16 = .cjson .read_string_at(bbuf16, cur16, blen16, item16).
+                        ganai iend16 < 0 || ilen16 < 3 || ilen16 > 512 gi
+                            all_valid16 = 0.
+                        fanmo ganai.
+                        ganai all_valid16 == 1 gi
+                            rstart16 = 0.
+                            ganai .cstr .byte_at(item16, 0) == 33 gi
+                                rstart16 = 1.
+                            fanmo ganai.
+                            col16 = .cstr .find_byte(item16, rstart16, ilen16, 58).
+                            ganai col16 <= rstart16 || col16 + 1 >= ilen16 gi
+                                all_valid16 = 0.
+                            fanmo ganai.
+                        fanmo ganai.
+                        ganai all_valid16 == 1 gi
+                            # Ensure no whitespace inside capability or control chars anywhere
+                            ri16 = 0.
+                            cabna ri16 < ilen16 gasnu
+                                ch16 = .cstr .byte_at(item16, ri16).
+                                ganai ch16 < 32 || ch16 == 127 gi
+                                    all_valid16 = 0.
+                                fanmo ganai.
+                                ri16 = ri16 + 1.
+                            fanmo cabna.
+                            cur16 = .cjson .skip_ws(bbuf16, iend16, blen16).
+                            ganai cur16 < blen16 && .cstr .byte_at(bbuf16, cur16) == 44 gi
+                                cur16 = .cjson .skip_ws(bbuf16, cur16 + 1, blen16).
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+                ffi_free(item16).
+                ganai all_valid16 == 1 && cur16 < blen16 && .cstr .byte_at(bbuf16, cur16) == 93 gi
+                    resp_str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: 41\r\nConnection: close\r\n\r\n{\"ok\": true, \"valid\": true, \"errors\": []}".
+                    sent = send(peer, resp_str, strlen(resp_str), nosignal).
+                    handled_pv16 = 1.
+                fanmo ganai.
+            fanmo ganai.
+            ganai handled_pv16 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+            ffi_free(kb16).
+            ffi_free(bbuf16).
+        fanmo ganai.
+
+        ganai native_route == 17 gi
+            # Native pure-JBO handler for GET /api/hierarchy (single-node fast path; multi-node falls back for live probes)
+            cfg_p17 = ffi_alloc(4096).
+            n_cp17 = snprintf(cfg_p17, 4096, "%s/commune.json", workspace_path).
+            cfg_b17 = ffi_alloc(16384).
+            cfg_l17 = .cfs .read_all(cfg_p17, cfg_b17, 16383).
+            h_p17 = ffi_alloc(4096).
+            n_hp17 = snprintf(h_p17, 4096, "%s/data/hierarchy.json", workspace_path).
+            h_b17 = ffi_alloc(16384).
+            h_l17 = .cfs .read_all(h_p17, h_b17, 16383).
+            handled_hr17 = 0.
+            ganai cfg_l17 > 0 && h_l17 > 0 && h_l17 < 15000 gi
+                kb17 = ffi_alloc(32).
+                id_b17 = ffi_alloc(128).
+                par_b17 = ffi_alloc(128).
+                ignored = memcpy(kb17, "id", 2).
+                vp17 = .cjson .find_key(cfg_b17, 0, cfg_l17, kb17, 2).
+                id_l17 = 0.
+                ganai vp17 >= 0 gi
+                    id_l17 = .cjson .read_string_at(cfg_b17, vp17, cfg_l17, id_b17).
+                fanmo ganai.
+                ignored = memcpy(kb17, "parent", 6).
+                vp17 = .cjson .find_key(cfg_b17, 0, cfg_l17, kb17, 6).
+                par_l17 = 0.
+                ganai vp17 >= 0 gi
+                    par_l17 = .cjson .read_string_at(cfg_b17, vp17, cfg_l17, par_b17).
+                fanmo ganai.
+                ganai par_l17 <= 0 gi
+                    ignored = memcpy(par_b17, "self", 4).
+                    par_l17 = 4.
+                fanmo ganai.
+                # Verify members object has exactly 1 entry (self only)
+                ignored = memcpy(kb17, "members", 7).
+                mp17 = .cjson .find_key(h_b17, 0, h_l17, kb17, 7).
+                mem_cnt17 = 0.
+                ganai mp17 >= 0 && .cstr .byte_at(h_b17, mp17) == 123 gi
+                    me17 = .cjson .skip_value(h_b17, mp17, h_l17).
+                    mc17 = .cjson .skip_ws(h_b17, mp17 + 1, me17).
+                    cabna mc17 < me17 && .cstr .byte_at(h_b17, mc17) != 125 && mem_cnt17 < 3 gasnu
+                        mk17 = .cjson .scan_string(h_b17, mc17, me17).
+                        ganai mk17 < 0 gi
+                            mem_cnt17 = 99.
+                        fanmo ganai.
+                        ganai mk17 >= 0 gi
+                            mcol17 = .cjson .skip_ws(h_b17, mk17, me17).
+                            mv17 = .cjson .skip_value(h_b17, mcol17 + 1, me17).
+                            ganai mv17 < 0 gi
+                                mem_cnt17 = 99.
+                            fanmo ganai.
+                            ganai mv17 >= 0 gi
+                                mem_cnt17 = mem_cnt17 + 1.
+                                mc17 = .cjson .skip_ws(h_b17, mv17, me17).
+                                ganai mc17 < me17 && .cstr .byte_at(h_b17, mc17) == 44 gi
+                                    mc17 = .cjson .skip_ws(h_b17, mc17 + 1, me17).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo cabna.
+                fanmo ganai.
+                ganai id_l17 > 0 && mem_cnt17 == 1 gi
+                    out17 = ffi_alloc(20480).
+                    seg17 = ffi_alloc(64).
+                    sk17 = "{\"ok\": true, \"self\": ".
+                    ignored = memcpy(out17, sk17, strlen(sk17)).
+                    ol17 = strlen(sk17).
+                    ol17 = ol17 + .cjson .write_escaped_string(out17, ol17, id_b17, id_l17).
+                    sk17 = ", \"parent\": ".
+                    ignored = memcpy(seg17, sk17, strlen(sk17)).
+                    ol17 = ol17 + .cstr .copy_range(out17, ol17, seg17, 0, strlen(sk17)).
+                    ol17 = ol17 + .cjson .write_escaped_string(out17, ol17, par_b17, par_l17).
+                    sk17 = ", \"hierarchy\": ".
+                    ignored = memcpy(seg17, sk17, strlen(sk17)).
+                    ol17 = ol17 + .cstr .copy_range(out17, ol17, seg17, 0, strlen(sk17)).
+                    ol17 = ol17 + .cstr .copy_range(out17, ol17, h_b17, 0, h_l17).
+                    ignored = .cstr .set_byte(out17, ol17, 125).
+                    ol17 = ol17 + 1.
+                    hdr17 = ffi_alloc(256).
+                    hp171 = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".
+                    h17l = strlen(hp171).
+                    ignored = memcpy(hdr17, hp171, h17l).
+                    h17l = h17l + .cstr .write_uint(hdr17, h17l, ol17).
+                    hp172 = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg17, hp172, strlen(hp172)).
+                    h17l = h17l + .cstr .copy_range(hdr17, h17l, seg17, 0, strlen(hp172)).
+                    sh17 = send(peer, hdr17, h17l, nosignal).
+                    sb17 = send(peer, out17, ol17, nosignal).
+                    ffi_free(hdr17).
+                    ffi_free(seg17).
+                    ffi_free(out17).
+                    handled_hr17 = 1.
+                fanmo ganai.
+                ffi_free(par_b17).
+                ffi_free(id_b17).
+                ffi_free(kb17).
+            fanmo ganai.
+            ganai handled_hr17 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+            ffi_free(h_b17).
+            ffi_free(h_p17).
+            ffi_free(cfg_b17).
+            ffi_free(cfg_p17).
+        fanmo ganai.
+
+        ganai native_route == 18 gi
+            # Native pure-JBO handler for GET /api/config (reads commune.json, role docs, scratchpad, credential_status)
+            cfg_p18 = ffi_alloc(4096).
+            n_cp18 = snprintf(cfg_p18, 4096, "%s/commune.json", workspace_path).
+            cfg_b18 = ffi_alloc(16384).
+            cfg_l18 = .cfs .read_all(cfg_p18, cfg_b18, 16383).
+            handled_c18 = 0.
+            ganai cfg_l18 > 0 && cfg_l18 < 14000 gi
+                # Fall back if api_key exists inline so Python scrubs it safely.
+                has_key_lit18 = 0.
+                kb18 = ffi_alloc(32).
+                ignored = memcpy(kb18, "api_key", 7).
+                ganai .cjson .find_key(cfg_b18, 0, cfg_l18, kb18, 7) >= 0 gi
+                    has_key_lit18 = 1.
+                fanmo ganai.
+                ignored = memcpy(kb18, "agent", 5).
+                ag_p18 = .cjson .find_key(cfg_b18, 0, cfg_l18, kb18, 5).
+                ganai ag_p18 >= 0 gi
+                    ag_e18 = .cjson .skip_value(cfg_b18, ag_p18, cfg_l18).
+                    ignored = memcpy(kb18, "api_key", 7).
+                    ganai ag_e18 > ag_p18 && .cjson .find_key(cfg_b18, ag_p18, ag_e18, kb18, 7) >= 0 gi
+                        has_key_lit18 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                # Verify host credential status without exposing any secret
+                cred_env18 = getenv("DEEPINFRA_API_KEY").
+                cred_src18 = 0.
+                ganai cred_env18 != 0 gi
+                    cred_src18 = 1.
+                fanmo ganai.
+                ganai cred_src18 == 0 gi
+                    home18 = getenv("HOME").
+                    ganai home18 != 0 gi
+                        kfp18 = ffi_alloc(4096).
+                        kfn18 = snprintf(kfp18, 4096, "%s/.keys/deepinfra/commune-01.txt", home18).
+                        ganai .cfs .exists(kfp18) == 1 gi
+                            cred_src18 = 2.
+                        fanmo ganai.
+                        ffi_free(kfp18).
+                    fanmo ganai.
+                fanmo ganai.
+                # Only fast-path on root instances (child nodes resolve shared role docs from hierarchy root)
+                par_b18 = ffi_alloc(128).
+                par_l18 = 0.
+                ignored = memcpy(kb18, "parent", 6).
+                pp18 = .cjson .find_key(cfg_b18, 0, cfg_l18, kb18, 6).
+                ganai pp18 >= 0 gi
+                    par_l18 = .cjson .read_string_at(cfg_b18, pp18, cfg_l18, par_b18).
+                fanmo ganai.
+                ganai par_l18 <= 0 gi
+                    ignored = memcpy(par_b18, "self", 4).
+                    par_l18 = 4.
+                fanmo ganai.
+                self_b18 = ffi_alloc(16).
+                ignored = memcpy(self_b18, "self", 4).
+                is_root18 = par_l18 == 4 && .cstr .buf_eq_range(par_b18, 0, self_b18, 0, 4) == 1.
+                ffi_free(self_b18).
+                ffi_free(par_b18).
+                id_b18 = ffi_alloc(128).
+                id_l18 = 0.
+                ignored = memcpy(kb18, "id", 2).
+                ip18 = .cjson .find_key(cfg_b18, 0, cfg_l18, kb18, 2).
+                ganai ip18 >= 0 gi
+                    id_l18 = .cjson .read_string_at(cfg_b18, ip18, cfg_l18, id_b18).
+                fanmo ganai.
+                has_shared_def18 = 0.
+                ganai id_l18 > 0 gi
+                    sdp18 = ffi_alloc(4096).
+                    sd_l18 = snprintf(sdp18, 4096, "%s/shared/agents/", workspace_path).
+                    ignored = .cstr .copy_range(sdp18, sd_l18, id_b18, 0, id_l18).
+                    sd_l18 = sd_l18 + id_l18.
+                    ext18 = ffi_alloc(16).
+                    ignored = memcpy(ext18, ".json", 5).
+                    ignored = .cstr .copy_range(sdp18, sd_l18, ext18, 0, 5).
+                    sd_l18 = sd_l18 + 5.
+                    ignored = .cstr .set_byte(sdp18, sd_l18, 0).
+                    ffi_free(ext18).
+                    ganai .cfs .exists(sdp18) == 1 gi
+                        has_shared_def18 = 1.
+                    fanmo ganai.
+                    ffi_free(sdp18).
+                fanmo ganai.
+                ffi_free(id_b18).
+                # Only fast-path when root, no shared agent definition override, no inline secret, and host credential file/env exists
+                ganai is_root18 == 1 && has_shared_def18 == 0 && has_key_lit18 == 0 && cred_src18 > 0 gi
+                    # Read role documents
+                    rp18 = ffi_alloc(4096).
+                    soul_b18 = ffi_alloc(8192).
+                    inst_b18 = ffi_alloc(8192).
+                    pers_b18 = ffi_alloc(8192).
+                    sp_b18 = ffi_alloc(8192).
+                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/SOUL.md", workspace_path).
+                    soul_l18 = .cfs .read_all(rp18, soul_b18, 8191).
+                    ganai soul_l18 < 0 gi
+                        soul_l18 = 0.
+                    fanmo ganai.
+                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/INSTRUCTIONS.md", workspace_path).
+                    inst_l18 = .cfs .read_all(rp18, inst_b18, 8191).
+                    ganai inst_l18 < 0 gi
+                        inst_l18 = 0.
+                    fanmo ganai.
+                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/PERSONA.md", workspace_path).
+                    pers_l18 = .cfs .read_all(rp18, pers_b18, 8191).
+                    ganai pers_l18 < 0 gi
+                        pers_l18 = 0.
+                    fanmo ganai.
+                    n_r18 = snprintf(rp18, 4096, "%s/SCRATCHPAD.md", workspace_path).
+                    sp_l18 = .cfs .read_all(rp18, sp_b18, 8191).
+                    ganai sp_l18 < 0 gi
+                        sp_l18 = 0.
+                    fanmo ganai.
+                    # Read scratchpad revision
+                    n_r18 = snprintf(rp18, 4096, "%s/data/scratchpad_meta.json", workspace_path).
+                    sm_b18 = ffi_alloc(8192).
+                    sm_l18 = .cfs .read_all(rp18, sm_b18, 8191).
+                    rev18 = 1.
+                    ganai sm_l18 > 0 gi
+                        ignored = memcpy(kb18, "revision", 8).
+                        rvp18 = .cjson .find_key(sm_b18, 0, sm_l18, kb18, 8).
+                        ganai rvp18 >= 0 gi
+                            rev18 = .cjson .read_int_at(sm_b18, rvp18, sm_l18).
+                        fanmo ganai.
+                    fanmo ganai.
+                    ffi_free(sm_b18).
+                    # Ensure SYSTEM_PROMPT.md doesn't override config prompt (fall back if non-empty)
+                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/SYSTEM_PROMPT.md", workspace_path).
+                    sy_b18 = ffi_alloc(4096).
+                    sy_l18 = .cfs .read_all(rp18, sy_b18, 4095).
+                    ganai sy_l18 < 0 gi
+                        sy_l18 = 0.
+                    fanmo ganai.
+                    ffi_free(sy_b18).
+                    ffi_free(rp18).
+                    ganai sy_l18 == 0 && (cfg_l18 + soul_l18 + inst_l18 + pers_l18 + sp_l18) < 28000 gi
+                        out18 = ffi_alloc(65536).
+                        seg18 = ffi_alloc(512).
+                        sk18 = "{\"ok\": true, \"config\": ".
+                        ignored = memcpy(out18, sk18, strlen(sk18)).
+                        ol18 = strlen(sk18).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, cfg_b18, 0, cfg_l18).
+                        sk18 = ", \"soul\": ".
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        ol18 = ol18 + .cjson .write_escaped_string(out18, ol18, soul_b18, soul_l18).
+                        sk18 = ", \"instructions\": ".
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        ol18 = ol18 + .cjson .write_escaped_string(out18, ol18, inst_b18, inst_l18).
+                        sk18 = ", \"persona\": ".
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        ol18 = ol18 + .cjson .write_escaped_string(out18, ol18, pers_b18, pers_l18).
+                        sk18 = ", \"scratchpad\": ".
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        ol18 = ol18 + .cjson .write_escaped_string(out18, ol18, sp_b18, sp_l18).
+                        sk18 = ", \"scratchpad_revision\": ".
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        ol18 = ol18 + .cstr .write_uint(out18, ol18, rev18).
+                        ganai cred_src18 == 1 gi
+                            sk18 = ", \"credential_status\": {\"configured\": true, \"source\": \"DEEPINFRA_API_KEY\", \"has_workspace_override\": false}".
+                        fanmo ganai.
+                        ganai cred_src18 == 2 gi
+                            sk18 = ", \"credential_status\": {\"configured\": true, \"source\": \"~/.keys/deepinfra/commune-01.txt\", \"has_workspace_override\": false}".
+                        fanmo ganai.
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        sk18 = ", \"unsupported_fields\": [\"server.tls_cert (local communed binds loopback HTTP; outbound provider uses HTTPS)\", \"agent.streaming_sse (communed uses bounded single-request HTTP connections with client-side smooth delta rendering)\"]}".
+                        ignored = memcpy(seg18, sk18, strlen(sk18)).
+                        ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
+                        hdr18 = ffi_alloc(256).
+                        hp181 = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".
+                        h18l = strlen(hp181).
+                        ignored = memcpy(hdr18, hp181, h18l).
+                        h18l = h18l + .cstr .write_uint(hdr18, h18l, ol18).
+                        hp182 = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg18, hp182, strlen(hp182)).
+                        h18l = h18l + .cstr .copy_range(hdr18, h18l, seg18, 0, strlen(hp182)).
+                        sh18 = send(peer, hdr18, h18l, nosignal).
+                        sb18 = send(peer, out18, ol18, nosignal).
+                        ffi_free(hdr18).
+                        ffi_free(seg18).
+                        ffi_free(out18).
+                        handled_c18 = 1.
+                    fanmo ganai.
+                    ffi_free(sp_b18).
+                    ffi_free(pers_b18).
+                    ffi_free(inst_b18).
+                    ffi_free(soul_b18).
+                fanmo ganai.
+                ffi_free(kb18).
+            fanmo ganai.
+            ganai handled_c18 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+            ffi_free(cfg_b18).
+            ffi_free(cfg_p18).
+        fanmo ganai.
+
+        ganai native_route == 19 gi
+            # Native pure-JBO handler for GET /api/tools (default all-enabled toolkit; custom toolkit falls back)
+            cfg_p19 = ffi_alloc(4096).
+            n_cp19 = snprintf(cfg_p19, 4096, "%s/commune.json", workspace_path).
+            cfg_b19 = ffi_alloc(16384).
+            cfg_l19 = .cfs .read_all(cfg_p19, cfg_b19, 16383).
+            handled_t19 = 0.
+            has_kit19 = 0.
+            ganai cfg_l19 > 0 gi
+                kb19 = ffi_alloc(32).
+                ignored = memcpy(kb19, "agent", 5).
+                ag_p19 = .cjson .find_key(cfg_b19, 0, cfg_l19, kb19, 5).
+                ganai ag_p19 >= 0 gi
+                    ag_e19 = .cjson .skip_value(cfg_b19, ag_p19, cfg_l19).
+                    ignored = memcpy(kb19, "toolkit", 7).
+                    tk_p19 = .cjson .find_key(cfg_b19, ag_p19, ag_e19, kb19, 7).
+                    ganai tk_p19 >= 0 && .cjson .count_array(cfg_b19, tk_p19, ag_e19) > 0 gi
+                        has_kit19 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(kb19).
+            fanmo ganai.
+            ganai has_kit19 == 0 gi
+                tr_p19 = ffi_alloc(128).
+                tr_s19 = "packages/commune/tools_registry.json".
+                ignored = memcpy(tr_p19, tr_s19, strlen(tr_s19)).
+                ignored = .cstr .set_byte(tr_p19, strlen(tr_s19), 0).
+                tr_b19 = ffi_alloc(16384).
+                tr_l19 = .cfs .read_all(tr_p19, tr_b19, 16383).
+                ganai tr_l19 > 0 gi
+                    hdr19 = ffi_alloc(256).
+                    seg19 = ffi_alloc(64).
+                    hp191 = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".
+                    h19l = strlen(hp191).
+                    ignored = memcpy(hdr19, hp191, h19l).
+                    h19l = h19l + .cstr .write_uint(hdr19, h19l, tr_l19).
+                    hp192 = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg19, hp192, strlen(hp192)).
+                    h19l = h19l + .cstr .copy_range(hdr19, h19l, seg19, 0, strlen(hp192)).
+                    sh19 = send(peer, hdr19, h19l, nosignal).
+                    sb19 = send(peer, tr_b19, tr_l19, nosignal).
+                    ffi_free(seg19).
+                    ffi_free(hdr19).
+                    handled_t19 = 1.
+                fanmo ganai.
+                ffi_free(tr_b19).
+                ffi_free(tr_p19).
+            fanmo ganai.
+            ganai handled_t19 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+            ffi_free(cfg_b19).
+            ffi_free(cfg_p19).
+        fanmo ganai.
+
+        ganai native_route == 20 gi
+            # Native pure-JBO handler for POST /api/webui/select (validates member, updates hierarchy.json)
+            blen20 = 0.
+            ganai headerend > 0 && total > headerend gi
+                blen20 = total - headerend.
+            fanmo ganai.
+            bbuf20 = ffi_alloc(blen20 + 16).
+            idx20 = 0.
+            cabna idx20 < blen20 gasnu
+                ignored = .cstr .set_byte(bbuf20, idx20, message[headerend + idx20]).
+                idx20 = idx20 + 1.
+            fanmo cabna.
+            kb20 = ffi_alloc(32).
+            tgt_b20 = ffi_alloc(128).
+            tgt_l20 = 0.
+            ignored = memcpy(kb20, "instance", 8).
+            ip20 = .cjson .find_key(bbuf20, 0, blen20, kb20, 8).
+            ganai ip20 >= 0 gi
+                tgt_l20 = .cjson .read_string_at(bbuf20, ip20, blen20, tgt_b20).
+            fanmo ganai.
+            h_p20 = ffi_alloc(4096).
+            n_hp20 = snprintf(h_p20, 4096, "%s/data/hierarchy.json", workspace_path).
+            h_b20 = ffi_alloc(16384).
+            h_l20 = .cfs .read_all(h_p20, h_b20, 16383).
+            handled_w20 = 0.
+            ganai tgt_l20 > 0 && h_l20 > 0 && h_l20 < 15000 gi
+                ignored = memcpy(kb20, "members", 7).
+                mp20 = .cjson .find_key(h_b20, 0, h_l20, kb20, 7).
+                found_m20 = 0.
+                ganai mp20 >= 0 && .cstr .byte_at(h_b20, mp20) == 123 gi
+                    me20 = .cjson .skip_value(h_b20, mp20, h_l20).
+                    ganai me20 > mp20 && .cjson .find_key(h_b20, mp20, me20, tgt_b20, tgt_l20) >= 0 gi
+                        found_m20 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai found_m20 == 0 gi
+                    resp_str = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: 38\r\nConnection: close\r\n\r\n{\"ok\": false, \"error\": \"Unknown node\"}".
+                    sent = send(peer, resp_str, strlen(resp_str), nosignal).
+                    handled_w20 = 1.
+                fanmo ganai.
+                ganai found_m20 == 1 gi
+                    ignored = memcpy(kb20, "webui_selected", 14).
+                    wp20 = .cjson .find_key(h_b20, 0, h_l20, kb20, 14).
+                    ganai wp20 >= 0 gi
+                        we20 = .cjson .skip_value(h_b20, wp20, h_l20).
+                        ganai we20 > wp20 gi
+                            nh20 = ffi_alloc(16384).
+                            nhl20 = 0.
+                            nhl20 = nhl20 + .cstr .copy_range(nh20, nhl20, h_b20, 0, wp20).
+                            nhl20 = nhl20 + .cjson .write_escaped_string(nh20, nhl20, tgt_b20, tgt_l20).
+                            nhl20 = nhl20 + .cstr .copy_range(nh20, nhl20, h_b20, we20, h_l20 - we20).
+                            wrc20 = .cfs .write_all(h_p20, nh20, nhl20).
+                            ffi_free(nh20).
+                            ganai wrc20 == nhl20 gi
+                                out20 = ffi_alloc(512).
+                                seg20 = ffi_alloc(64).
+                                sk20 = "{\"ok\": true, \"webui_selected\": ".
+                                ol20 = strlen(sk20).
+                                ignored = memcpy(out20, sk20, ol20).
+                                ol20 = ol20 + .cjson .write_escaped_string(out20, ol20, tgt_b20, tgt_l20).
+                                ignored = .cstr .set_byte(out20, ol20, 125).
+                                ol20 = ol20 + 1.
+                                hdr20 = ffi_alloc(256).
+                                hp201 = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".
+                                h20l = strlen(hp201).
+                                ignored = memcpy(hdr20, hp201, h20l).
+                                h20l = h20l + .cstr .write_uint(hdr20, h20l, ol20).
+                                hp202 = "\r\nConnection: close\r\n\r\n".
+                                ignored = memcpy(seg20, hp202, strlen(hp202)).
+                                h20l = h20l + .cstr .copy_range(hdr20, h20l, seg20, 0, strlen(hp202)).
+                                sh20 = send(peer, hdr20, h20l, nosignal).
+                                sb20 = send(peer, out20, ol20, nosignal).
+                                ffi_free(hdr20).
+                                ffi_free(seg20).
+                                ffi_free(out20).
+                                handled_w20 = 1.
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+            ganai handled_w20 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+            ffi_free(h_b20).
+            ffi_free(h_p20).
+            ffi_free(tgt_b20).
+            ffi_free(kb20).
+            ffi_free(bbuf20).
         fanmo ganai.
 
         ganai native_route == 0 gi

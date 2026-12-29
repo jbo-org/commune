@@ -168,6 +168,57 @@ fancu .classify_route(req, m_end, p_start, p_end) namcu gasnu
         xruti 15.
     fanmo ganai.
 
+    ignored = memcpy(mb, m_post, strlen(m_post)).
+    p_pval1 = "/api/permissions/validate".
+    ignored = memcpy(pb, p_pval1, strlen(p_pval1)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_pval1)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 16.
+    fanmo ganai.
+
+    p_pval2 = "/permissions/validate".
+    ignored = memcpy(pb, p_pval2, strlen(p_pval2)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_pval2)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 16.
+    fanmo ganai.
+
+    ignored = memcpy(mb, m_get, strlen(m_get)).
+    p_hier = "/api/hierarchy".
+    ignored = memcpy(pb, p_hier, strlen(p_hier)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_hier)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 17.
+    fanmo ganai.
+
+    p_cfg = "/api/config".
+    ignored = memcpy(pb, p_cfg, strlen(p_cfg)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_cfg)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 18.
+    fanmo ganai.
+
+    p_tools = "/api/tools".
+    ignored = memcpy(pb, p_tools, strlen(p_tools)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_tools)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 19.
+    fanmo ganai.
+
+    ignored = memcpy(mb, m_post, strlen(m_post)).
+    p_wsel = "/api/webui/select".
+    ignored = memcpy(pb, p_wsel, strlen(p_wsel)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_wsel)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 20.
+    fanmo ganai.
+
     # /api/pkg matches any HTTP method (501 Not Implemented)
     q = .cstr .find_byte(req, p_start, p_end, 63).
     actual_end = p_end.

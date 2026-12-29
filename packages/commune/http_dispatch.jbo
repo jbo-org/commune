@@ -219,6 +219,82 @@ fancu .classify_route(req, m_end, p_start, p_end) namcu gasnu
         xruti 20.
     fanmo ganai.
 
+    m_put = "PUT".
+    p_pset1 = "/api/permissions".
+    ignored = memcpy(pb, p_pset1, strlen(p_pset1)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_pset1)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 21.
+    fanmo ganai.
+    p_pset2 = "/permissions".
+    ignored = memcpy(pb, p_pset2, strlen(p_pset2)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_pset2)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 21.
+    fanmo ganai.
+    ignored = memcpy(mb, m_put, strlen(m_put)).
+    ignored = memcpy(pb, p_pset1, strlen(p_pset1)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_put), pb, strlen(p_pset1)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 21.
+    fanmo ganai.
+    ignored = memcpy(pb, p_pset2, strlen(p_pset2)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_put), pb, strlen(p_pset2)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 21.
+    fanmo ganai.
+
+    ignored = memcpy(mb, m_post, strlen(m_post)).
+    p_tpost = "/api/tools".
+    ignored = memcpy(pb, p_tpost, strlen(p_tpost)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_tpost)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 22.
+    fanmo ganai.
+
+    p_pprev1 = "/api/permissions/preview".
+    ignored = memcpy(pb, p_pprev1, strlen(p_pprev1)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_pprev1)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 23.
+    fanmo ganai.
+    p_pprev2 = "/permissions/preview".
+    ignored = memcpy(pb, p_pprev2, strlen(p_pprev2)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_pprev2)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 23.
+    fanmo ganai.
+
+    p_aud_p = "/api/audit".
+    ignored = memcpy(pb, p_aud_p, strlen(p_aud_p)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_aud_p)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 24.
+    fanmo ganai.
+    p_jrn_p = "/api/journal".
+    ignored = memcpy(pb, p_jrn_p, strlen(p_jrn_p)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_jrn_p)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 24.
+    fanmo ganai.
+
+    p_sp_p = "/api/scratchpad".
+    ignored = memcpy(pb, p_sp_p, strlen(p_sp_p)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_sp_p)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 25.
+    fanmo ganai.
+
     # /api/pkg matches any HTTP method (501 Not Implemented)
     q = .cstr .find_byte(req, p_start, p_end, 63).
     actual_end = p_end.

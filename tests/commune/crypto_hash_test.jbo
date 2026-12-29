@@ -1,0 +1,25 @@
+# Executable unit test for packages/commune/crypto_hash.jbo (SHA-256 via libcrypto.so.3)
+
+in = ffi_alloc(64).
+hex = ffi_alloc(80).
+exp = ffi_alloc(80).
+
+msg = "abc".
+ignored = memcpy(in, msg, 3).
+hlen = .chash .sha256_hex(in, 3, hex).
+
+expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".
+ignored = memcpy(exp, expected, 64).
+ok_abc = hlen == 64 && .cstr .buf_eq_range(hex, 0, exp, 0, 64) == 1.
+
+# Also verify empty string SHA-256
+hlen0 = .chash .sha256_hex(in, 0, hex).
+expected0 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".
+ignored = memcpy(exp, expected0, 64).
+ok_empty = hlen0 == 64 && .cstr .buf_eq_range(hex, 0, exp, 0, 64) == 1.
+
+ffi_free(exp).
+ffi_free(hex).
+ffi_free(in).
+
+ok_abc && ok_empty.

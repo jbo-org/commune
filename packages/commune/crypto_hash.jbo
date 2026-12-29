@@ -1,0 +1,35 @@
+# Pure-JBO SHA-256 helper backed by libcrypto.so.3.
+# Requires packages/commune/str.jbo (.cstr)
+
+cpacu_sorcu libcrypto "libcrypto.so.3".
+bartu_fancu libcrypto SHA256 ptr u64 ptr -> ptr.
+
+girzu .chash.
+
+fancu .hex_digit(n) namcu gasnu
+    ganai n < 10 gi
+        xruti 48 + n.
+    fanmo ganai.
+    xruti 87 + n.
+fanmo fancu.
+
+# Compute SHA-256 of buf[0..length) and write 64 lowercase hex chars + NUL into hex_out.
+# Returns 64.
+fancu .sha256_hex(buf, length, hex_out) namcu gasnu
+    dig = ffi_alloc(32).
+    ignored = SHA256(buf, length, dig).
+    i = 0.
+    cabna i < 32 gasnu
+        b = .cstr .byte_at(dig, i).
+        hi = (b - (b % 16)) / 16.
+        lo = b % 16.
+        ignored = .cstr .set_byte(hex_out, i * 2, .chash .hex_digit(hi)).
+        ignored = .cstr .set_byte(hex_out, i * 2 + 1, .chash .hex_digit(lo)).
+        i = i + 1.
+    fanmo cabna.
+    ignored = .cstr .set_byte(hex_out, 64, 0).
+    ffi_free(dig).
+    xruti 64.
+fanmo fancu.
+
+girzu .

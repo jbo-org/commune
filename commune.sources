@@ -21,5 +21,6 @@ packages/commune/address.jbo
 packages/commune/peer.jbo
 packages/commune/json_io.jbo
 packages/commune/fs_io.jbo
+packages/commune/crypto_hash.jbo
 packages/commune/core.jbo
 packages/commune/http_dispatch.jbo

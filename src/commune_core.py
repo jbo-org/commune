@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 from commune_peer import NoRedirect, is_local_endpoint
@@ -45,7 +46,7 @@ def sha256_hex(text: str) -> str:
 # 1. Declarative Permission Strings (TICKET-0008 / TICKET-0011)
 # ---------------------------------------------------------------------------
 
-FS_CAPABILITIES = {"fs.read", "fs.write", "fs.list", "fs.delete"}
+FS_CAPABILITIES = {"fs.read", "fs.write", "fs.list", "fs.delete", "jbo.run"}
 
 
 def canonicalize_target(cap: str, target: str, base_dir: Path) -> str:
@@ -401,8 +402,132 @@ def fetch_ancestor_scratchpads(cfg: dict, max_hops: int = 4) -> list:
 # 4. Ticket Board Parser & Writer (Section 12)
 # ---------------------------------------------------------------------------
 
+TICKET_COMMENTS_HEADING = re.compile(r"(?m)^## Comments[ \t]*$")
+YAML_TICKET_COMMENT = re.compile(
+    r"(?m)^---[ \t]*\n"
+    r"author:[ \t]*(?P<author>[^\n]*)\n"
+    r"ts:[ \t]*(?P<ts>[^\n]*)\n"
+    r"content:[ \t]*\|(?:2)?-[ \t]*\n"
+    r"(?P<content>(?:  [^\n]*\n|\n)*)"
+    r"^---[ \t]*$"
+)
+LEGACY_TICKET_COMMENT = re.compile(r"(?m)^###[ \t]+Comment[ \t]*\(([^)\n]*)\)[ \t]*$")
+
+
+def split_ticket_comments(text):
+    heading = TICKET_COMMENTS_HEADING.search(text)
+    return (text[:heading.start()], text[heading.end():]) if heading else (text, "")
+
+
+def format_ticket_comment(author, timestamp, content):
+    body = "\n".join("  " + line if line else "" for line in content.rstrip("\n").split("\n"))
+    return (
+        "---\n"
+        f"author: {json.dumps(author, ensure_ascii=False)}\n"
+        f"ts: {json.dumps(timestamp, ensure_ascii=False)}\n"
+        f"content: |2-\n{body}\n"
+        "---"
+    )
+
+
+def append_ticket_comment(text, author, content):
+    if not TICKET_COMMENTS_HEADING.search(text):
+        text = text.rstrip() + "\n\n## Comments"
+    timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    return text.rstrip() + "\n\n" + format_ticket_comment(author, timestamp, content) + "\n"
+
+
+def ticket_comment_scalar(value):
+    value = value.strip()
+    if value.startswith('"'):
+        try:
+            decoded = json.loads(value)
+            if isinstance(decoded, str):
+                return decoded
+        except ValueError:
+            pass
+    if len(value) >= 2 and value.startswith("'") and value.endswith("'"):
+        return value[1:-1].replace("''", "'")
+    return value
+
+
+def legacy_ticket_comments(text):
+    parts = LEGACY_TICKET_COMMENT.split(text)
+    for index in range(1, len(parts), 2):
+        author, _, timestamp = parts[index].partition("|")
+        content = parts[index + 1].strip()
+        # Earlier automated comments wrapped the entire message in a Markdown blockquote.
+        lines = content.splitlines()
+        if lines and all(line == ">" or line.startswith("> ") for line in lines):
+            content = "\n".join(line[2:] for line in lines)
+        yield {"author": author.strip() or "user", "ts": timestamp.strip(), "content": content}
+
+
+def ticket_comment_order(comment):
+    try:
+        return datetime.fromisoformat(comment["ts"]).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return float("-inf")
+
+
+def parse_ticket_delivery(text):
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text.strip(), flags=re.DOTALL)
+    try:
+        delivery = json.loads(fenced.group(1) if fenced else text)
+    except ValueError:
+        return {}
+    if not isinstance(delivery, dict):
+        return {}
+    files = delivery.get("files")
+    if not isinstance(files, list):
+        return delivery
+    report = delivery.get("report")
+    if not isinstance(report, str) or not report.strip():
+        report = next((item["report"] for item in files if isinstance(item, dict)
+                       and set(item) == {"report"} and isinstance(item["report"], str)), "")
+    return {**delivery, "report": report,
+            "files": [item for item in files if not isinstance(item, dict) or set(item) != {"report"}]}
+
+
+def previous_ticket_run_summary(content):
+    heading, _, response = content.partition("\n\n")
+    if not re.fullmatch(r"Agent run ticket-[a-f0-9]{32}", heading):
+        return ""
+    delivery = parse_ticket_delivery(response)
+    if not delivery or not isinstance(delivery.get("files"), list):
+        return ""
+    report = delivery.get("report")
+    text = "Commune recorded no confirmed file saves for this response."
+    if isinstance(report, str) and report.strip():
+        text += "\n\n### Agent-reported summary\n\n" + report.strip()
+    names = [item["path"] for item in delivery["files"] if isinstance(item, dict)
+             and isinstance(item.get("path"), str) and re.fullmatch(r"[\w./-]+", item["path"])]
+    if names:
+        text += "\n\n### File proposals\n\n" + "\n".join(f"- `{name}`" for name in names)
+    return text
+
+
+def parse_ticket_comments(text):
+    comments = []
+    end = 0
+    for match in YAML_TICKET_COMMENT.finditer(text):
+        comments.extend(legacy_ticket_comments(text[end:match.start()]))
+        comments.append({
+            "author": ticket_comment_scalar(match["author"]) or "user",
+            "ts": ticket_comment_scalar(match["ts"]),
+            "content": "\n".join(line[2:] for line in match["content"].split("\n")).rstrip("\n"),
+        })
+        end = match.end()
+    comments.extend(legacy_ticket_comments(text[end:]))
+    for comment in comments:
+        summary = previous_ticket_run_summary(comment["content"])
+        if summary:
+            comment["display_content"] = summary
+    return sorted(comments, key=ticket_comment_order)
+
+
 def parse_ticket_markdown(tf: Path) -> dict:
-    txt = read_text(tf)
+    txt, comment_section = split_ticket_comments(read_text(tf))
     lines = txt.splitlines()
     title = tf.stem
     status_val = "COMPLETE" if ".complete" in tf.name else "OPEN"
@@ -410,6 +535,7 @@ def parse_ticket_markdown(tf: Path) -> dict:
     assigned = []
     depends_on = []
     linked_sessions = []
+    previous_ticket = ""
 
     for line in lines[:30]:
         s = line.strip()
@@ -427,6 +553,8 @@ def parse_ticket_markdown(tf: Path) -> dict:
         elif s.lower().startswith("**depends on:**") or s.lower().startswith("**related:**"):
             val = s.split(":", 1)[1].replace("*", "").strip()
             depends_on = [x.strip() for x in val.split(",") if x.strip()]
+        elif s.lower().startswith("**previous ticket:**"):
+            previous_ticket = s[len("**Previous ticket:**"):].strip()
         elif s.lower().startswith("**linked sessions:**"):
             val = s.split(":", 1)[1].replace("*", "").strip()
             linked_sessions = [x.strip() for x in val.split(",") if x.strip()]
@@ -437,29 +565,14 @@ def parse_ticket_markdown(tf: Path) -> dict:
     checked = len(re.findall(r"^\s*-\s*\[[xX]\]", txt, flags=re.MULTILINE))
     unchecked = len(re.findall(r"^\s*-\s*\[\s\]", txt, flags=re.MULTILINE))
     total_checks = checked + unchecked
-    if total_checks > 0:
+    if status_val == "COMPLETE":
+        progress = 100
+    elif total_checks > 0:
         progress = int(round((checked / total_checks) * 100))
     else:
-        progress = 100 if status_val == "COMPLETE" else (50 if status_val == "IN_PROGRESS" else 0)
+        progress = 50 if status_val == "IN_PROGRESS" else 0
 
-    # Parse comments stored under `## Comments` as `### Comment (author | ts)`
-    comments = []
-    if "## Comments" in txt:
-        _, _, cblock = txt.partition("## Comments")
-        parts = re.split(r"^###\s+Comment\s*\(([^)]*)\)\s*$", cblock, flags=re.MULTILINE)
-        # parts = [preamble, meta1, body1, meta2, body2, ...]
-        for i in range(1, len(parts) - 1, 2):
-            meta_str = parts[i].strip()
-            body_txt = parts[i + 1].strip()
-            author = "user"
-            ts_str = ""
-            if "|" in meta_str:
-                a_part, t_part = meta_str.split("|", 1)
-                author = a_part.strip() or "user"
-                ts_str = t_part.strip()
-            elif meta_str:
-                author = meta_str
-            comments.append({"author": author, "ts": ts_str, "content": body_txt})
+    comments = parse_ticket_comments(comment_section)
 
     m_num = re.match(r"^(\d{4})", tf.name)
     ticket_id = f"TICKET-{m_num.group(1)}" if m_num else tf.stem.replace(".complete", "")
@@ -473,6 +586,7 @@ def parse_ticket_markdown(tf: Path) -> dict:
         "assigned_to": assigned,
         "depends_on": depends_on,
         "linked_sessions": linked_sessions,
+        "previous_ticket": previous_ticket,
         "checked_tasks": checked,
         "total_tasks": total_checks,
         "progress": progress,

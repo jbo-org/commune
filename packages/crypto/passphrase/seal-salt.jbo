@@ -1,0 +1,8 @@
+passphrasevalid = passphrasevalid && randomvalid && randomused == 32.
+passphraseindex = 0.
+cabna passphrasevalid && passphraseindex < 32 gasnu
+    passphrasesalt[passphraseindex] = randombytes[passphraseindex].
+    salt[passphraseindex] = randombytes[passphraseindex].
+    passphraseindex = passphraseindex + 1.
+fanmo cabna.
+randomsize = 24.

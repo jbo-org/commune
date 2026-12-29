@@ -1,0 +1,31 @@
+passphrasevalid = passphrasewirelength >= 91 && passphrasewirelength <= 4096 && passphrasewirelength % 1 == 0.
+passphrasevalid = passphrasevalid && passphrasewire[0] == 74 && passphrasewire[1] == 66 && passphrasewire[2] == 80 && passphrasewire[3] == 67.
+passphrasevalid = passphrasevalid && passphrasewire[4] == 1.
+passphrasevalid = passphrasevalid && passphrasepasswordsize >= 0 && passphrasepasswordsize <= 1024 && passphrasepasswordsize % 1 == 0.
+ganai passphrasevalid gi
+    scryptN = passphrasewire[5] * 16777216 + passphrasewire[6] * 65536 + passphrasewire[7] * 256 + passphrasewire[8].
+    scryptR = passphrasewire[9] * 16777216 + passphrasewire[10] * 65536 + passphrasewire[11] * 256 + passphrasewire[12].
+    scryptP = passphrasewire[13] * 16777216 + passphrasewire[14] * 65536 + passphrasewire[15] * 256 + passphrasewire[16].
+    passphrasesize = passphrasewire[73] * 256 + passphrasewire[74].
+    passphrasevalid = passphrasewirelength == 91 + passphrasesize && passphrasesize <= 4005.
+fanmo ganai.
+passphrasevalid = passphrasevalid && scryptN >= 2 && scryptN <= 262144 && scryptN % 1 == 0.
+passphrasevalid = passphrasevalid && scryptR >= 1 && scryptR <= 32 && scryptR % 1 == 0.
+passphrasevalid = passphrasevalid && scryptP >= 1 && scryptP <= 32 && scryptP % 1 == 0.
+passphrasevalid = passphrasevalid && (scryptN & (scryptN - 1)) == 0.
+passphrasevalid = passphrasevalid && 128 * scryptR * scryptN + 128 * scryptR * scryptP <= 33554432.
+passphrasevalid = passphrasevalid && scryptN * scryptR * scryptP <= 262144.
+passphraseindex = 0.
+cabna passphrasevalid && passphraseindex < passphrasepasswordsize gasnu
+    password[passphraseindex] = passphrase[passphraseindex].
+    passphraseindex = passphraseindex + 1.
+fanmo cabna.
+passwordsize = passphrasepasswordsize.
+saltsize = 32.
+derivedsize = 32.
+passphraseindex = 0.
+cabna passphrasevalid && passphraseindex < 32 gasnu
+    passphrasesalt[passphraseindex] = passphrasewire[17 + passphraseindex].
+    salt[passphraseindex] = passphrasewire[17 + passphraseindex].
+    passphraseindex = passphraseindex + 1.
+fanmo cabna.

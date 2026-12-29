@@ -171,22 +171,63 @@
 
   let latestInboxId;
   let loadingInbox = false;
+  let ticketsOfflineUntil = 0;
+  let latestTicketQuestions = "";
   async function pollInbox() {
-    if (loadingInbox || document.body.classList.contains("auth-locked") ||
-        document.getElementById("view-chat").classList.contains("hidden")) return;
+    if (loadingInbox || Date.now() < ticketsOfflineUntil || document.body.classList.contains("auth-locked")) return;
     loadingInbox = true;
     try {
       const result = await apiJson("/api/inbox");
       if (!result.ok || !Array.isArray(result.data.messages)) return;
+      const questions = result.data.ticket_questions || [];
+      const questionKey = questions.map(question => question.id).join(",");
+      const questionsChanged = questionKey !== latestTicketQuestions;
+      if (questionsChanged) {
+        latestTicketQuestions = questionKey;
+        const panel = document.getElementById("ticket-questions");
+        const tab = document.getElementById("tab-tickets");
+        tab.textContent = questions.length ? "Tickets (" + questions.length + " awaiting you)" : "Tickets";
+        panel.classList.toggle("hidden", !questions.length);
+        panel.replaceChildren();
+        if (questions.length) {
+          const title = document.createElement("strong");
+          title.textContent = "Agent questions awaiting your answer";
+          panel.append(title);
+        }
+        for (const question of questions) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = question.title + " · " + question.question;
+          button.addEventListener("click", () => window.openCommuneTicketDetail(question.filename));
+          panel.append(button);
+        }
+      }
       const messages = result.data.messages;
       window.receiveCommuneChatReplies?.(messages.filter(message => message.chat_id));
       const inbox = messages.filter(message => !message.chat_id).slice(-20).reverse();
-      if ((inbox[0]?.id || "") === latestInboxId) return;
+      if (!questionsChanged && (inbox[0]?.id || "") === latestInboxId) return;
       latestInboxId = inbox[0]?.id || "";
-      document.getElementById("chat-inbox").classList.toggle("hidden", !inbox.length);
-      document.getElementById("chat-inbox-title").textContent = "Inbox (" + inbox.length + " recent)";
+      const inboxPanel = document.getElementById("chat-inbox");
+      inboxPanel.classList.toggle("hidden", !inbox.length && !questions.length);
+      if (questionsChanged && questions.length) inboxPanel.open = true;
+      document.getElementById("chat-inbox-title").textContent = questions.length
+        ? "Inbox (" + questions.length + " awaiting your answer)"
+        : "Inbox (" + inbox.length + " recent)";
       const list = document.getElementById("chat-inbox-messages");
       list.replaceChildren();
+      for (const question of questions) {
+        const entry = document.createElement("article");
+        entry.className = "chat-inbox-message";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Answer " + question.title;
+        button.addEventListener("click", () => {
+          switchView("tickets");
+          window.openCommuneTicketDetail(question.filename);
+        });
+        entry.append(button, document.createElement("br"), question.question);
+        list.append(entry);
+      }
       for (const message of inbox) {
         const entry = document.createElement("article");
         entry.className = "chat-inbox-message";
@@ -225,6 +266,7 @@
   };
 
   let ticketRefresh = 0;
+  let ticketBoardSnapshot = "";
   window.refreshCommuneTickets = async function refreshCommuneTickets() {
     const request = ++ticketRefresh;
     const st = document.getElementById("ticket-filter-status")?.value || "";
@@ -242,10 +284,14 @@
     const res = await apiJson("/api/tickets?" + qs.toString());
     if (request !== ticketRefresh) return;
     if (!res.ok) {
+      ticketBoardSnapshot = "";
       if (statusLine) statusLine.textContent = "Failed to load tickets: " + (res.data?.error || res.status);
       return;
     }
     const list = res.data.tickets || [];
+    const snapshot = JSON.stringify(list.map(({ comments, ...ticket }) => ticket));
+    if (snapshot === ticketBoardSnapshot) return;
+    ticketBoardSnapshot = snapshot;
     const picker = document.getElementById("ticket-picker");
     const selected = picker.value;
     picker.replaceChildren(new Option(list.length ? "Choose a ticket" : "No matching tickets", ""));
@@ -279,7 +325,7 @@
         (items.length === 0
           ? '<div class="small" style="opacity:0.6;">No tickets</div>'
           : items.map((t) => (
-              '<div class="commune-ticket-card" onclick="openCommuneTicketDetail(\'' + esc(t.filename) + '\')">' +
+              '<div class="commune-ticket-card" data-ticket-file="' + esc(t.filename) + '" role="button" tabindex="0">' +
               '<div class="row" style="justify-content:space-between;gap:4px;">' +
               '<span class="mono small" style="color:#38bdf8;font-weight:700;">' + esc(t.id) + '</span>' +
               '<span class="badge">' + esc(t.priority) + '</span>' +
@@ -291,9 +337,13 @@
               (t.depends_on && t.depends_on.length
                 ? '<div class="small mono" style="margin-top:3px;opacity:0.75;">Deps: ' + esc(t.depends_on.join(", ")) + '</div>'
                 : '') +
+              (t.job ? '<div class="small" style="margin-top:4px;">' + esc(ticketJobLabel(t.job)) +
+                (t.job.steps?.some(step => step.status === "running")
+                  ? '<br>' + esc(t.job.steps.find(step => step.status === "running").title) : '') + '</div>' : '') +
               '<div class="commune-progress-track"><div class="commune-progress-fill" style="width:' + Number(t.progress || 0) + '%;"></div></div>' +
               '<div class="row small" style="justify-content:space-between;margin-top:5px;opacity:0.8;">' +
-              '<span>' + Number(t.progress || 0) + '%</span>' +
+              '<span>' + Number(t.progress || 0) + '%' +
+              (Number.isInteger(t.job?.progress) && t.status !== "COMPLETE" ? ' of estimated work' : '') + '</span>' +
               '<span>💬 ' + Number(t.comments_count || 0) + (t.linked_sessions?.length ? ' · 🔗 ' + t.linked_sessions.length : '') + '</span>' +
               '</div>' +
               '</div>'
@@ -301,7 +351,30 @@
         '</div>'
       );
     }).join("");
+    highlightSelectedTicket();
   };
+
+  function highlightSelectedTicket() {
+    const filename = activeTicket?.data.filename;
+    const key = name => name?.replace(/\.complete\.md$/, ".md");
+    for (const card of ticketGrid?.querySelectorAll("[data-ticket-file]") || []) {
+      if (filename && key(card.dataset.ticketFile) === key(filename)) {
+        card.setAttribute("aria-current", "true");
+      } else {
+        card.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  const ticketGrid = document.getElementById("tickets-kanban-grid");
+  function selectTicketCard(event) {
+    const card = event.target.closest("[data-ticket-file]");
+    if (!card || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    window.openCommuneTicketDetail(card.dataset.ticketFile);
+  }
+  ticketGrid?.addEventListener("click", selectTicketCard);
+  ticketGrid?.addEventListener("keydown", selectTicketCard);
 
   window.createCommuneTicket = async function createCommuneTicket() {
     const title = document.getElementById("new-ticket-title")?.value.trim() || "";
@@ -324,27 +397,358 @@
   };
 
   let ticketDetailRequest = 0;
+  let activeTicket = null;
+  let refreshingTickets = false;
+
+  function ticketJobLabel(job) {
+    const labels = {
+      queued: "Queued", planning: "Planning", planned: "Plan ready", running: "Working",
+      waiting: "Waiting for your answer", paused: "Paused", blocked: "Work remains", finished: "Run finished", failed: "Run failed"
+    };
+    const steps = job.steps || [];
+    const reported = steps.filter(step => step.status === "completed").length;
+    return (labels[job.phase] || "") + (steps.length ? " · " + reported + "/" + steps.length + " steps completed" : "");
+  }
+
+  function ticketJobIsActive(job) {
+    return ["queued", "planning", "running"].includes(job?.phase);
+  }
+
+  function updateTicketRunControl(job) {
+    const button = document.getElementById("td-run");
+    const spinner = document.getElementById("td-run-spinner");
+    const working = ticketJobIsActive(job) || button?.dataset.submitting === "true";
+    button?.classList.toggle("hidden", working);
+    const waiting = job?.phase === "waiting";
+    spinner?.classList.toggle("hidden", !working && !waiting);
+    spinner?.classList.toggle("is-waiting", waiting);
+    if (spinner) {
+      spinner.textContent = waiting ? "!" : "";
+      spinner.setAttribute("aria-label", waiting ? "Agent waiting for feedback" : "Agent working");
+      spinner.title = waiting ? "Agent waiting for feedback" : "Agent working";
+    }
+    const review = document.getElementById("td-review");
+    if (review) review.disabled = working;
+    const remove = document.getElementById("td-delete");
+    if (remove) remove.disabled = working || remove.dataset.submitting === "true";
+  }
+
+  function renderTicketJob(job, ticket = activeTicket?.data) {
+    const panel = document.getElementById("td-job");
+    updateTicketRunControl(job);
+    const snapshot = JSON.stringify(job || {});
+    if (!panel || snapshot === panel.dataset.snapshot) return;
+    panel.dataset.snapshot = snapshot;
+    panel.classList.toggle("hidden", !job?.phase);
+    const steps = job?.steps || [];
+    const labels = { pending: "Pending", running: "Working", waiting: "Awaiting input", completed: "Complete", unverified: "Not verified", failed: "Failed" };
+    const stepStatus = step => Object.hasOwn(labels, step.status) ? step.status : "pending";
+    const weighted = Number.isInteger(job?.progress);
+    const active = ticketJobIsActive(job);
+    const canApprove = Boolean(steps.length && !active && ticket && ["OPEN", "IN_PROGRESS"].includes(ticket.status));
+    panel.innerHTML = job?.phase
+      ? '<div class="commune-plan-heading"><strong>' + esc(ticketJobLabel(job)) + '</strong>' +
+        (weighted ? '<span>' + job.progress + '% of estimated work</span>' : '') + '</div>' +
+        (weighted ? '<div class="commune-plan-track" role="progressbar" aria-label="Estimated plan progress" ' +
+          'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + job.progress + '">' +
+          steps.map((step, index) => '<span class="commune-plan-segment is-' + stepStatus(step) +
+            '" style="flex-grow:' + Number(step.estimate_percent) + '" title="Step ' + (index + 1) + ' · ' +
+            step.estimate_percent + '% · ' + labels[stepStatus(step)] + '"></span>').join("") +
+          '</div>' : '') +
+        (job.error ? '<p>' + esc(job.error) + '</p>' : '') +
+        (steps.length ? '<ol class="commune-plan-steps">' + steps.map((step, index) => {
+          const status = stepStatus(step);
+          const current = status === "running" || status === "waiting";
+          const marker = canApprove
+            ? '<input type="checkbox" class="commune-step-check" data-step-index="' + index + '" aria-label="Approve step ' + (index + 1) + '"' + (status === "completed" ? ' checked' : '') + '>'
+            : '<span class="commune-plan-marker" aria-hidden="true">' + (status === "completed" ? '✓' : index + 1) + '</span>';
+          return '<li class="is-' + status + '"' + (current ? ' aria-current="step"' : '') + '>' +
+            marker +
+            '<div class="commune-plan-step"><div class="commune-plan-heading"><strong>' + esc(step.title) + '</strong>' +
+            '<span class="commune-plan-status">' + labels[status] +
+            (Number.isInteger(step.estimate_percent) ? ' · ' + step.estimate_percent + '% estimate' : '') + '</span></div>' +
+            (step.report ? '<div class="md commune-ticket-markdown">' + renderMarkdown(step.report) + '</div>' : '') +
+            (step.evidence ? '<div class="small">Evidence · ' + esc(step.evidence) + '</div>' : '') +
+            '</div></li>';
+        }).join("") + '</ol>' : '') +
+        (canApprove
+          ? '<div class="commune-step-approve-bar">' +
+            '<div class="row" style="gap:6px;">' +
+            '<button type="button" id="td-steps-all">Check all</button>' +
+            '<button type="button" id="td-steps-none">Clear</button>' +
+            '</div>' +
+            '<button type="button" id="td-approve-steps" class="primary">Approve &amp; Resume</button>' +
+            '</div>'
+          : '')
+      : "";
+    if (canApprove) {
+      const checks = () => Array.from(panel.querySelectorAll(".commune-step-check"));
+      panel.querySelector("#td-steps-all")?.addEventListener("click", () => checks().forEach(c => { c.checked = true; }));
+      panel.querySelector("#td-steps-none")?.addEventListener("click", () => checks().forEach(c => { c.checked = false; }));
+      panel.querySelector("#td-approve-steps")?.addEventListener("click", async (event) => {
+        const btn = event.currentTarget;
+        const filename = ticket?.filename || activeTicket?.data?.filename;
+        if (!filename) return;
+        const approved_indices = checks().filter(c => c.checked).map(c => Number(c.dataset.stepIndex));
+        btn.disabled = true;
+        btn.textContent = "Approving…";
+        try {
+          const res = await apiJson("/api/tickets", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "approve_steps", filename, approved_indices })
+          });
+          if (!res.ok) return alert(res.data?.error || "Could not approve steps");
+          await pollTickets();
+          await pollInbox();
+        } catch {
+          alert("Connection lost. Refresh the ticket to check status.");
+        } finally {
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = "Approve & Resume";
+          }
+        }
+      });
+    }
+  }
+
+  let shownTicketConfirmation = "";
+  function renderTicketConfirmation(ticket) {
+    const slot = document.getElementById("td-confirmation");
+    const question = ticket.pending_question;
+    if (!slot) return;
+    if (question?.kind !== "confirm") {
+      slot.replaceChildren();
+      delete slot.dataset.question;
+      return;
+    }
+    if (slot.dataset.question === question.id) {
+      slot.querySelector("button").disabled = ticketJobIsActive(ticket.job);
+      return;
+    }
+    slot.dataset.question = question.id;
+    const rawExplanation = String(question.question || "").trim();
+    const activeStep = ticket.job?.steps?.find(s => s.status !== "completed");
+    const fallbackExplanation = activeStep
+      ? "About to continue with: **" + activeStep.title + "**"
+      : "About to continue with the current ticket plan.";
+    const explanationMd = (!rawExplanation || rawExplanation === "Continue?")
+      ? fallbackExplanation
+      : rawExplanation;
+    slot.innerHTML =
+      '<button type="button" class="hidden">Review continue request</button>' +
+      '<dialog class="commune-continue-dialog" aria-labelledby="td-continue-title">' +
+      '<form><h2 id="td-continue-title">Continue?</h2>' +
+      '<div class="md commune-ticket-markdown">' + renderMarkdown(explanationMd) + '</div>' +
+      '<div id="td-continue-custom" class="commune-continue-custom hidden">' +
+      '<label for="td-continue-note" class="small">What should the agent do instead?</label>' +
+      '<textarea id="td-continue-note" rows="3" maxlength="4000" placeholder="Tell the agent what to change or do instead..."></textarea>' +
+      '<div class="row" style="justify-content:flex-end;gap:8px;">' +
+      '<button type="button" id="td-continue-custom-cancel">Cancel</button>' +
+      '<button type="submit" class="primary" value="custom_send">Send</button></div></div>' +
+      '<div id="td-continue-actions" class="row commune-continue-actions">' +
+      '<button type="submit" class="primary" value="yes">Yes, continue</button>' +
+      '<button type="button" id="td-continue-other">No, say something else</button>' +
+      '<button type="submit" class="commune-continue-no" value="stop">No, stop what you\'re doing</button>' +
+      '</div></form></dialog>';
+    const reopen = slot.querySelector("button");
+    const dialog = slot.querySelector("dialog");
+    const form = dialog.querySelector("form");
+    const customBox = dialog.querySelector("#td-continue-custom");
+    const customNote = dialog.querySelector("#td-continue-note");
+    const actionsRow = dialog.querySelector("#td-continue-actions");
+    dialog.querySelector("#td-continue-other").addEventListener("click", () => {
+      customBox.classList.remove("hidden");
+      actionsRow.classList.add("hidden");
+      customNote.focus();
+    });
+    dialog.querySelector("#td-continue-custom-cancel").addEventListener("click", () => {
+      customBox.classList.add("hidden");
+      actionsRow.classList.remove("hidden");
+    });
+    reopen.disabled = ticketJobIsActive(ticket.job);
+    reopen.addEventListener("click", () => dialog.showModal());
+    dialog.addEventListener("close", () => reopen.classList.remove("hidden"));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const mode = event.submitter?.value || "yes";
+      let payload;
+      if (mode === "yes") {
+        payload = { action: "start", filename: ticket.filename, question_id: question.id, answer: "Yes. Continue with the plan." };
+      } else if (mode === "custom_send") {
+        const note = customNote.value.trim();
+        if (!note) { customNote.focus(); return; }
+        payload = { action: "start", filename: ticket.filename, question_id: question.id, answer: note };
+      } else {
+        payload = { action: "decline_continue", filename: ticket.filename, question_id: question.id };
+      }
+      const buttons = Array.from(form.querySelectorAll("button"));
+      buttons.forEach(button => { button.disabled = true; });
+      try {
+        const res = await apiJson("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) return alert(res.data?.error || "Could not answer the continue request.");
+        dialog.close();
+        reopen.disabled = ticketJobIsActive(res.data.job);
+        await pollTickets();
+        await pollInbox();
+      } catch {
+        alert("Connection lost. Check the ticket before answering again.");
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    });
+    if (shownTicketConfirmation !== question.id && !ticketJobIsActive(ticket.job)) {
+      shownTicketConfirmation = question.id;
+      dialog.showModal();
+    } else {
+      reopen.classList.remove("hidden");
+    }
+  }
+
+  function renderTicketDiscussion(comments = []) {
+    const thread = document.getElementById("td-discussion");
+    const snapshot = JSON.stringify(comments);
+    if (!thread || snapshot === thread.dataset.snapshot) return;
+    thread.dataset.snapshot = snapshot;
+    document.getElementById("td-discussion-title").textContent = "Discussion (" + comments.length + ")";
+    const ordered = comments.slice().reverse();
+    thread.innerHTML = ordered.length ? ordered.map(comment =>
+      '<article class="commune-comment-bubble"><div class="commune-comment-meta"><strong>' + esc(comment.author) + '</strong>' +
+      (comment.ts ? '<time>' + esc(comment.ts.replace("T", " ")) + '</time>' : '') +
+      '</div><div class="md commune-ticket-markdown">' + renderMarkdown(comment.display_content || comment.content) +
+      '</div></article>'
+    ).join("") : '<div class="small">No comments yet.</div>';
+    thread.scrollTop = 0;
+  }
+
+  function setTicketAddress(filename) {
+    const url = new URL(location.href);
+    if (filename) url.searchParams.set("ticket", filename);
+    else url.searchParams.delete("ticket");
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
+  }
+
+  function showTicketActionError(request, message) {
+    if (request !== ticketDetailRequest) return;
+    document.getElementById("td-action-error").textContent = message;
+  }
+
   window.selectSidebarTicket = function selectSidebarTicket(filename) {
     if (filename) return window.openCommuneTicketDetail(filename);
     ++ticketDetailRequest;
+    activeTicket = null;
+    setTicketAddress(null);
+    highlightSelectedTicket();
     document.getElementById("ticket-picker").value = "";
     document.getElementById("ticket-detail-card").classList.add("hidden");
+    document.getElementById("ticket-detail-modal")?.classList.add("hidden");
+    document.body.classList.remove("ticket-modal-open");
   };
+
+  document.getElementById("ticket-detail-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "ticket-detail-modal") window.selectSidebarTicket("");
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const modal = document.getElementById("ticket-detail-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    if (modal.querySelector(".commune-continue-dialog[open]")) return;
+    window.selectSidebarTicket("");
+  });
+
+  function fetchTicket(filename) {
+    return apiJson("/api/tickets?follow_rename=1&id=" + encodeURIComponent(filename));
+  }
+
+  async function refreshOpenTicket() {
+    const current = activeTicket;
+    if (!current || current.request !== ticketDetailRequest) return;
+    const res = await fetchTicket(current.data.filename);
+    if (activeTicket !== current || current.request !== ticketDetailRequest) return;
+    if (!res.ok) {
+      if (res.status === 404) document.getElementById("td-live-status").textContent = "This ticket was removed.";
+      return;
+    }
+    const ticket = res.data;
+    renderTicketJob(ticket.job);
+    renderTicketDiscussion(ticket.comments);
+    const changed = JSON.stringify(ticket) !== JSON.stringify(current.data);
+    const status = document.getElementById("td-live-status");
+    if (changed && current.hasDraft()) {
+      renderTicketConfirmation(ticket);
+      status.textContent = ticket.content !== current.data.content ? "Ticket updated. Your draft is still open." : "";
+    } else if (changed) {
+      renderTicketDetail(ticket, current.request, true);
+    } else {
+      status.textContent = "";
+    }
+  }
+
+  async function pollTickets() {
+    if (refreshingTickets || Date.now() < ticketsOfflineUntil || document.hidden || document.body.classList.contains("auth-locked") ||
+        document.getElementById("view-tickets").classList.contains("hidden")) return;
+    refreshingTickets = true;
+    try {
+      await Promise.all([window.refreshCommuneTickets(), refreshOpenTicket()]);
+    } catch {
+      ticketsOfflineUntil = Date.now() + 10000;
+      ticketBoardSnapshot = "";
+      document.getElementById("tickets-board-status").textContent = "Commune is offline. Retrying in 10 seconds.";
+    } finally {
+      refreshingTickets = false;
+    }
+  }
+
+  setInterval(pollTickets, 2000);
+  document.addEventListener("visibilitychange", pollTickets);
 
   window.openCommuneTicketDetail = async function openCommuneTicketDetail(filename) {
     const request = ++ticketDetailRequest;
+    const previous = activeTicket;
+    try {
+      const res = await fetchTicket(filename);
+      if (request !== ticketDetailRequest) return;
+      if (!res.ok) throw new Error(res.data?.error || "Ticket not found");
+      renderTicketDetail(res.data, request);
+    } catch (error) {
+      if (request !== ticketDetailRequest) return;
+      if (previous) previous.request = request;
+      document.getElementById("ticket-picker").value = previous?.data.filename || "";
+      const status = document.getElementById("td-live-status") || document.getElementById("tickets-board-status");
+      status.textContent = error.message;
+    }
+  };
+
+  function renderTicketDetail(t, request, live = false) {
     const box = document.getElementById("ticket-detail-card");
-    if (!box) return;
-    const res = await apiJson("/api/tickets?id=" + encodeURIComponent(filename));
-    if (request !== ticketDetailRequest) return;
-    if (!res.ok) return alert(res.data?.error || "Ticket not found");
-    document.getElementById("ticket-picker").value = filename;
-    const t = res.data;
+    const sourceOpen = live ? box.querySelector("#td-source")?.open : !t.objective;
+    document.getElementById("ticket-picker").value = t.filename;
     box.classList.remove("hidden");
-    box.scrollIntoView({ block: "nearest" });
+    document.getElementById("ticket-detail-modal")?.classList.remove("hidden");
+    document.body.classList.add("ticket-modal-open");
+    const previousThread = live ? document.getElementById("td-discussion") : null;
+    const previousScroll = previousThread?.scrollTop || 0;
+    const followDiscussion = previousThread && previousThread.scrollHeight > previousThread.clientHeight &&
+      previousThread.scrollHeight - previousThread.clientHeight - previousScroll < 24;
+    const busy = ticketJobIsActive(t.job);
     box.innerHTML =
+      '<button id="td-close-x" class="commune-ticket-close-x" type="button" aria-label="Close ticket" title="Close (Esc)" onclick="selectSidebarTicket(\'\')">✕</button>' +
       '<div class="card-title" style="flex-wrap:wrap;gap:8px;">' +
-      '<div><strong style="color:#38bdf8;" class="mono">' + esc(t.filename) + '</strong> — ' + esc(t.title) + '</div>' +
+      '<div class="commune-ticket-title">' + esc(t.title) + '</div>' +
+      '<div id="td-confirmation"></div>' +
+      (t.pending_question && t.pending_question.kind !== "confirm"
+        ? '<form id="td-answer-form" class="stack commune-ticket-answer">' +
+          '<label for="td-answer"><strong>Question from ' + esc(t.pending_question.agent) +
+          '</strong></label><div class="md commune-ticket-markdown">' + renderMarkdown(t.pending_question.question) + '</div>' +
+          '<textarea id="td-answer" rows="3" maxlength="4000" required placeholder="Your answer"></textarea>' +
+          '<div><button class="primary" type="submit"' + (busy ? ' disabled' : '') + ' aria-keyshortcuts="Control+Enter Meta+Enter">Answer and Resume</button> ' +
+          '<span class="small">Ctrl+Enter</span></div></form>'
+        : '') +
       '<div class="row" style="gap:6px;flex-wrap:wrap;">' +
       '<select id="td-status">' +
       ["OPEN", "IN_PROGRESS", "BLOCKED", "COMPLETE"].map(s => '<option value="' + s + '" ' + (t.status === s ? "selected" : "") + '>' + s + '</option>').join("") +
@@ -353,41 +757,264 @@
       ["CRITICAL", "HIGH", "MEDIUM", "LOW"].map(p => '<option value="' + p + '" ' + (t.priority === p ? "selected" : "") + '>' + p + '</option>').join("") +
       '</select>' +
       '<input id="td-nodes" type="text" value="' + esc((t.assigned_to || []).join(", ")) + '" placeholder="Assigned nodes" style="max-width:170px;" />' +
+      (!t.pending_question && ["OPEN", "IN_PROGRESS"].includes(t.status)
+        ? '<button id="td-run" type="button">Run with Agent</button>' +
+          (["blocked", "finished"].includes(t.job?.phase) && t.job.steps?.length && t.job.steps.every(step => step.status === "completed")
+            ? '<button id="td-review" type="button">Review completion</button>' : '') +
+          '<button id="td-plan" type="button" aria-controls="td-plan-form" aria-expanded="false"' +
+          (busy ? ' disabled' : '') + '>' + (t.job?.steps?.length ? "Revise plan" : "Plan first") + '</button>'
+        : '') +
+      '<span id="td-run-spinner" class="commune-ticket-spinner hidden" role="status" aria-label="Agent working" title="Agent working"></span>' +
+      '<button id="td-make-next" type="button" aria-controls="td-next-form" aria-expanded="false">Make next ticket</button>' +
       '<button onclick="linkActiveChatToTicket(\'' + esc(t.filename) + '\')">Link Active Chat</button>' +
       '<button class="primary" onclick="saveTicketDetailUi(\'' + esc(t.filename) + '\')">Save Ticket</button>' +
+      '<button id="td-delete" type="button">Delete ticket</button>' +
       '<button onclick="selectSidebarTicket(\'\')">Close</button>' +
       '</div></div>' +
+      '<div id="td-live-status" class="small" role="status"></div>' +
+      '<div id="td-action-error" class="small commune-ticket-action-error" role="alert"></div>' +
+      '<div id="td-job" class="card hidden" aria-live="polite"></div>' +
+      '<form id="td-plan-form" class="stack hidden">' +
+      '<label for="td-plan-feedback">Planning feedback</label><textarea id="td-plan-feedback" rows="3" maxlength="4000"></textarea>' +
+      '<div><button type="submit" class="primary">Prepare plan</button></div></form>' +
+      '<form id="td-next-form" class="stack hidden">' +
+      '<div class="small">After ' + esc(t.series?.at(-1)?.title || t.title) + '</div>' +
+      '<label for="td-next-title">Next ticket title</label><input id="td-next-title" type="text" required>' +
+      '<label for="td-next-objective">Objective</label><textarea id="td-next-objective" rows="3" required></textarea>' +
+      '<div><button class="primary" type="submit">Create next ticket</button></div></form>' +
+      (t.series?.length > 1 ? '<div id="td-series" class="row" style="flex-wrap:wrap;"><strong>Series</strong></div>' : '') +
       (t.linked_sessions && t.linked_sessions.length
         ? '<div class="small" style="margin-bottom:6px;">Linked Chat Sessions: ' +
           t.linked_sessions.map(sid => '<button type="button" class="badge" style="cursor:pointer;" onclick="jumpToLinkedChat(\'' + esc(sid) + '\')">🔗 ' + esc(sid) + '</button>').join(" ") +
           '</div>'
         : '') +
-      '<div class="commune-grid-2">' +
-      '<div>' +
-      '<div class="small"><strong>Complete Markdown Source</strong></div>' +
-      '<textarea id="td-markdown" rows="14" class="mono">' + esc(t.content || "") + '</textarea>' +
-      '</div>' +
       '<div class="stack">' +
-      '<div class="small"><strong>Discussion Bubbles (' + (t.comments?.length || 0) + ')</strong></div>' +
-      '<div class="stack" style="max-height:240px;overflow:auto;">' +
-      ((t.comments && t.comments.length)
-        ? t.comments.map(c =>
-            '<div class="commune-comment-bubble">' +
-            '<div class="small" style="opacity:0.8;"><strong>' + esc(c.author) + '</strong>' + (c.ts ? ' · ' + esc(c.ts) : '') + '</div>' +
-            '<div style="margin-top:4px;white-space:pre-wrap;font-size:13px;">' + esc(c.content) + '</div>' +
-            '</div>'
-          ).join("")
-        : '<div class="small" style="opacity:0.65;">No comments yet. Add a comment bubble below.</div>') +
-      '</div>' +
+      (t.objective ? '<div class="small"><strong>Objective</strong></div>' +
+        '<div class="md commune-ticket-markdown">' + renderMarkdown(t.objective) + '</div>' : '') +
+      '<details id="td-source"' + (sourceOpen ? ' open' : '') + '><summary>Markdown source</summary>' +
+      '<textarea id="td-markdown" rows="14" class="mono">' + esc(t.content || "") + '</textarea>' +
+      '</details></div>' +
+      '<div class="stack commune-discussion-section">' +
+      '<div class="small"><strong id="td-discussion-title"></strong></div>' +
       '<div class="row" style="gap:6px;">' +
       '<input id="td-comment-input" type="text" placeholder="Write a comment on this ticket..." style="flex:1;" onkeydown="if(event.key===\'Enter\')postTicketCommentUi(\'' + esc(t.filename) + '\');" />' +
       '<button class="primary" onclick="postTicketCommentUi(\'' + esc(t.filename) + '\')">Comment</button>' +
       '</div>' +
-      '</div>' +
+      '<div id="td-discussion" class="commune-comment-thread" role="region" aria-labelledby="td-discussion-title" tabindex="0" aria-live="polite"></div>' +
       '</div>';
-  };
+    renderTicketDiscussion(t.comments);
+    if (!live) box.scrollTop = 0;
+    renderTicketJob(t.job, t);
+    renderTicketConfirmation(t);
+    const seriesList = document.getElementById("td-series");
+    if (seriesList) {
+      t.series.forEach((member, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = (index + 1) + ". " + member.title;
+        if (member.filename === t.filename) {
+          button.disabled = true;
+          button.setAttribute("aria-current", "step");
+        }
+        button.addEventListener("click", () => window.openCommuneTicketDetail(member.filename));
+        seriesList.append(button);
+      });
+    }
+    document.getElementById("td-delete").addEventListener("click", async (event) => {
+      if (!window.confirm('Delete "' + t.title + '" from the board? Its Markdown will be kept in the ticket trash.')) return;
+      const button = event.currentTarget;
+      button.dataset.submitting = "true";
+      button.disabled = true;
+      try {
+        const res = await apiJson("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", filename: t.filename })
+        });
+        if (!res.ok) return alert(res.data?.error || "Could not delete the ticket");
+        if (request === ticketDetailRequest) window.selectSidebarTicket("");
+        await window.refreshCommuneTickets();
+        await pollInbox();
+      } catch {
+        alert("Could not delete the ticket. Check the connection and try again.");
+      } finally {
+        delete button.dataset.submitting;
+        if (button.isConnected) {
+          const snapshot = document.getElementById("td-job").dataset.snapshot;
+          updateTicketRunControl(snapshot ? JSON.parse(snapshot) : t.job);
+        }
+      }
+    });
+    const nextForm = document.getElementById("td-next-form");
+    const nextButton = document.getElementById("td-make-next");
+    nextButton.addEventListener("click", () => {
+      if (!t.series_tail) {
+        alert("This ticket series has conflicting links.");
+        return;
+      }
+      const hidden = nextForm.classList.toggle("hidden");
+      nextButton.setAttribute("aria-expanded", String(!hidden));
+      if (!hidden) document.getElementById("td-next-title").focus();
+    });
+    nextForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (hasEdits()) {
+        alert("Save your ticket edits before creating the next ticket.");
+        return;
+      }
+      const submit = nextForm.querySelector("button");
+      submit.disabled = true;
+      try {
+        const res = await apiJson("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "make_next", source: t.filename, previous_ticket: t.series_tail,
+            title: document.getElementById("td-next-title").value.trim(),
+            body: document.getElementById("td-next-objective").value.trim()
+          })
+        });
+        if (!res.ok) {
+          alert(res.data?.error || "Could not create the next ticket.");
+          return;
+        }
+        await window.refreshCommuneTickets();
+        if (request === ticketDetailRequest && !hasEdits()) {
+          await window.openCommuneTicketDetail(res.data.filename);
+        }
+      } catch {
+        alert("Connection lost. Refresh the ticket to check whether the next ticket was created.");
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    const ticketInputs = ["td-markdown", "td-status", "td-priority", "td-nodes"]
+      .map(id => document.getElementById(id));
+    const savedValues = ticketInputs.map(input => input.value);
+    const hasEdits = () => ticketInputs.some((input, index) => input.value !== savedValues[index]);
+    const hasDraft = () => hasEdits() || [
+      "td-comment-input", "td-answer", "td-next-title", "td-next-objective", "td-plan-feedback"
+    ].some(id => document.getElementById(id)?.value) ||
+      Boolean(box.querySelector(".commune-continue-dialog[open]")) ||
+      (box.contains(document.activeElement) && document.activeElement.matches("input, textarea, select"));
+    activeTicket = { data: t, hasDraft, request };
+    if (location.hash === "#tickets") setTicketAddress(t.filename);
+    highlightSelectedTicket();
+    const planForm = document.getElementById("td-plan-form");
+    const planButton = document.getElementById("td-plan");
+    planButton?.addEventListener("click", () => {
+      const hidden = planForm.classList.toggle("hidden");
+      planButton.setAttribute("aria-expanded", String(!hidden));
+      if (!hidden) document.getElementById("td-plan-feedback").focus();
+    });
+    planForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (hasEdits()) return alert("Save your ticket edits before planning.");
+      const submit = planForm.querySelector("button");
+      submit.disabled = true;
+      try {
+        const res = await apiJson("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "plan", filename: t.filename, instruction: document.getElementById("td-plan-feedback").value.trim()
+          })
+        });
+        if (!res.ok) return alert(res.data?.error || "Could not prepare the plan.");
+        if (request === ticketDetailRequest) {
+          document.getElementById("td-plan-feedback").value = "";
+          await window.openCommuneTicketDetail(t.filename);
+        }
+      } catch {
+        alert("Connection lost. Check the ticket for planning progress.");
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    const answerForm = document.getElementById("td-answer-form");
+    answerForm?.querySelector("textarea").addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+      event.preventDefault();
+      const submit = answerForm.querySelector("button");
+      if (!event.repeat && !submit.disabled) answerForm.requestSubmit(submit);
+    });
+    answerForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const answer = form.querySelector("textarea").value.trim();
+      if (!answer) return;
+      if (hasEdits()) {
+        alert("Save your ticket edits before answering.");
+        return;
+      }
+      const button = form.querySelector("button");
+      button.disabled = true;
+      button.textContent = "Resuming agent…";
+      try {
+        const res = await apiJson("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "start", filename: t.filename, question_id: t.pending_question.id, answer
+          })
+        });
+        if (!res.ok) {
+          alert((res.data?.answer_saved ? "Answer saved. " : "") + (res.data?.error || "Could not resume ticket"));
+          if (!res.data?.answer_saved && res.status !== 409) return;
+        }
+        await pollInbox();
+        await window.refreshCommuneTickets();
+        if (request === ticketDetailRequest && !hasEdits()) await window.openCommuneTicketDetail(t.filename);
+      } catch {
+        alert("Connection lost. Refresh the ticket to check whether the answer was saved.");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Answer and Resume";
+      }
+    });
+    const runButton = document.getElementById("td-run");
+    const reviewButton = document.getElementById("td-review");
+    const queueRun = async (action) => {
+      const button = runButton;
+      if (hasEdits()) {
+        alert("Save your ticket edits before running it.");
+        return;
+      }
+      showTicketActionError(request, "");
+      button.dataset.submitting = "true";
+      updateTicketRunControl();
+      try {
+        const res = await apiJson("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, filename: t.filename })
+        });
+        if (!res.ok) {
+          showTicketActionError(request, res.data?.error || "Ticket run failed");
+          return;
+        }
+        if (button.isConnected) renderTicketJob(res.data.job);
+        await pollInbox();
+        await window.refreshCommuneTickets();
+        if (request === ticketDetailRequest && !hasEdits()) {
+          await window.openCommuneTicketDetail(t.filename);
+        }
+      } catch {
+        showTicketActionError(request, "Connection lost during the ticket run. Refresh to check for a result.");
+      } finally {
+        delete button.dataset.submitting;
+        if (button.isConnected) {
+          const snapshot = document.getElementById("td-job").dataset.snapshot;
+          updateTicketRunControl(snapshot ? JSON.parse(snapshot) : t.job);
+        }
+      }
+    };
+    runButton?.addEventListener("click", () => queueRun("start"));
+    reviewButton?.addEventListener("click", () => queueRun("review"));
+  }
 
   window.saveTicketDetailUi = async function saveTicketDetailUi(filename) {
+    const current = activeTicket;
     const status = document.getElementById("td-status")?.value;
     const priority = document.getElementById("td-priority")?.value;
     const assigned_to = document.getElementById("td-nodes")?.value || "";
@@ -395,14 +1022,20 @@
     const res = await apiJson("/api/tickets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "update", filename, status, priority, assigned_to, content })
+      body: JSON.stringify({
+        action: "update", filename, status, priority, assigned_to, content,
+        expected_content: current?.data.content
+      })
     });
-    if (!res.ok) return alert(res.data?.error || "Failed to save ticket");
+    if (!res.ok) return showTicketActionError(current?.request, res.data?.error || "Failed to save ticket");
     await window.refreshCommuneTickets();
-    if (res.data.filename) await window.openCommuneTicketDetail(res.data.filename);
+    if (res.data.filename && current?.request === ticketDetailRequest) {
+      await window.openCommuneTicketDetail(res.data.filename);
+    }
   };
 
   window.postTicketCommentUi = async function postTicketCommentUi(filename) {
+    const request = ticketDetailRequest;
     const inp = document.getElementById("td-comment-input");
     const txt = inp?.value.trim() || "";
     if (!txt) return;
@@ -411,9 +1044,25 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "comment", filename, author: selfNodeId || "human", comment: txt })
     });
-    if (!res.ok) return alert(res.data?.error || "Failed to post comment");
-    await window.refreshCommuneTickets();
-    await window.openCommuneTicketDetail(filename);
+    if (!res.ok) {
+      if (res.data?.comment_saved && inp.isConnected && inp.value.trim() === txt) inp.value = "";
+      const error = res.data?.error || "Failed to post comment";
+      showTicketActionError(request, error);
+      if (res.data?.comment_saved) {
+        await pollTickets();
+        showTicketActionError(request, error);
+      }
+      return;
+    }
+    showTicketActionError(request, "");
+    if (inp.isConnected && inp.value.trim() === txt) inp.value = "";
+    if (res.data.resumed) document.getElementById("td-live-status").textContent = "Agent resuming from your comment.";
+    else if (res.data.waiting_for_feedback) {
+      document.getElementById("td-live-status").textContent = "Comment posted; the agent is still waiting for a clear answer.";
+    } else if (res.data.declined) {
+      document.getElementById("td-live-status").textContent = "The agent paused the plan.";
+    }
+    await pollTickets();
   };
 
   window.linkActiveChatToTicket = async function linkActiveChatToTicket(filename) {
@@ -1046,7 +1695,7 @@
 
   let markdownLibrary;
   let markdownSelection;
-  const markdownOpenFolders = new Set(["markdown", "markdown/current", "markdown/saved", "shared"]);
+  const markdownOpenFolders = new Set(["markdown", "markdown/current", "markdown/saved", "shared", "shared/agents"]);
   let selectedFileFolder = "markdown";
   let createFolder = false;
   let fileRefreshActive = false;
@@ -1077,6 +1726,10 @@
 
   function renderFileEditor() {
     const text = fileEditor.value;
+    const preview = document.getElementById("files-json-preview");
+    const json = parseJsonPreview(text);
+    preview.classList.toggle("hidden", !json);
+    preview.querySelector("div").innerHTML = json ? renderJsonPreview(json) : "";
     const ext = markdownSelection?.path?.split(".").at(-1).toLowerCase() || "md";
     const language = languagesByExtension[ext] || "text";
     const lines = text.split("\n");
@@ -1661,6 +2314,24 @@
     window.__communeInitialServerCfgJson = JSON.stringify(cfg);
 
     populateAgentEditor(ag);
+    const tokInput = document.getElementById("cw-agent-token");
+    if (tokInput) tokInput.value = "";
+    const cred = res.data.credential_status || {};
+    const credEl = document.getElementById("cw-credential-status");
+    const clearBtn = document.getElementById("cw-clear-token-btn");
+    if (credEl) {
+      credEl.textContent = cred.configured
+        ? "Provider token active on host (" + (cred.source || "configured") + "). Secret is never sent to the browser."
+        : "No provider token found on host. Paste a token above and click Save agent (stored 0600 in data/provider.key).";
+    }
+    if (tokInput) {
+      tokInput.placeholder = cred.configured
+        ? "Active on host (" + (cred.source || "configured") + ") — paste to override"
+        : "Paste provider API token (stored host-only)";
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle("hidden", !cred.has_workspace_override);
+    }
 
     const unsup = document.getElementById("cw-unsupported-note");
     if (unsup && Array.isArray(res.data.unsupported_fields)) {
@@ -1701,13 +2372,17 @@
         .filter(Boolean)
     });
 
+    const newToken = (document.getElementById("cw-agent-token")?.value || "").trim();
+    const payload = {
+      replace_agent: true,
+      config: { agent }
+    };
+    if (newToken) payload.provider_token = newToken;
+
     const res = await apiJson("/api/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        replace_agent: true,
-        config: { agent }
-      })
+      body: JSON.stringify(payload)
     });
     if (!res.ok) {
       if (stEl) stEl.textContent = "Save failed: " + (res.data?.error || res.status) + " " + ((res.data?.details || []).join("; "));
@@ -1718,6 +2393,21 @@
     await window.loadAgentSetups();
     window.refreshChatRecipientsBar();
     if (stEl) stEl.textContent = "Saved the current agent.";
+  };
+
+  window.clearWorkspaceProviderToken = async function clearWorkspaceProviderToken() {
+    const stEl = document.getElementById("cw-save-status");
+    const res = await apiJson("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clear_provider_token: true })
+    });
+    if (!res.ok) {
+      if (stEl) stEl.textContent = "Failed to clear token override: " + (res.data?.error || res.status);
+      return;
+    }
+    await window.loadCommuneWorkspaceConfig();
+    if (stEl) stEl.textContent = "Cleared workspace token override; using default host credential.";
   };
 
   window.exportCommuneWorkspaceJson = function exportCommuneWorkspaceJson() {

@@ -6,7 +6,6 @@ const WIPE_PHRASE = "DELETE EVERYTHING";
 const DEFAULT_CONFIG_JSON = JSON.stringify({
   provider: {
     url: "https://api.deepinfra.com/v1/openai",
-    token: "",
     model: "nvidia/NVIDIA-Nemotron-3.5-Lightning"
   },
   server: {
@@ -396,6 +395,8 @@ function switchSettingsSubtab(sub) {
   }
 }
 
+let requestedTicket = new URLSearchParams(location.search).get("ticket");
+
 function switchView(name) {
   if (name === "markdown") name = "files";
   const views = ["chat", "tickets", "hierarchy", "rag", "agents", "files", "settings"];
@@ -420,7 +421,14 @@ function switchView(name) {
   } else if (activeView === "files") {
     window.loadMarkdownLibrary?.();
   } else if (activeView === "tickets" && typeof window.refreshCommuneTickets === "function") {
-    window.refreshCommuneTickets();
+    const refresh = window.refreshCommuneTickets();
+    if (requestedTicket) {
+      const filename = requestedTicket;
+      requestedTicket = null;
+      refresh.then(() => {
+        if (location.hash === "#tickets") return window.openCommuneTicketDetail(filename);
+      });
+    }
   } else if (activeView === "hierarchy" && typeof window.refreshCommuneHierarchyTab === "function") {
     window.refreshCommuneHierarchyTab();
   } else if (activeView === "rag" && typeof window.refreshCommuneRag === "function") {
@@ -487,7 +495,6 @@ async function fetchAndHydrateSettings() {
     hydrated = mergeWithTemplate({
       provider: {
         url: ag.endpoint || "https://api.deepinfra.com/v1/openai/chat/completions",
-        token: "",
         model: ag.model || "nvidia/NVIDIA-Nemotron-3.5-Lightning"
       },
       server: {
@@ -1379,8 +1386,106 @@ window.copyCodeBlockFromBtn = async function copyCodeBlockFromBtn(btn) {
   }
 };
 
-function renderMarkdown(md) {
+function parseJsonPreview(text, allowIncomplete = false) {
+  const source = text.trim();
+  if (!/^(?:\{\s*"|\[\s*(?:[{"\[\]0-9-]|true|false|null)|\{\s*\})/.test(source)) return null;
+  try {
+    return { value: JSON.parse(source), incomplete: false };
+  } catch {
+    if (!allowIncomplete) return null;
+  }
+
+  const stack = [];
+  let quoted = false;
+  let escaped = false;
+  for (const char of source) {
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === "{" || char === "[") stack.push(char === "{" ? "}" : "]");
+    else if (char === "}" || char === "]") {
+      if (stack.pop() !== char) return null;
+    }
+  }
+  if (!quoted || escaped || !stack.length) return null;
+  try {
+    return { value: JSON.parse(source + '"' + stack.reverse().join("")), incomplete: true };
+  } catch {
+    return null;
+  }
+}
+
+function renderJsonPreview(preview, depth = 0) {
+  function renderValue(value, curDepth, key) {
+    if (curDepth >= 8) return '<code>' + escapeHtml(JSON.stringify(value)) + '</code>';
+    if (typeof value === "string") {
+      const nested = parseJsonPreview(value);
+      if (nested) return '<div class="commune-json-nested">' + renderValue(nested.value, curDepth + 1) + '</div>';
+      const hasInlineJson = /[\[{]/.test(value) && extractInlineJsonFromLine(value) !== null;
+      const markdown = /(?:^|\n)\s*(?:#{1,6} |[-*] |\d+\. |> |```)|\*\*[^*]+\*\*/.test(value)
+        || hasInlineJson
+        || ["soul", "instructions", "persona", "system_prompt", "report", "summary", "evidence", "blocker", "question"].includes(key);
+      if (markdown) return '<div class="commune-json-nested md">' + renderMarkdown(value, true, curDepth + 1) + '</div>';
+      if (value.includes("\n")) return '<div class="commune-json-nested commune-json-text">' + escapeHtml(value) + '</div>';
+    }
+    if (value === null || typeof value !== "object") return '<code>' + escapeHtml(JSON.stringify(value)) + '</code>';
+    const array = Array.isArray(value);
+    const entries = Object.entries(value);
+    return '<code>' + (array ? '[' : '{') + '</code>' +
+      (entries.length ? '<div class="commune-json-fields">' + entries.map(([name, child], index) =>
+        '<div>' + (array ? '' : '<code class="commune-json-key">' + escapeHtml(JSON.stringify(name)) + ': </code>') +
+        renderValue(child, curDepth + 1, name) + (index + 1 < entries.length ? '<code>,</code>' : '') + '</div>'
+      ).join("") + '</div>' : '') + '<code>' + (array ? ']' : '}') + '</code>';
+  }
+  return '<div class="commune-json-preview">' +
+    (preview.incomplete ? '<p class="small">Incomplete JSON · showing the received text</p>' : '') +
+    renderValue(preview.value, depth) + '</div>';
+}
+
+function extractInlineJsonFromLine(line) {
+  const source = String(line || "");
+  for (let start = 0; start < source.length; start++) {
+    const ch = source[start];
+    if (ch !== "{" && ch !== "[") continue;
+    const before = source.slice(0, start);
+    if ((before.split("`").length - 1) % 2 === 1) continue;
+    const close = ch === "{" ? "}" : "]";
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let end = start; end < source.length; end++) {
+      const c = source[end];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') { inStr = true; continue; }
+      if (c === ch) depth++;
+      else if (c === close) {
+        depth--;
+        if (depth === 0) {
+          const raw = source.slice(start, end + 1);
+          const parsed = parseJsonPreview(raw);
+          if (parsed && parsed.value && typeof parsed.value === "object") {
+            return { before, parsed, after: source.slice(end + 1) };
+          }
+          break;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function renderMarkdown(md, renderJson = true, depth = 0) {
+  if (depth >= 8) return '<p>' + renderInlineMd(String(md || "")) + '</p>';
   md = stripModelSafetyTags(md);
+  const wholeJson = renderJson && parseJsonPreview(md);
+  if (wholeJson) return renderJsonPreview(wholeJson, depth);
   const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
   const html = [];
   let i = 0;
@@ -1398,7 +1503,9 @@ function renderMarkdown(md) {
         codeLang = fenceLang || "";
         codeBuf = [];
       } else {
-        html.push(renderHighlightedCodeBlock(codeBuf.join("\n"), codeLang));
+        const code = codeBuf.join("\n");
+        const json = renderJson && (codeLang === "json" || !codeLang) && parseJsonPreview(code, codeLang === "json");
+        html.push(json ? renderJsonPreview(json, depth + 1) : renderHighlightedCodeBlock(code, codeLang));
         inCode = false;
       }
       i++;
@@ -1408,6 +1515,39 @@ function renderMarkdown(md) {
       codeBuf.push(line);
       i++;
       continue;
+    }
+
+    if (renderJson && /^\s*[\[{]/.test(line)) {
+      let json = parseJsonPreview(line);
+      let consumed = 1;
+      if (!json && !parseJsonPreview(line, true)) {
+        let candidate = line;
+        while (i + consumed < lines.length && consumed < 100 && lines[i + consumed].trim()) {
+          candidate += "\n" + lines[i + consumed++];
+          json = parseJsonPreview(candidate);
+          if (json) break;
+        }
+      }
+      if (!json) {
+        json = parseJsonPreview(line, true);
+        consumed = 1;
+      }
+      if (json) {
+        html.push(renderJsonPreview(json, depth + 1));
+        i += consumed;
+        continue;
+      }
+    }
+
+    if (renderJson && /[\[{]/.test(line)) {
+      const inline = extractInlineJsonFromLine(line);
+      if (inline) {
+        if (inline.before.trim()) html.push("<p>" + renderInlineMd(inline.before.trim()) + "</p>");
+        html.push(renderJsonPreview(inline.parsed, depth + 1));
+        if (inline.after.trim()) html.push(renderMarkdown(inline.after.trim(), true, depth + 1));
+        i++;
+        continue;
+      }
     }
 
     if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
@@ -1466,6 +1606,160 @@ function insertSampleTableMessage() {
   });
   saveState();
   switchView("chat");
+}
+
+// ---------------------------------------------------------------------------
+// Local Path Linkifier (resolves host files/folders and opens via xdg-open)
+// ---------------------------------------------------------------------------
+const localPathCache = new Map();
+const localPathPending = new Set();
+let localPathScanTimer = null;
+let localPathFlushTimer = null;
+const LOCAL_PATH_RE = /(?<![\w/:])((?:~\/|\/(?!\/))[A-Za-z0-9_.\-+@]+(?:\/[A-Za-z0-9_.\-+@]+)*\/?|\.{0,2}\/?[A-Za-z0-9_.\-+@]+(?:\/[A-Za-z0-9_.\-+@]+)+\/?)(?![\w])/g;
+
+function cleanPathCandidate(raw) {
+  let s = String(raw || "").trim();
+  while (s.length > 1 && /[.,;:!?)'"\]]$/.test(s)) s = s.slice(0, -1);
+  if (!s || s.length < 3 || s.length > 512) return "";
+  if (s.includes("://") || /^\/(?:api|health|app\.js|commune_ui\.js)\b/.test(s)) return "";
+  return s;
+}
+
+window.openLocalPath = async function openLocalPath(path) {
+  try {
+    const res = await fetch("/api/local/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (typeof showToast === "function") showToast(data.error || "Could not open path", true);
+      else console.warn("openLocalPath failed:", data.error || res.status);
+    }
+  } catch (err) {
+    console.warn("openLocalPath error:", err);
+  }
+};
+
+function makeLocalPathButton(info) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "commune-local-path";
+  btn.dataset.localPath = info.resolved;
+  btn.title = info.resolved;
+  btn.textContent = (info.kind === "dir" ? "📁 " : "📄 ") + info.name;
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    window.openLocalPath(info.resolved);
+  });
+  return btn;
+}
+
+function replaceTextNodeWithLocalPaths(node) {
+  const text = node.nodeValue || "";
+  if (!text.includes("/")) return;
+  LOCAL_PATH_RE.lastIndex = 0;
+  let match;
+  let last = 0;
+  let frag = null;
+  while ((match = LOCAL_PATH_RE.exec(text)) !== null) {
+    const raw = match[1];
+    const cand = cleanPathCandidate(raw);
+    if (!cand) continue;
+    const info = localPathCache.get(cand);
+    if (info === undefined) {
+      localPathPending.add(cand);
+      continue;
+    }
+    if (!info) continue;
+    if (!frag) frag = document.createDocumentFragment();
+    const start = match.index;
+    const end = start + cand.length;
+    if (start > last) frag.appendChild(document.createTextNode(text.slice(last, start)));
+    frag.appendChild(makeLocalPathButton(info));
+    last = end;
+  }
+  if (frag) {
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  }
+}
+
+function scanLocalPathsInDom() {
+  const roots = document.querySelectorAll(".md");
+  for (const root of roots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        if (!n.nodeValue || !n.nodeValue.includes("/")) return NodeFilter.FILTER_REJECT;
+        const p = n.parentElement;
+        if (!p || p.closest("pre, a, button, input, textarea, select, [contenteditable='true'], .commune-local-path")) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const parent = node.parentElement;
+      if (parent && parent.tagName === "CODE" && parent.childNodes.length === 1) {
+        const cand = cleanPathCandidate(node.nodeValue);
+        if (cand && localPathCache.has(cand)) {
+          const info = localPathCache.get(cand);
+          if (info) parent.replaceWith(makeLocalPathButton(info));
+          continue;
+        } else if (cand && localPathCache.get(cand) === undefined) {
+          localPathPending.add(cand);
+          continue;
+        }
+      }
+      replaceTextNodeWithLocalPaths(node);
+    }
+  }
+  if (localPathPending.size && !localPathFlushTimer) {
+    localPathFlushTimer = setTimeout(flushLocalPathChecks, 60);
+  }
+}
+
+async function flushLocalPathChecks() {
+  localPathFlushTimer = null;
+  const batch = Array.from(localPathPending).slice(0, 100);
+  batch.forEach(p => localPathPending.delete(p));
+  if (!batch.length) return;
+  try {
+    const res = await fetch("/api/local/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: batch })
+    });
+    const data = await res.json().catch(() => ({}));
+    const found = (res.ok && data.paths) ? data.paths : {};
+    for (const cand of batch) localPathCache.set(cand, found[cand] || null);
+    scanLocalPathsInDom();
+  } catch {
+    for (const cand of batch) localPathCache.set(cand, null);
+  }
+  if (localPathPending.size && !localPathFlushTimer) {
+    localPathFlushTimer = setTimeout(flushLocalPathChecks, 60);
+  }
+}
+
+function scheduleLocalPathScan() {
+  if (localPathScanTimer) return;
+  localPathScanTimer = setTimeout(() => {
+    localPathScanTimer = null;
+    scanLocalPathsInDom();
+  }, 80);
+}
+
+if (typeof MutationObserver !== "undefined" && document.body) {
+  new MutationObserver(() => scheduleLocalPathScan()).observe(document.body, {
+    childList: true,
+    subtree: true
+  });
+  scheduleLocalPathScan();
 }
 
 function buildCompletionsEndpoint(baseUrl) {
@@ -2345,6 +2639,7 @@ if (chatInputEl && !chatInputEl.dataset.ctrlEnterBound) {
 
   setAuthLocked(false, "");
   switchView(window.location.hash.slice(1));
+  window.refreshChatRecipientsBar?.();
   saveState();
   await fetchAndHydrateSettings();
   if (typeof refreshToolsCatalog === "function") {

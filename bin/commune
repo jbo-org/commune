@@ -2,7 +2,11 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-JBO_BIN="${JBO_BIN:-$REPO_ROOT/../compiler/build/jbocc}"
+DEFAULT_JBO_BIN="$REPO_ROOT/../compiler/build/jbo"
+if [[ ! -x "$DEFAULT_JBO_BIN" && -x "$REPO_ROOT/../compiler/build/jbocc" ]]; then
+    DEFAULT_JBO_BIN="$REPO_ROOT/../compiler/build/jbocc"
+fi
+JBO_BIN="${JBO_BIN:-$DEFAULT_JBO_BIN}"
 INSTANCES_DIR="${COMMUNE_INSTANCES_DIR:-$HOME/.commune/instances}"
 DEFAULT_PORT="${COMMUNE_PORT:-8787}"
 
@@ -92,6 +96,10 @@ init_workspace() {
     "toolkit": [
       "fs.read",
       "fs.list",
+      "fs.write",
+      "jbo.run",
+      "agents.definition",
+      "agents.edit",
       "scratchpad.read",
       "scratchpad.propose",
       "tickets.list",
@@ -103,6 +111,10 @@ init_workspace() {
     "permissions": [
       "fs.read:**",
       "fs.list:**",
+      "fs.write:**",
+      "jbo.run:**",
+      "agents.definition:*",
+      "agents.edit:*",
       "scratchpad.read:*",
       "scratchpad.propose:*",
       "tickets.read:*",
@@ -194,7 +206,7 @@ start_daemon() {
         export COMMUNE_INSTANCE="$slug" COMMUNE_INSTANCE_DIR="$dir" COMMUNE_PORT="$port"
         export COMMUNE_REPO_ROOT="$REPO_ROOT" COMMUNE_INSTANCES_DIR="$INSTANCES_DIR"
         umask 077
-        exec setsid "$JBO_BIN" --run "$dir/communed.jbo"
+        exec setsid "$JBO_BIN" --run --no-loop-limit "$dir/communed.jbo"
     ) </dev/null > "$log_file" 2>&1 &
     local pid=$!
     echo "$pid" > "$pid_file"
@@ -206,6 +218,11 @@ start_daemon() {
         if curl --noproxy '*' -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
             echo "Started communed for '$slug' (PID $pid) on http://127.0.0.1:$port"
             register_with_local_parent "$dir" "$slug" "$port"
+            (
+                umask 077
+                COMMUNE_INSTANCE_DIR="$dir" COMMUNE_REPO_ROOT="$REPO_ROOT" \
+                    python3 -B "$REPO_ROOT/src/api_handler.py" --publish-agent-definition
+            )
             return 0
         fi
         sleep 0.1

@@ -1,0 +1,7 @@
+ganai valid gi
+    passphraseindex = 0.
+    cabna passphraseindex < used gasnu
+        passphraseplain[passphraseindex] = output[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+fanmo ganai.

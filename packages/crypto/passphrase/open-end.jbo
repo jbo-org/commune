@@ -1,0 +1,33 @@
+ganai scryptvalid gi
+    passphraseindex = 0.
+    cabna passphraseindex < 32 gasnu
+        key[passphraseindex] = derived[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+fanmo ganai.
+passphrasevalid = passphrasevalid && scryptvalid.
+ganai passphrasevalid gi
+    passphraseindex = 0.
+    cabna passphraseindex < 24 gasnu
+        passphrasenonce[passphraseindex] = passphrasewire[49 + passphraseindex].
+        xnonce[passphraseindex] = passphrasewire[49 + passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    passphraseindex = 0.
+    cabna passphraseindex < passphrasesize gasnu
+        source[passphraseindex] = passphrasewire[75 + passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    passphraseindex = 0.
+    cabna passphraseindex < 16 gasnu
+        tag[passphraseindex] = passphrasewire[75 + passphrasesize + passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    size = passphrasesize.
+    aadsize = 75.
+    passphraseindex = 0.
+    cabna passphraseindex < aadsize gasnu
+        aad[passphraseindex] = passphrasewire[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+fanmo ganai.

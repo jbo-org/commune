@@ -60,10 +60,19 @@ def request_node(endpoint, admin_token, peer_token, body=None, timeout=2, trace=
 
 
 def refresh_members(members, fetch, self_id):
-    def refresh(member):
+    self_ep = (members.get(self_id) or {}).get("endpoint", "")
+
+    def refresh(item):
+        nid, raw = item
+        member = {**(raw if isinstance(raw, dict) else {}), "node_id": nid}
+        endpoint = member.get("endpoint", "")
+        if not endpoint:
+            return {**member, "connected": False, "connection_error": "Missing node endpoint."}
+        if self_ep and endpoint == self_ep:
+            return {**member, "connected": False, "connection_error": "Endpoint conflicts with this node."}
         try:
-            info = fetch(member["endpoint"])
-            if info.get("node_id") != member["node_id"]:
+            info = fetch(endpoint)
+            if info.get("node_id") != nid:
                 raise ValueError("Endpoint belongs to a different node.")
         except (OSError, ValueError, KeyError) as exc:
             return {**member, "connected": False, "connection_error": str(exc)}
@@ -71,10 +80,11 @@ def refresh_members(members, fetch, self_id):
             **member,
             **{key: info[key] for key in ("agent_name", "model", "usable", "agent_mode",
                                           "delegate", "presentation", "destination") if key in info},
+            "node_id": nid,
             "connected": True,
         }
 
-    linked = [member for nid, member in members.items() if nid != self_id]
+    linked = [(nid, member) for nid, member in list(members.items()) if nid != self_id]
     with ThreadPoolExecutor(max_workers=8) as pool:
         for member in pool.map(refresh, linked):
             members[member["node_id"]] = member

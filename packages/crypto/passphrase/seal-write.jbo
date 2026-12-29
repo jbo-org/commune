@@ -1,0 +1,13 @@
+ganai valid gi
+    passphraseindex = 0.
+    cabna passphraseindex < used gasnu
+        passphrasewire[75 + passphraseindex] = output[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    passphraseindex = 0.
+    cabna passphraseindex < 16 gasnu
+        passphrasewire[75 + used + passphraseindex] = tag[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    passphrasewirelength = 91 + used.
+fanmo ganai.

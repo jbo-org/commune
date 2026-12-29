@@ -19,12 +19,28 @@ CHILD_DIR="$COMMUNE_INSTANCES_DIR/$CHILD_SLUG"
 export COMMUNE_PEER_TOKEN=e2e-peer-token
 TEMP_TICKET="$REPO_ROOT/tickets/9999-e2e-temp-ticket.md"
 TEMP_TICKET_COMPLETE="$REPO_ROOT/tickets/9999-e2e-temp-ticket.complete.md"
+AUTO_RESUME_TICKET="$REPO_ROOT/tickets/9998-e2e-auto-resume.md"
+EXECUTE_PLAN_TICKET="$REPO_ROOT/tickets/9997-e2e-execute-plan.md"
 
 cleanup() {
     "$COMMUNE" stop "$LEAF_SLUG" >/dev/null 2>&1 || true
     "$COMMUNE" stop "$CHILD_SLUG" >/dev/null 2>&1 || true
     "$COMMUNE" stop "$ROOT_SLUG" >/dev/null 2>&1 || true
-    rm -rf "$COMMUNE_INSTANCES_DIR" "$TEMP_TICKET" "$TEMP_TICKET_COMPLETE"
+    if [[ -f "$COMMUNE_INSTANCES_DIR/series-files" ]]; then
+        while IFS= read -r series_file; do
+            if [[ "$series_file" =~ ^follow-up-[a-f0-9]{20}\.md$ ]]; then
+                rm -f "$REPO_ROOT/tickets/$series_file" "$REPO_ROOT/tickets/${series_file%.md}.complete.md"
+            fi
+        done < "$COMMUNE_INSTANCES_DIR/series-files"
+    fi
+    if [[ -f "$COMMUNE_INSTANCES_DIR/deleted-ticket-archive" ]]; then
+        read -r archive_id < "$COMMUNE_INSTANCES_DIR/deleted-ticket-archive"
+        if [[ "$archive_id" =~ ^[a-f0-9]{32}$ ]]; then
+            rm -rf "$REPO_ROOT/tickets/.trash/$archive_id"
+        fi
+    fi
+    rm -rf "$COMMUNE_INSTANCES_DIR" "$TEMP_TICKET" "$TEMP_TICKET_COMPLETE" \
+        "$AUTO_RESUME_TICKET" "$EXECUTE_PLAN_TICKET"
 }
 trap cleanup EXIT
 
@@ -58,7 +74,7 @@ test "$code_unusable" = "400"
 # Configure deterministic mock://local agent with approval_required on scratchpad.propose
 curl -sf -X POST "$ROOT_URL/api/config" \
     -H "Content-Type: application/json" \
-    -d '{"config":{"agent":{"name":"root-mock","source":"default","provider":"deepinfra","model":"mock-v1","endpoint":"mock://local","permissions":["fs.read:**","!fs.read:../compiler/**","fs.list:**","scratchpad.read:*","scratchpad.propose:*","tickets.list:*","tickets.read:*","tickets.create:*","commune.status:*","commune.message:*","rag.search:*"],"approval_required":["scratchpad.propose"]}}}' \
+    -d '{"config":{"agent":{"name":"root-mock","source":"default","provider":"deepinfra","model":"mock-v1","endpoint":"mock://local","permissions":["fs.read:**","!fs.read:../compiler/**","fs.list:**","agents.definition:*","agents.edit:*","fs.write:**","jbo.run:**","scratchpad.read:*","scratchpad.propose:*","tickets.list:*","tickets.read:*","tickets.create:*","commune.status:*","commune.message:*","rag.search:*"],"approval_required":["scratchpad.propose"]}}}' \
     | grep -q '"ok": true'
 
 echo "5. Testing E2E conversation, multi-turn tool call, and persistence across restart..."
@@ -125,6 +141,20 @@ code_conflict=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$ROOT_URL/api/sc
 test "$code_conflict" = "409"
 
 echo "8. Starting second live child instance ($CHILD_SLUG on $CHILD_PORT) & testing inter-instance communication..."
+# Legacy pre-0019 hierarchy entries without node_id/endpoint must not break /api/hierarchy
+python3 -c '
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1]) / "data/hierarchy.json"
+h = json.loads(p.read_text()) if p.exists() else {"members": {}}
+h.setdefault("members", {})["legacy-orphan"] = {"depth": 1, "ts": 1}
+h["members"]["legacy-same-port"] = {"endpoint": sys.argv[2], "parent": "self"}
+p.write_text(json.dumps(h))
+' "$ROOT_DIR" "$ROOT_URL"
+curl -sf "$ROOT_URL/api/hierarchy" | python3 -c '
+import json, sys
+members = json.load(sys.stdin)["hierarchy"]["members"]
+assert "legacy-orphan" not in members and "legacy-same-port" not in members, members
+'
 "$COMMUNE" --new "$CHILD_SLUG" --port "$CHILD_PORT" --parent "127.0.0.1:$ROOT_PORT"
 curl -sf -X POST "$CHILD_URL/api/config" \
     -H "Content-Type: application/json" \
@@ -280,6 +310,15 @@ result = call(child, "/api/rag/search", {
 })
 assert [hit["title"] for hit in result["results"]] == [path], result
 
+definition = call(root, "/api/tools/exec", {"tool": "agents.definition", "args": {"node": "e2e-child"}})
+call(root, "/api/tools/exec", {
+    "tool": "agents.edit", "args": {
+        "node": "e2e-child", "revision": definition["revision"],
+        "documents": {"instructions": "# Shared child instructions"},
+    },
+})
+assert call(child, "/api/config")["instructions"] == "# Shared child instructions"
+
 local = "markdown/only-here.txt"
 call(leaf, "/api/files", {"action": "create_file", "path": local})
 assert any(x["path"] == local for x in call(leaf, "/api/files")["entries"])
@@ -311,6 +350,297 @@ curl -sf -X POST "$ROOT_URL/api/tickets" \
 curl -sf -X POST "$ROOT_URL/api/tickets" \
     -H "Content-Type: application/json" \
     -d '{"action":"comment","filename":"9999-e2e-temp-ticket.md","author":"e2e","comment":"Verified ticket comment bubble"}' | grep -q 'Verified ticket comment bubble'
+
+curl -sf -X POST "$ROOT_URL/api/config" -H "Content-Type: application/json" \
+    -d '{"config":{"agent":{"source":"default"}}}' | grep -q '"ok": true'
+python3 - "$ROOT_URL" "$ROOT_DIR" "$COMMUNE" "$ROOT_SLUG" "$REPO_ROOT" <<'PY_TICKET'
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+root, instance, commune, slug, repo_root = sys.argv[1:]
+filename = "9999-e2e-temp-ticket.md"
+
+def call(body=None, target=filename):
+    url = root + "/api/tickets"
+    request = Request(url + ("?id=" + target if body is None else ""),
+                      data=None if body is None else json.dumps(dict(body, filename=target)).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, json.load(error)
+
+assert call({"action": "update", "assigned_to": "other-agent"})[0] == 200
+assert call({"action": "run"})[0] == 403
+ticket = call()[1]
+assert '\n---\nauthor: "e2e"\nts: "' in ticket["content"]
+legacy = (
+    "\n\n### Comment (later | 2001-01-02 00:00:00)\nLater legacy comment"
+    "\n\n### Comment (earlier | 2001-01-01 00:00:00)\nEarlier legacy comment\n"
+)
+assert call({"action": "update", "content": ticket["content"].rstrip() + legacy})[0] == 200
+multiline = "First line\n---\n### Comment (inside | 2000-01-01)\n- [x] Comment checklist"
+status, posted = call({"action": "comment", "author": 'A: "name"', "comment": multiline})
+assert status == 200, posted
+ticket = call()[1]
+assert [c["author"] for c in ticket["comments"]] == ["earlier", "later", "e2e", 'A: "name"']
+assert ticket["comments"][-1]["content"] == multiline
+assert ticket["comments_count"] == 4 and ticket["progress"] == 50
+source = ticket["content"].replace("other-agent", "root-mock")
+source = source.replace("\n## Comments", '\n[call:ticket_artifact:{"path":"hello.jbo","content":"hello"}]\n\n## Comments', 1)
+assert call({"action": "update", "content": source})[0] == 200
+status, run = call({"action": "run"})
+assert status == 200, run
+saved = call()[1]
+assert saved["status"] == "IN_PROGRESS"
+assert saved["comments"][-1]["author"] == "root-mock"
+assert "### Saved files\n\n- `hello.jbo`" in saved["comments"][-1]["content"]
+old_response = "Agent run ticket-" + "0" * 32 + "\n\n" + json.dumps({
+    "files": [{"path": "draft.jbo", "content": "draft"}, {"report": "Agent says it created the draft."}]
+})
+status, posted = call({"action": "comment", "author": "root-mock", "comment": old_response})
+assert status == 200, posted
+old_comment = next(c for c in posted["ticket"]["comments"] if c["content"] == old_response)
+assert "### Agent-reported summary" in old_comment["display_content"]
+assert "### File proposals\n\n- `draft.jbo`" in old_comment["display_content"]
+assert "no confirmed file saves" in old_comment["display_content"]
+assert (Path(instance) / "data/ticket-runs" / run["session_id"] / "hello.jbo").read_text() == "hello"
+source = source.replace('[call:ticket_artifact:{"path":"hello.jbo","content":"hello"}]',
+                        '[call:ticket_ask:{"question":"Which greeting should I use?"}]')
+assert call({"action": "update", "content": source})[0] == 200
+status, waiting = call({"action": "run"})
+assert status == 200, waiting
+question = waiting["pending_question"]
+assert question["question"] == "Which greeting should I use?"
+subprocess.run([commune, "restart", slug], check=True)
+assert call()[1]["pending_question"] == question
+with urlopen(root + "/api/inbox") as response:
+    assert any(item["id"] == question["id"] for item in json.load(response)["ticket_questions"])
+assert call({"action": "run"})[0] == 409
+assert call({"action": "answer", "question_id": "stale", "answer": "coi"})[0] == 409
+assert call({"action": "answer", "question_id": question["id"], "answer": " "})[0] == 400
+source = call()[1]["content"].replace('[call:ticket_ask:{"question":"Which greeting should I use?"}]',
+                                      '[call:ticket_artifact:{"path":"greeting.jbo","content":"coi"}]')
+assert call({"action": "update", "content": source})[0] == 200
+status, resumed = call({"action": "answer", "question_id": question["id"], "answer": "Use coi."})
+assert status == 200, resumed
+assert resumed["session_id"] == waiting["session_id"]
+assert resumed["pending_question"] is None
+assert call()[1]["pending_question"] is None
+assert call({"action": "answer", "question_id": question["id"], "answer": "Duplicate"})[0] == 409
+with urlopen(root + "/api/session?session_id=" + resumed["session_id"]) as response:
+    assert any('"answer": "Use coi."' in turn["content"] for turn in json.load(response)["messages"])
+with urlopen(root + "/api/inbox") as response:
+    assert all(item["id"] != question["id"] for item in json.load(response)["ticket_questions"])
+assert (Path(instance) / "data/ticket-runs" / resumed["session_id"] / "greeting.jbo").read_text() == "coi"
+
+auto_filename = "9998-e2e-auto-resume.md"
+assert not (Path(repo_root) / "tickets" / auto_filename).exists()
+status, created = call({
+    "action": "create", "filename": auto_filename, "title": "Automatic feedback resume",
+    "assigned_to": "root-mock", "body": '[call:ticket_ask:{"question":"Can I proceed?"}]',
+}, auto_filename)
+assert status == 200, created
+assert created["filename"] == auto_filename
+assert (Path(repo_root) / "tickets" / auto_filename).is_file()
+
+def wait_for_ticket(predicate, target=auto_filename):
+    for _ in range(100):
+        current = call(target=target)[1]
+        if predicate(current):
+            return current
+        time.sleep(0.1)
+    raise AssertionError("Ticket did not reach the expected state: " + str(current.get("job")))
+
+status, planned = call({"action": "plan"}, auto_filename)
+assert status == 202, planned
+wait_for_ticket(lambda current: current["job"].get("phase") == "planned")
+status, started = call({"action": "start"}, auto_filename)
+assert status == 202, started
+waiting_auto = wait_for_ticket(lambda current: current.get("pending_question") is not None
+                               and current["job"].get("phase") == "waiting")
+assert waiting_auto["pending_question"]["question"] == "Can I proceed?"
+source = waiting_auto["content"].replace(
+    '[call:ticket_ask:{"question":"Can I proceed?"}]', "Proceed with the current plan."
+)
+assert call({"action": "update", "content": source}, auto_filename)[0] == 200
+status, posted = call({
+    "action": "comment", "author": "e2e", "comment": "Yes, go ahead and proceed."
+}, auto_filename)
+assert status == 200 and posted.get("resumed") is True, posted
+finished_auto = wait_for_ticket(lambda current: current.get("pending_question") is None
+                                 and current["job"].get("phase") not in ("queued", "planning", "running", "waiting"))
+assert finished_auto["job"]["phase"] == "blocked"
+questions = json.loads((Path(instance) / "data/ticket-questions" / "9998-e2e-auto-resume.json").read_text())
+assert questions["questions"][-1]["answer"] == "Yes, go ahead and proceed."
+
+retry_filename = "9997-e2e-execute-plan.md"
+assert not (Path(repo_root) / "tickets" / retry_filename).exists()
+status, created = call({
+    "action": "create", "filename": retry_filename, "title": "Execute planned steps",
+    "assigned_to": "root-mock", "body": "__E2E_INTENTION_ONLY__",
+}, retry_filename)
+assert status == 200 and created["filename"] == retry_filename, created
+status, planned = call({"action": "plan"}, retry_filename)
+assert status == 202, planned
+wait_for_ticket(lambda current: current["job"].get("phase") == "planned", retry_filename)
+status, started = call({"action": "start"}, retry_filename)
+assert status == 202, started
+retried_run = wait_for_ticket(
+    lambda current: current["job"].get("phase") in ("blocked", "finished"), retry_filename
+)
+assert all(step["status"] == "completed" for step in retried_run["job"]["steps"]), retried_run["job"]
+assert all("after retry" in step.get("report", "") for step in retried_run["job"]["steps"])
+
+def next_ticket(tail, title):
+    status, result = call({"action": "make_next", "source": filename, "previous_ticket": tail,
+                           "title": title, "body": "Verify the follow-up."})
+    assert status == 200, result
+    with (Path(instance).parent / "series-files").open("a") as cleanup:
+        cleanup.write(result["filename"] + "\n")
+    return result
+
+original = call()[1]
+first = next_ticket(original["series_tail"], "First follow-up")
+assert first["ticket"]["assigned_to"] == original["assigned_to"]
+assert first["ticket"]["priority"] == original["priority"]
+assert first["ticket"]["depends_on"] == [original["series_tail"]]
+assert call({"action": "make_next", "source": filename, "previous_ticket": original["series_tail"],
+             "title": "Stale follow-up", "body": "This must not create a fork."})[0] == 409
+assert call({"action": "run"}, first["filename"])[0] == 409
+second = next_ticket(call()[1]["series_tail"], "Second follow-up")
+assert [m["filename"] for m in call(target=first["filename"])[1]["series"]] == [
+    filename, first["filename"], second["filename"]
+]
+status, completed = call({"action": "update", "status": "COMPLETE"})
+assert status == 200, completed
+assert [m["filename"] for m in call(target=second["filename"])[1]["series"]] == [
+    completed["filename"], first["filename"], second["filename"]
+]
+assert call({"action": "run"}, first["filename"])[0] == 200
+
+def wait_job(target, phase):
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        status, ticket = call(target=target)
+        if status == 404:
+            time.sleep(0.05)
+            continue
+        if ticket.get("job", {}).get("phase") == phase:
+            return ticket
+        assert ticket.get("job", {}).get("phase") != "failed", ticket["job"]
+        time.sleep(0.05)
+    raise AssertionError(f"Ticket did not reach {phase}: {ticket.get('job')}")
+
+target = first["filename"]
+assert call({"action": "plan"}, target)[0] == 202
+planned = wait_job(target, "planned")
+assert [step["status"] for step in planned["job"]["steps"]] == ["pending", "pending"]
+assert [step["estimate_percent"] for step in planned["job"]["steps"]] == [70, 30]
+assert planned["job"]["progress"] == 0
+with urlopen(root + "/api/tickets") as response:
+    card = next(ticket for ticket in json.load(response)["tickets"] if ticket["filename"] == target)
+assert card["progress"] == 0 and card["job"]["steps"][0]["estimate_percent"] == 70
+assert call({"action": "plan", "instruction": "Revise the verification step."}, target)[0] == 202
+wait_job(target, "planned")
+assert call({"action": "start"}, target)[0] == 202
+finished = wait_job(target, "blocked")
+assert [step["status"] for step in finished["job"]["steps"]] == ["completed", "completed"]
+assert finished["job"]["progress"] == 100
+assert finished["pending_question"] is None
+assert finished["status"] == "IN_PROGRESS"
+assert call({"action": "update", "expected_content": planned["content"], "content": "Stale draft"}, target)[0] == 409
+
+
+def api(path, payload=None):
+    request = Request(root + path, headers={"Content-Type": "application/json"},
+                      data=json.dumps(payload).encode() if payload is not None else None)
+    try:
+        with urlopen(request) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, json.load(error)
+
+def tool(name, **args):
+    return api("/api/tools/exec", {"tool": name, "args": args})
+
+status, definition = tool("agents.definition", node="self")
+assert status == 200, definition
+assert definition["path"] == "shared/agents/e2e-root.json"
+revision = definition["revision"]
+assert tool("agents.edit", node="self", revision=revision, documents={"model": "forbidden"})[0] == 400
+assert tool("agents.edit", node="self", revision=revision, documents={"soul": "# Shared behavior"})[0] == 200
+assert tool("agents.edit", node="self", revision=revision, documents={"soul": "stale"})[0] == 409
+assert api("/api/config")[1]["soul"] == "# Shared behavior"
+listed = api("/api/files")[1]["shared"]["entries"]
+assert any(entry["path"] == definition["path"] for entry in listed)
+assert tool("fs.write", path="../compiler/blocked.jbo", content="refused")[0] == 403
+program = str(Path(instance) / "markdown/projects/example/hello.jbo")
+assert tool("fs.write", path=program, content=(
+    'cpacu_sorcu libc "libc.so.6".\nbartu_fancu libc puts str -> i32.\n'
+    'result = puts("coi rodo").\n'
+))[0] == 200
+status, executed = tool("jbo.run", path=program)
+assert status == 200 and executed["stdout"].strip() == "coi rodo", executed
+
+first_path = finished["filename"]
+finish_source = finished["content"].replace(
+    "Verify the follow-up.",
+    'Verify the follow-up.\n\n[call:ticket_finish:{"summary":"Delivered the follow-up.","verification":"Verified the output."}]'
+)
+assert call({"action": "update", "content": finish_source}, first_path)[0] == 200
+assert call({"action": "review"}, first_path)[0] == 202
+complete_path = first_path.removesuffix(".md") + ".complete.md"
+completed = wait_job(complete_path, "finished")
+assert completed["status"] == "COMPLETE" and completed["progress"] == 100
+assert completed["pending_question"] is None
+assert "Verified the output." in completed["comments"][-1]["content"]
+assert call(target=first_path)[0] == 404
+assert call({"action": "run"}, second["filename"])[0] == 200
+
+target = second["filename"]
+source = call(target=target)[1]["content"]
+marker = "[call:ticket_confirm:{}]"
+marked = source.replace("Verify the follow-up.", "Verify the follow-up.\n\n" + marker)
+assert call({"action": "update", "content": marked}, target)[0] == 200
+status, result = call({"action": "run"}, target)
+assert status == 200 and result["pending_question"]["kind"] == "confirm", result
+confirmation = result["pending_question"]
+assert confirmation["question"] == "Continue with the current plan?"
+assert call({"action": "decline_continue", "question_id": "stale"}, target)[0] == 409
+assert call({"action": "decline_continue", "question_id": confirmation["id"]}, target)[0] == 200
+paused = call(target=target)[1]
+assert paused["job"]["phase"] == "paused" and paused["pending_question"] is None
+assert call({"action": "decline_continue", "question_id": confirmation["id"]}, target)[0] == 409
+status, result = call({"action": "run"}, target)
+assert status == 200 and result["pending_question"]["kind"] == "confirm", result
+without_marker = call(target=target)[1]["content"].replace(marker, "")
+assert call({"action": "update", "content": without_marker}, target)[0] == 200
+assert call({"action": "start", "question_id": result["pending_question"]["id"],
+             "answer": "Yes. Continue with the plan."}, target)[0] == 202
+continued = wait_job(target, "blocked")
+assert continued["job"]["progress"] == 100
+assert continued["pending_question"] is None
+
+trash = Path(commune).resolve().parent.parent / "tickets/.trash"
+before = set(trash.glob("*/" + second["filename"]))
+assert call({"action": "delete"}, second["filename"])[0] == 200
+archived, = set(trash.glob("*/" + second["filename"])) - before
+(Path(instance).parent / "deleted-ticket-archive").write_text(archived.parent.name + "\n")
+assert "Second follow-up" in archived.read_text()
+assert call(target=second["filename"])[0] == 404
+assert all(t["filename"] != second["filename"] for t in api("/api/tickets")[1]["tickets"])
+assert call({"action": "delete"}, second["filename"])[0] == 404
+
+PY_TICKET
+curl -sf -X POST "$ROOT_URL/api/config" -H "Content-Type: application/json" \
+    -d '{"config":{"agent":{"source":""}}}' | grep -q '"ok": true'
 
 curl -sf -X POST "$ROOT_URL/api/rag/ingest" \
     -H "Content-Type: application/json" \

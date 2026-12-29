@@ -654,10 +654,99 @@
   .commune-kanban-col { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 220px; }
   .commune-ticket-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
   .commune-ticket-card:hover { border-color: #38bdf8; transform: translateY(-1px); }
+  .commune-ticket-action-error { color: #fca5a5; }
+  .commune-ticket-action-error:empty { display: none; }
+  .commune-ticket-card[aria-current="true"], #ticket-detail-card:not(.hidden) {
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 1px #60a5fa, 0 0 12px rgba(59, 130, 246, 0.5);
+  }
+  .commune-ticket-modal { position: fixed; inset: 0; z-index: 900; display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(3px); overflow-y: auto; }
+  .commune-ticket-modal.hidden { display: none; }
+  .commune-ticket-modal > #ticket-detail-card { position: relative; width: min(1180px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; margin: auto 0; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px #60a5fa; }
+  .commune-ticket-close-x { position: sticky; top: 0; align-self: flex-end; flex: 0 0 auto; margin: -2px -2px -30px auto; width: 36px; height: 36px; min-width: 36px; min-height: 36px; aspect-ratio: 1 / 1; padding: 0; display: inline-grid; place-items: center; border-radius: 6px; border: 1px solid rgba(248, 113, 113, 0.6); background: rgba(239, 68, 68, 0.2); color: #fecaca; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; z-index: 3; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+  .commune-ticket-close-x:hover { background: rgba(239, 68, 68, 0.48); border-color: #f87171; color: #ffffff; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28), 0 2px 10px rgba(0, 0, 0, 0.45); }
+  body.ticket-modal-open { overflow: hidden; }
   .commune-progress-track { height: 6px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-top: 6px; }
   .commune-progress-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #10b981); }
   .commune-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; }
-  .commune-comment-bubble { background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid #38bdf8; border-radius: 8px; padding: 8px 10px; }
+  .commune-discussion-section { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .commune-comment-thread { display: grid; gap: 10px; min-width: 0; }
+  .commune-json-preview { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
+  .commune-json-fields { padding-inline-start: 12px; border-inline-start: 1px solid var(--border); margin-inline-start: 4px; }
+  .commune-json-key { color: #60a5fa; }
+  .commune-json-nested { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin: 4px 0; }
+  .commune-json-text { white-space: pre-wrap; }
+  .commune-comment-bubble { background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid #38bdf8; border-radius: 4px 12px 12px 12px; padding: 10px 12px; min-width: 0; }
+  .commune-comment-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 0.85rem; overflow-wrap: anywhere; }
+  .commune-comment-bubble time { color: var(--muted); }
+  #td-confirmation:empty { display: none; }
+  .commune-continue-dialog { background: var(--panel); color: var(--text); text-transform: none; letter-spacing: normal; border: 1px solid var(--border); border-radius: 12px; padding: 18px; min-width: min(22rem, 92vw); max-width: min(38rem, 92vw); }
+  .commune-continue-dialog::backdrop { background: rgba(0, 0, 0, 0.52); }
+  .commune-continue-dialog h2 { margin: 0 0 10px; font-size: 1.15rem; }
+  .commune-continue-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .commune-continue-actions button { min-width: 64px; }
+  .commune-continue-custom { margin-top: 10px; display: grid; gap: 8px; }
+  .commune-continue-custom.hidden { display: none; }
+  .commune-step-check { width: 18px; height: 18px; margin: 2px 0 0; accent-color: #10b981; cursor: pointer; flex: 0 0 auto; }
+  .commune-step-approve-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .commune-continue-actions .commune-continue-no { background: transparent; border: 1px solid var(--border); }
+  .commune-ticket-answer { width: 100%; padding: 10px 12px; border: 1px solid #38bdf8; border-radius: 8px; background: var(--panel-2); text-transform: none; letter-spacing: normal; color: var(--text); }
+  .commune-ticket-answer .small { margin-inline-start: 8px; color: var(--muted); }
+  .commune-plan-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .commune-plan-track { display: flex; gap: 3px; height: 8px; overflow: hidden; border-radius: 5px; margin-top: 8px; }
+  .commune-plan-segment { flex-basis: 0; min-width: 0; background: var(--border); }
+  .commune-plan-segment.is-completed { background: #10b981; }
+  .commune-plan-segment.is-running { background: repeating-linear-gradient(135deg, #38bdf8 0 3px, var(--panel-2) 3px 7px); }
+  .commune-plan-segment.is-waiting { background: #fbbf24; }
+  .commune-plan-segment.is-unverified { background: var(--border); }
+  .commune-plan-segment.is-failed { background: #f87171; }
+  .commune-plan-steps { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+  .commune-plan-steps li { display: flex; align-items: flex-start; gap: 9px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+  .commune-plan-steps li.is-running { border-color: #38bdf8; background: var(--panel-2); }
+  .commune-plan-steps li.is-waiting { border-color: #fbbf24; }
+  .commune-plan-steps li.is-failed { border-color: #f87171; }
+  .commune-plan-marker { display: grid; place-items: center; width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%; background: var(--panel-2); color: var(--muted); font-size: 12px; }
+  .is-completed > .commune-plan-marker { color: #34d399; }
+  .is-running > .commune-plan-marker { color: #38bdf8; }
+  .is-waiting > .commune-plan-marker { color: #fbbf24; }
+  .is-failed > .commune-plan-marker { color: #f87171; }
+  .commune-plan-step { flex: 1; min-width: 0; }
+  .commune-plan-status { color: var(--muted); font-size: 0.8rem; }
+  .commune-ticket-spinner {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    margin-inline: 7px;
+    border: 2px solid var(--border);
+    border-top-color: #38bdf8;
+    border-radius: 50%;
+    animation: commune-ticket-spin 0.8s linear infinite;
+  }
+  .commune-ticket-spinner.is-waiting {
+    border: 0;
+    border-radius: 0;
+    color: #fbbf24;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 18px;
+    text-align: center;
+    text-shadow: 0 0 5px #fbbf24, 0 0 12px rgba(251, 191, 36, 0.8);
+    animation: commune-ticket-waiting-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes commune-ticket-spin { to { transform: rotate(360deg); } }
+  @keyframes commune-ticket-waiting-pulse {
+    50% { opacity: 0.55; text-shadow: 0 0 2px #fbbf24; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .commune-ticket-spinner { animation: none; }
+  }
+  .commune-ticket-title { text-transform: none; font-size: 1.1rem; letter-spacing: normal; color: var(--text); }
+  .commune-ticket-markdown { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+  .commune-ticket-markdown h3 { font-size: 0.92rem; margin: 12px 0 4px; }
+  .commune-ticket-markdown p { margin: 4px 0; }
+  .commune-ticket-markdown ul { margin: 4px 0 8px; }
+  .commune-ticket-markdown pre { overflow-x: auto; }
   .chat-envelope { margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
   .chat-address-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 9px 12px; }
   .chat-address-row + .chat-address-row { border-top: 1px solid var(--border); }
@@ -752,6 +841,8 @@
   .files-code-editor #markdown-content { position: relative; display: block; min-height: 21rem; width: 100%; resize: vertical; color: transparent; caret-color: var(--text); background: transparent; overflow: auto; }
   .files-code-editor #markdown-content::selection { background: rgba(96, 165, 250, .35); color: transparent; }
   .files-code-editor:focus-within { outline: 1px solid var(--accent); }
+  .commune-local-path { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; margin: 0 1px; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 5px; background: rgba(14, 165, 233, 0.12); color: #7dd3fc; font: 0.92em/1.35 ui-monospace, SFMono-Regular, Consolas, monospace; cursor: pointer; vertical-align: baseline; text-decoration: none; }
+  .commune-local-path:hover { background: rgba(14, 165, 233, 0.24); border-color: rgba(125, 211, 252, 0.65); color: #e0f2fe; }
 </style>
 </head>
 <body class="auth-locked">
@@ -1016,6 +1107,8 @@
             <div class="small" id="tickets-board-status">Authoritative task board backed by <code>tickets/*.md</code>.</div>
           </div>
 
+          <div id="ticket-questions" class="card stack hidden" aria-live="polite"></div>
+
           <div id="new-ticket-card" class="card hidden">
             <div class="card-title">
               <span>Create New Markdown Ticket</span>
@@ -1038,7 +1131,9 @@
             </div>
           </div>
 
-          <div id="ticket-detail-card" class="card hidden"></div>
+          <div id="ticket-detail-modal" class="commune-ticket-modal hidden" role="dialog" aria-modal="true" aria-label="Ticket details">
+            <div id="ticket-detail-card" class="card hidden"></div>
+          </div>
           <div id="tickets-kanban-grid" class="commune-kanban"></div>
         </div>
 
@@ -1209,7 +1304,12 @@
               <label>Provider<input id="cw-agent-provider" /></label>
               <label>Model<input id="cw-agent-model" /></label>
               <label>OpenAI-compatible endpoint<input id="cw-agent-endpoint" /></label>
+              <label>Provider API token (host-only, write-only)<input id="cw-agent-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="Using host credential — paste new token to override" /></label>
               <label>Approval-required tools<input id="cw-approval-req" placeholder="Comma-separated tool names" /></label>
+            </div>
+            <div class="row" style="gap:8px;align-items:center;margin-top:4px;">
+              <span class="small" id="cw-credential-status">Checking host credential…</span>
+              <button type="button" id="cw-clear-token-btn" class="hidden" onclick="clearWorkspaceProviderToken()">Revert to default host key</button>
             </div>
             <p class="small">Edit the current agent’s role documents and system prompt in <button type="button" onclick="switchView('files')">Files</button>.</p>
             <div class="commune-grid-2" style="margin-top:8px;">
@@ -1257,6 +1357,7 @@
             <form id="markdown-form" class="stack" onsubmit="event.preventDefault(); saveMarkdownVersion()">
               <label id="markdown-kind-row" class="hidden">Document type<select id="markdown-kind"></select></label>
               <label>Friendly name<input id="markdown-name" maxlength="100" placeholder="Research voice" /></label>
+              <details id="files-json-preview" class="hidden" open><summary>JSON preview</summary><div></div></details>
               <label for="markdown-content">File contents <span class="small" id="files-editor-language"></span></label>
               <div class="files-code-editor">
                 <pre id="files-line-numbers" aria-hidden="true"></pre>

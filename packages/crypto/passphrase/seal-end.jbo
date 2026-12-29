@@ -1,0 +1,52 @@
+ganai scryptvalid gi
+    passphraseindex = 0.
+    cabna passphraseindex < 32 gasnu
+        key[passphraseindex] = derived[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+fanmo ganai.
+passphrasevalid = passphrasevalid && scryptvalid.
+ganai passphrasevalid gi
+    passphrasewire[0] = 74.
+    passphrasewire[1] = 66.
+    passphrasewire[2] = 80.
+    passphrasewire[3] = 67.
+    passphrasewire[4] = 1.
+    passphrasewire[5] = scryptN >> 24.
+    passphrasewire[6] = (scryptN >> 16) & 255.
+    passphrasewire[7] = (scryptN >> 8) & 255.
+    passphrasewire[8] = scryptN & 255.
+    passphrasewire[9] = scryptR >> 24.
+    passphrasewire[10] = (scryptR >> 16) & 255.
+    passphrasewire[11] = (scryptR >> 8) & 255.
+    passphrasewire[12] = scryptR & 255.
+    passphrasewire[13] = scryptP >> 24.
+    passphrasewire[14] = (scryptP >> 16) & 255.
+    passphrasewire[15] = (scryptP >> 8) & 255.
+    passphrasewire[16] = scryptP & 255.
+    passphraseindex = 0.
+    cabna passphraseindex < 32 gasnu
+        passphrasewire[17 + passphraseindex] = passphrasesalt[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    passphraseindex = 0.
+    cabna passphraseindex < 24 gasnu
+        passphrasewire[49 + passphraseindex] = passphrasenonce[passphraseindex].
+        xnonce[passphraseindex] = passphrasenonce[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    passphrasewire[73] = passphrasesize >> 8.
+    passphrasewire[74] = passphrasesize & 255.
+    passphraseindex = 0.
+    cabna passphraseindex < passphrasesize gasnu
+        source[passphraseindex] = passphraseplain[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+    size = passphrasesize.
+    aadsize = 75.
+    passphraseindex = 0.
+    cabna passphraseindex < aadsize gasnu
+        aad[passphraseindex] = passphrasewire[passphraseindex].
+        passphraseindex = passphraseindex + 1.
+    fanmo cabna.
+fanmo ganai.

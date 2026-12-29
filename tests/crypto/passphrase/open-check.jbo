@@ -1,0 +1,5 @@
+passed = passed && valid && passphrasesize == 3.
+passed = passed && passphraseplain[0] == 97.
+passed = passed && passphraseplain[1] == 98.
+passed = passed && passphraseplain[2] == 99.
+passed.

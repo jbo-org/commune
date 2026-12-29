@@ -1,0 +1,9 @@
+cnino liste passphrase vasru 1024 u8.
+cnino liste passphrasesalt vasru 32 u8.
+cnino liste passphrasenonce vasru 24 u8.
+cnino liste passphrasewire vasru 4096 u8.
+cnino liste passphraseplain vasru 4096 u8.
+passphrasesize = 0.
+passphrasepasswordsize = 0.
+passphrasewirelength = 0.
+passphrasevalid = false.

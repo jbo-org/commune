@@ -1,0 +1,5 @@
+passed = passphrasevalid && passphrasewirelength == 94.
+passed = passed && passphrasewire[0] == 74 && passphrasewire[1] == 66.
+passed = passed && passphrasewire[2] == 80 && passphrasewire[3] == 67.
+passed = passed && passphrasewire[4] == 1.
+passed.

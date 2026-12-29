@@ -71,16 +71,16 @@ def config_with_current_prompt(cfg, prompt):
     return {**cfg, "agent": {**(cfg.get("agent") or {}), "system_prompt": prompt}}
 
 
-def current_setup(workspace, cfg):
-    documents = current_documents(workspace, cfg)
+def current_setup(workspace, cfg, documents=None):
+    documents = dict(documents) if documents is not None else current_documents(workspace, cfg)
     prompt = documents.pop("system_prompt")
     return {"agent": config_with_current_prompt(cfg, prompt)["agent"], "documents": documents}
 
 
-def agent_setups(workspace, cfg, method, body):
+def agent_setups(workspace, cfg, method, body, documents=None):
     path = workspace / "data/agent-setups.json"
     setups = load_json(path, [])
-    current = current_setup(workspace, cfg)
+    current = current_setup(workspace, cfg, documents)
     for entry in setups:
         entry["setup"]["agent"].setdefault("system_prompt", "")
     if method == "GET":
@@ -118,8 +118,7 @@ def agent_setups(workspace, cfg, method, body):
         # Keep node settings, including its address and linked delegate, in the workspace.
         prompt = agent.pop("system_prompt", "")
         for kind in ROLE_FILES:
-            if setup["documents"][kind] != current["documents"][kind]:
-                write_current_document(workspace, cfg, kind, setup["documents"][kind])
+            write_current_document(workspace, cfg, kind, setup["documents"][kind])
         write_current_document(workspace, cfg, "system_prompt", prompt)
         write_json(workspace / "commune.json", {**cfg, "agent": agent})
         return 200, {"ok": True, "id": entry["id"], "name": entry["name"]}
@@ -230,12 +229,58 @@ def create_workspace_entry(workspace, area, body):
     return 200, {"ok": True, "path": body["path"]}
 
 
+AGENT_DEFINITION_PATH = re.compile(r"shared/agents/([a-zA-Z0-9_.-]{1,64})\.json")
+
+
+def agent_definition(content, node_id):
+    try:
+        value = json.loads(content)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(value, dict) or set(value) != {"node_id", "documents"} or value["node_id"] != node_id:
+        return None
+    docs = value["documents"]
+    if (not isinstance(docs, dict) or set(docs) != set(CURRENT_FILES)
+            or any(not isinstance(text, str) or len(text) > 32000 for text in docs.values())):
+        return None
+    return docs
+
+
 def shared_workspace(workspace, owner, body):
     root = workspace / "shared"
     if root.is_symlink():
         return 400, {"ok": False, "error": "Shared folder cannot be a symbolic link"}
     root.mkdir(exist_ok=True)
     action = body.get("action")
+    definitions = root / "agents"
+    if definitions.is_symlink():
+        return 400, {"ok": False, "error": "Shared agent folder cannot be a symbolic link"}
+    definitions.mkdir(exist_ok=True)
+    relative = body.get("path")
+    definition = AGENT_DEFINITION_PATH.fullmatch(relative) if isinstance(relative, str) else None
+    reserved = isinstance(relative, str) and relative.startswith("shared/agents/")
+    if reserved and not definition:
+        return 400, {"ok": False, "error": "Use a node-named JSON file inside shared/agents"}
+    if definition and action in ("create_file", "create_folder"):
+        return 400, {"ok": False, "error": "Agent definitions are published by their node"}
+    if definition and action in ("seed_agent", "write"):
+        content = body.get("content")
+        if agent_definition(content, definition[1]) is None:
+            return 400, {"ok": False, "error": "Agent definitions contain only node_id and the four role documents"}
+    if action == "seed_agent":
+        if not definition:
+            return 400, {"ok": False, "error": "Expected an agent definition path"}
+        try:
+            path = workspace_path(workspace, "shared", relative)
+            with tempfile.TemporaryDirectory(dir=definitions) as staging:
+                staged = Path(staging) / "agent.json"
+                write_atomically(staged, content)
+                os.link(staged, path)
+        except FileExistsError:
+            pass
+        except ValueError as exc:
+            return 400, {"ok": False, "error": str(exc)}
+        action = "read"
     if action == "list":
         entries = workspace_entries(workspace, "shared")
         for entry in entries:
@@ -318,7 +363,7 @@ def sync_workspace_rag(workspace, cfg, shared_entries=None, fetch_shared=None):
 
         def shared_contents():
             for entry in shared_entries:
-                if entry["folder"]:
+                if entry["folder"] or entry["path"].startswith("shared/agents/"):
                     continue
                 path = entry["path"]
                 if not entry.get("revision") or indexed.get(path) == entry["revision"]:

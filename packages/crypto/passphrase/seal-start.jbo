@@ -1,0 +1,21 @@
+# Reject malformed inputs before generating entropy or deriving a key.
+passphrasevalid = passphrasepasswordsize >= 0 && passphrasepasswordsize <= 1024 && passphrasepasswordsize % 1 == 0.
+passphrasevalid = passphrasevalid && passphrasesize >= 0 && passphrasesize <= 4005 && passphrasesize % 1 == 0.
+passphrasevalid = passphrasevalid && scryptN >= 2 && scryptN <= 262144 && scryptN % 1 == 0.
+passphrasevalid = passphrasevalid && scryptR >= 1 && scryptR <= 32 && scryptR % 1 == 0.
+passphrasevalid = passphrasevalid && scryptP >= 1 && scryptP <= 32 && scryptP % 1 == 0.
+passphrasevalid = passphrasevalid && (scryptN & (scryptN - 1)) == 0.
+passphrasevalid = passphrasevalid && 128 * scryptR * scryptN + 128 * scryptR * scryptP <= 33554432.
+passphrasevalid = passphrasevalid && scryptN * scryptR * scryptP <= 262144.
+passphraseindex = 0.
+cabna passphrasevalid && passphraseindex < passphrasepasswordsize gasnu
+    password[passphraseindex] = passphrase[passphraseindex].
+    passphraseindex = passphraseindex + 1.
+fanmo cabna.
+passwordsize = passphrasepasswordsize.
+saltsize = 32.
+derivedsize = 32.
+passphrasevalid = passphrasevalid && randomsize == 0.
+ganai passphrasevalid gi
+    randomsize = 32.
+fanmo ganai.

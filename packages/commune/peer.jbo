@@ -1,0 +1,108 @@
+# Pure-JBO port of src/commune_peer.py (endpoint validation & libcurl bindings).
+# Requires packages/commune/str.jbo (.cstr)
+
+cpacu_sorcu libcurl "libcurl.so.4".
+bartu_fancu libcurl curl_easy_init -> ptr.
+bartu_fancu libcurl curl_easy_cleanup ptr -> i32.
+bartu_fancu libcurl curl_easy_perform ptr -> i32.
+bartu_fancu libcurl curl_easy_setopt ptr i32 ptr -> i32.
+
+girzu .cpeer.
+
+# Returns 1 if buf[start..end_pos) starts with "http://127.0.0.1" followed by end or ':'.
+fancu .is_loopback_http(buf, start, end_pos) namcu gasnu
+    length = end_pos - start.
+    ganai length < 16 gi
+        xruti 0.
+    fanmo ganai.
+    # Check "http://"
+    ganai .cstr .to_lower(.cstr .byte_at(buf, start + 0)) != 104 || .cstr .to_lower(.cstr .byte_at(buf, start + 1)) != 116 || .cstr .to_lower(.cstr .byte_at(buf, start + 2)) != 116 || .cstr .to_lower(.cstr .byte_at(buf, start + 3)) != 112 || .cstr .byte_at(buf, start + 4) != 58 || .cstr .byte_at(buf, start + 5) != 47 || .cstr .byte_at(buf, start + 6) != 47 gi
+        xruti 0.
+    fanmo ganai.
+    # Check "127.0.0.1"
+    ganai .cstr .byte_at(buf, start + 7) != 49 || .cstr .byte_at(buf, start + 8) != 50 || .cstr .byte_at(buf, start + 9) != 55 || .cstr .byte_at(buf, start + 10) != 46 || .cstr .byte_at(buf, start + 11) != 48 || .cstr .byte_at(buf, start + 12) != 46 || .cstr .byte_at(buf, start + 13) != 48 || .cstr .byte_at(buf, start + 14) != 46 || .cstr .byte_at(buf, start + 15) != 49 gi
+        xruti 0.
+    fanmo ganai.
+    ganai length == 16 gi
+        xruti 1.
+    fanmo ganai.
+    next_c = .cstr .byte_at(buf, start + 16).
+    ganai next_c == 58 || next_c == 47 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if buf[start..end_pos) starts with "https://".
+fancu .is_https(buf, start, end_pos) namcu gasnu
+    length = end_pos - start.
+    ganai length < 9 gi
+        xruti 0.
+    fanmo ganai.
+    ganai .cstr .to_lower(.cstr .byte_at(buf, start + 0)) == 104 && .cstr .to_lower(.cstr .byte_at(buf, start + 1)) == 116 && .cstr .to_lower(.cstr .byte_at(buf, start + 2)) == 116 && .cstr .to_lower(.cstr .byte_at(buf, start + 3)) == 112 && .cstr .to_lower(.cstr .byte_at(buf, start + 4)) == 115 && .cstr .byte_at(buf, start + 5) == 58 && .cstr .byte_at(buf, start + 6) == 47 && .cstr .byte_at(buf, start + 7) == 47 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Validate and normalize a Commune peer endpoint origin.
+# Accepts "https://<host>[:port][/]" or "http://127.0.0.1[:port][/]".
+# Rejects control chars, whitespace, userinfo ('@'), queries ('?'), fragments ('#'),
+# extra path segments, and port 0. Writes normalized lowercase origin to out_buf.
+# Returns normalized length (>= 1) on success, or -1 on invalid endpoint.
+fancu .normalize_endpoint(buf, buf_len, out_buf) namcu gasnu
+    ganai buf_len < 9 || buf_len > 256 gi
+        xruti -1.
+    fanmo ganai.
+    i = 0.
+    cabna i < buf_len gasnu
+        c = .cstr .byte_at(buf, i).
+        ganai c <= 32 || c == 127 || c == 63 || c == 35 || c == 64 gi
+            xruti -1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    is_local = .cpeer .is_loopback_http(buf, 0, buf_len).
+    is_sec = .cpeer .is_https(buf, 0, buf_len).
+    ganai is_local == 0 && is_sec == 0 gi
+        xruti -1.
+    fanmo ganai.
+    scheme_end = 7.
+    ganai is_sec == 1 gi
+        scheme_end = 8.
+    fanmo ganai.
+    # Strip at most one trailing '/' and reject any other path slash.
+    end_pos = buf_len.
+    ganai .cstr .byte_at(buf, end_pos - 1) == 47 gi
+        end_pos = end_pos - 1.
+    fanmo ganai.
+    ganai .cstr .find_byte(buf, scheme_end, end_pos, 47) != -1 gi
+        xruti -1.
+    fanmo ganai.
+    # Must have a non-empty host.
+    ganai end_pos <= scheme_end gi
+        xruti -1.
+    fanmo ganai.
+    # Validate optional :port (must be digits and in 1..65535).
+    colon = .cstr .find_byte(buf, scheme_end, end_pos, 58).
+    ganai colon != -1 gi
+        ganai colon == scheme_end || colon + 1 >= end_pos gi
+            xruti -1.
+        fanmo ganai.
+        p = colon + 1.
+        cabna p < end_pos gasnu
+            ganai .cstr .is_digit(.cstr .byte_at(buf, p)) == 0 gi
+                xruti -1.
+            fanmo ganai.
+            p = p + 1.
+        fanmo cabna.
+        port_val = .cstr .parse_uint(buf, colon + 1, end_pos).
+        ganai port_val < 1 || port_val > 65535 gi
+            xruti -1.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = .cstr .copy_lower(out_buf, 0, buf, 0, end_pos).
+    xruti end_pos.
+fanmo fancu.
+
+girzu .

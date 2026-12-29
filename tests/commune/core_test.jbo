@@ -1,0 +1,55 @@
+# Executable unit tests for packages/commune/core.jbo
+
+rule = ffi_alloc(256).
+cap = ffi_alloc(64).
+tgt = ffi_alloc(256).
+md = ffi_alloc(512).
+fld = ffi_alloc(64).
+out = ffi_alloc(256).
+exp = ffi_alloc(256).
+
+# Test permission grant & explicit deny override
+r_grant = "fs.read:/home/u/proj/**".
+r_deny = "!fs.read:/home/u/proj/secret/**".
+c_read = "fs.read".
+t_ok = "/home/u/proj/src/a.jbo".
+t_bad = "/home/u/proj/secret/key.txt".
+
+ignored = memcpy(rule, r_grant, strlen(r_grant)).
+ignored = memcpy(cap, c_read, strlen(c_read)).
+ignored = memcpy(tgt, t_ok, strlen(t_ok)).
+ok_g1 = .ccore .eval_perm_rule(rule, strlen(r_grant), cap, strlen(c_read), tgt, strlen(t_ok)) == 1.
+
+ignored = memcpy(rule, r_deny, strlen(r_deny)).
+ignored = memcpy(tgt, t_bad, strlen(t_bad)).
+ok_d1 = .ccore .eval_perm_rule(rule, strlen(r_deny), cap, strlen(c_read), tgt, strlen(t_bad)) == -1.
+
+ignored = memcpy(tgt, t_ok, strlen(t_ok)).
+ok_d0 = .ccore .eval_perm_rule(rule, strlen(r_deny), cap, strlen(c_read), tgt, strlen(t_ok)) == 0.
+
+# Test ticket title & header field extraction
+ticket_raw = "# Build pure JBO daemon\n\n**Assigned to:** commune-agent\n**Priority:** HIGH\n**Status:** OPEN\n\n## Objective\n\n**Status:** IGNORE\n".
+ignored = memcpy(md, ticket_raw, strlen(ticket_raw)).
+tlen = .ccore .ticket_title(md, strlen(ticket_raw), out).
+ignored = memcpy(exp, "Build pure JBO daemon", 21).
+ok_title = tlen == 21 && .cstr .buf_eq_range(out, 0, exp, 0, 21) == 1.
+
+ignored = memcpy(fld, "Status", 6).
+slen = .ccore .ticket_header_field(md, strlen(ticket_raw), fld, 6, out).
+ignored = memcpy(exp, "OPEN", 4).
+ok_status = slen == 4 && .cstr .buf_eq_range(out, 0, exp, 0, 4) == 1.
+
+ignored = memcpy(fld, "Priority", 8).
+plen = .ccore .ticket_header_field(md, strlen(ticket_raw), fld, 8, out).
+ignored = memcpy(exp, "HIGH", 4).
+ok_prio = plen == 4 && .cstr .buf_eq_range(out, 0, exp, 0, 4) == 1.
+
+ffi_free(exp).
+ffi_free(out).
+ffi_free(fld).
+ffi_free(md).
+ffi_free(tgt).
+ffi_free(cap).
+ffi_free(rule).
+
+ok_g1 && ok_d1 && ok_d0 && ok_title && ok_status && ok_prio.

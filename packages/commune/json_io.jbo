@@ -1,0 +1,234 @@
+# Pure-JBO JSON scanner/serializer primitives.
+# Requires packages/commune/str.jbo (.cstr)
+
+girzu .cjson.
+
+# Skip JSON whitespace starting at pos.
+fancu .skip_ws(buf, pos, end_pos) namcu gasnu
+    i = pos.
+    cabna i < end_pos && .cstr .is_space(.cstr .byte_at(buf, i)) == 1 gasnu
+        i = i + 1.
+    fanmo cabna.
+    xruti i.
+fanmo fancu.
+
+# Given pos pointing at opening '"', returns index right AFTER closing '"', or -1.
+fancu .scan_string(buf, pos, end_pos) namcu gasnu
+    ganai pos >= end_pos || .cstr .byte_at(buf, pos) != 34 gi
+        xruti -1.
+    fanmo ganai.
+    i = pos + 1.
+    cabna i < end_pos gasnu
+        c = .cstr .byte_at(buf, i).
+        ganai c == 92 gi
+            i = i + 2.
+        fanmo ganai.
+        ganai c != 92 gi
+            ganai c == 34 gi
+                xruti i + 1.
+            fanmo ganai.
+            i = i + 1.
+        fanmo ganai.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Skip any JSON value starting at pos; returns index right after value, or -1.
+# Handles strings, objects, arrays (iterative depth counter), numbers, true/false/null.
+fancu .skip_value(buf, pos, end_pos) namcu gasnu
+    i = .cjson .skip_ws(buf, pos, end_pos).
+    ganai i >= end_pos gi
+        xruti -1.
+    fanmo ganai.
+    c = .cstr .byte_at(buf, i).
+    ganai c == 34 gi
+        xruti .cjson .scan_string(buf, i, end_pos).
+    fanmo ganai.
+    ganai c == 123 || c == 91 gi
+        depth = 0.
+        cabna i < end_pos gasnu
+            ch = .cstr .byte_at(buf, i).
+            ganai ch == 34 gi
+                i = .cjson .scan_string(buf, i, end_pos).
+                ganai i < 0 gi
+                    xruti -1.
+                fanmo ganai.
+            fanmo ganai.
+            ganai ch != 34 gi
+                ganai ch == 123 || ch == 91 gi
+                    depth = depth + 1.
+                fanmo ganai.
+                ganai ch == 125 || ch == 93 gi
+                    depth = depth - 1.
+                    ganai depth == 0 gi
+                        xruti i + 1.
+                    fanmo ganai.
+                fanmo ganai.
+                i = i + 1.
+            fanmo ganai.
+        fanmo cabna.
+        xruti -1.
+    fanmo ganai.
+    # Number, boolean, or null
+    cabna i < end_pos gasnu
+        ch = .cstr .byte_at(buf, i).
+        ganai ch == 44 || ch == 125 || ch == 93 || .cstr .is_space(ch) == 1 gi
+            xruti i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti i.
+fanmo fancu.
+
+# Find value start offset for top-level key in JSON object buf[obj_start..end_pos).
+# Returns value start offset (>= 0) or -1 if key not found.
+fancu .find_key(buf, obj_start, end_pos, key, key_len) namcu gasnu
+    i = .cjson .skip_ws(buf, obj_start, end_pos).
+    ganai i >= end_pos || .cstr .byte_at(buf, i) != 123 gi
+        xruti -1.
+    fanmo ganai.
+    i = .cjson .skip_ws(buf, i + 1, end_pos).
+    cabna i < end_pos && .cstr .byte_at(buf, i) != 125 gasnu
+        k_start = i.
+        k_end = .cjson .scan_string(buf, k_start, end_pos).
+        ganai k_end < 0 gi
+            xruti -1.
+        fanmo ganai.
+        colon = .cjson .skip_ws(buf, k_end, end_pos).
+        ganai colon >= end_pos || .cstr .byte_at(buf, colon) != 58 gi
+            xruti -1.
+        fanmo ganai.
+        val_start = .cjson .skip_ws(buf, colon + 1, end_pos).
+        k_inner_len = (k_end - 1) - (k_start + 1).
+        ganai k_inner_len == key_len && .cstr .buf_eq_range(buf, k_start + 1, key, 0, key_len) == 1 gi
+            xruti val_start.
+        fanmo ganai.
+        val_end = .cjson .skip_value(buf, val_start, end_pos).
+        ganai val_end < 0 gi
+            xruti -1.
+        fanmo ganai.
+        i = .cjson .skip_ws(buf, val_end, end_pos).
+        ganai i < end_pos && .cstr .byte_at(buf, i) == 44 gi
+            i = .cjson .skip_ws(buf, i + 1, end_pos).
+        fanmo ganai.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Unescape JSON string at buf[pos..end_pos) (pos points at '"') into out_buf.
+# Returns decoded byte length (>= 0) or -1 on error.
+fancu .read_string_at(buf, pos, end_pos, out_buf) namcu gasnu
+    ganai pos >= end_pos || .cstr .byte_at(buf, pos) != 34 gi
+        xruti -1.
+    fanmo ganai.
+    i = pos + 1.
+    olen = 0.
+    cabna i < end_pos gasnu
+        c = .cstr .byte_at(buf, i).
+        ganai c == 34 gi
+            ignored = .cstr .set_byte(out_buf, olen, 0).
+            xruti olen.
+        fanmo ganai.
+        ganai c == 92 && i + 1 < end_pos gi
+            nc = .cstr .byte_at(buf, i + 1).
+            out_c = nc.
+            ganai nc == 110 gi
+                out_c = 10.
+            fanmo ganai.
+            ganai nc == 114 gi
+                out_c = 13.
+            fanmo ganai.
+            ganai nc == 116 gi
+                out_c = 9.
+            fanmo ganai.
+            ignored = .cstr .set_byte(out_buf, olen, out_c).
+            olen = olen + 1.
+            i = i + 2.
+        fanmo ganai.
+        ganai c != 92 gi
+            ignored = .cstr .set_byte(out_buf, olen, c).
+            olen = olen + 1.
+            i = i + 1.
+        fanmo ganai.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Read non-negative or negative integer value at buf[pos..end_pos).
+fancu .read_int_at(buf, pos, end_pos) namcu gasnu
+    i = .cjson .skip_ws(buf, pos, end_pos).
+    neg = 0.
+    ganai i < end_pos && .cstr .byte_at(buf, i) == 45 gi
+        neg = 1.
+        i = i + 1.
+    fanmo ganai.
+    val = .cstr .parse_uint(buf, i, end_pos).
+    ganai neg == 1 gi
+        xruti 0 - val.
+    fanmo ganai.
+    xruti val.
+fanmo fancu.
+
+# Count elements in JSON array starting at buf[arr_pos..end_pos) ('[').
+# Returns element count (>= 0) or -1 if not an array.
+fancu .count_array(buf, arr_pos, end_pos) namcu gasnu
+    i = .cjson .skip_ws(buf, arr_pos, end_pos).
+    ganai i >= end_pos || .cstr .byte_at(buf, i) != 91 gi
+        xruti -1.
+    fanmo ganai.
+    i = .cjson .skip_ws(buf, i + 1, end_pos).
+    count = 0.
+    cabna i < end_pos && .cstr .byte_at(buf, i) != 93 gasnu
+        vend = .cjson .skip_value(buf, i, end_pos).
+        ganai vend < 0 gi
+            xruti -1.
+        fanmo ganai.
+        count = count + 1.
+        i = .cjson .skip_ws(buf, vend, end_pos).
+        ganai i < end_pos && .cstr .byte_at(buf, i) == 44 gi
+            i = .cjson .skip_ws(buf, i + 1, end_pos).
+        fanmo ganai.
+    fanmo cabna.
+    xruti count.
+fanmo fancu.
+
+# Write JSON-escaped string (with surrounding quotes) to dst[d_off..]. Returns bytes written.
+fancu .write_escaped_string(dst, d_off, src, s_len) namcu gasnu
+    out = d_off.
+    ignored = .cstr .set_byte(dst, out, 34).
+    out = out + 1.
+    i = 0.
+    cabna i < s_len gasnu
+        c = .cstr .byte_at(src, i).
+        ganai c == 34 || c == 92 gi
+            ignored = .cstr .set_byte(dst, out, 92).
+            ignored = .cstr .set_byte(dst, out + 1, c).
+            out = out + 2.
+        fanmo ganai.
+        ganai c == 10 gi
+            ignored = .cstr .set_byte(dst, out, 92).
+            ignored = .cstr .set_byte(dst, out + 1, 110).
+            out = out + 2.
+        fanmo ganai.
+        ganai c == 13 gi
+            ignored = .cstr .set_byte(dst, out, 92).
+            ignored = .cstr .set_byte(dst, out + 1, 114).
+            out = out + 2.
+        fanmo ganai.
+        ganai c == 9 gi
+            ignored = .cstr .set_byte(dst, out, 92).
+            ignored = .cstr .set_byte(dst, out + 1, 116).
+            out = out + 2.
+        fanmo ganai.
+        ganai c != 34 && c != 92 && c != 10 && c != 13 && c != 9 gi
+            ignored = .cstr .set_byte(dst, out, c).
+            out = out + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ignored = .cstr .set_byte(dst, out, 34).
+    out = out + 1.
+    xruti out - d_off.
+fanmo fancu.
+
+girzu .

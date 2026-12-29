@@ -1,0 +1,186 @@
+# Commune Pure-JBO Byte & String Primitives (LP64 libc backed).
+# Requires packages/unix/linux-glibc.jbo to be loaded first.
+# Uses real ganai/cabna control flow inside fancu bodies.
+
+bartu_fancu libc memcpy ptr str u64 -> ptr.
+bartu_fancu libc memset ptr i32 u64 -> ptr.
+bartu_fancu libc memcmp ptr ptr u64 -> i32.
+bartu_fancu libc strlen str -> u64.
+bartu_fancu libc strcmp str str -> i32.
+bartu_fancu libc strncmp str str u64 -> i32.
+
+girzu .cstr.
+
+fancu .byte_mul(shift) namcu gasnu
+    xruti 1 + (shift == 8) * 255 + (shift == 16) * 65535 + (shift == 24) * 16777215.
+fanmo fancu.
+
+fancu .byte_at(buf, idx) namcu gasnu
+    aligned = idx - (idx % 4).
+    shift = (idx % 4) * 8.
+    mul = .cstr .byte_mul(shift).
+    word = ffi_read_i32(buf, aligned).
+    ganai word < 0 gi
+        word = word + 4294967296.
+    fanmo ganai.
+    xruti ((word - (word % mul)) / mul) % 256.
+fanmo fancu.
+
+fancu .set_byte(buf, idx, val) namcu gasnu
+    aligned = idx - (idx % 4).
+    shift = (idx % 4) * 8.
+    mul = .cstr .byte_mul(shift).
+    word = ffi_read_i32(buf, aligned).
+    ganai word < 0 gi
+        word = word + 4294967296.
+    fanmo ganai.
+    old = ((word - (word % mul)) / mul) % 256.
+    b = val % 256.
+    ganai b < 0 gi
+        b = b + 256.
+    fanmo ganai.
+    updated = word - old * mul + b * mul.
+    ganai updated >= 2147483648 gi
+        updated = updated - 4294967296.
+    fanmo ganai.
+    ffi_write_i32(buf, aligned, updated).
+    xruti b.
+fanmo fancu.
+
+fancu .is_alpha(c) namcu gasnu
+    ganai (c >= 65 && c <= 90) || (c >= 97 && c <= 122) gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu .is_digit(c) namcu gasnu
+    ganai c >= 48 && c <= 57 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu .is_alnum(c) namcu gasnu
+    ganai .cstr .is_alpha(c) == 1 || .cstr .is_digit(c) == 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu .is_space(c) namcu gasnu
+    ganai c == 32 || c == 9 || c == 13 || c == 10 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu .to_lower(c) namcu gasnu
+    ganai c >= 65 && c <= 90 gi
+        xruti c + 32.
+    fanmo ganai.
+    xruti c.
+fanmo fancu.
+
+fancu .buf_eq_range(a, a_off, b, b_off, length) namcu gasnu
+    i = 0.
+    cabna i < length gasnu
+        ganai .cstr .byte_at(a, a_off + i) != .cstr .byte_at(b, b_off + i) gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+fancu .buf_eq_ci_range(a, a_off, b, b_off, length) namcu gasnu
+    i = 0.
+    cabna i < length gasnu
+        ca = .cstr .to_lower(.cstr .byte_at(a, a_off + i)).
+        cb = .cstr .to_lower(.cstr .byte_at(b, b_off + i)).
+        ganai ca != cb gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+fancu .find_byte(buf, start, end_pos, target) namcu gasnu
+    i = start.
+    cabna i < end_pos gasnu
+        ganai .cstr .byte_at(buf, i) == target gi
+            xruti i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+fancu .copy_range(dst, d_off, src, s_off, length) namcu gasnu
+    i = 0.
+    cabna i < length gasnu
+        ignored = .cstr .set_byte(dst, d_off + i, .cstr .byte_at(src, s_off + i)).
+        i = i + 1.
+    fanmo cabna.
+    xruti length.
+fanmo fancu.
+
+fancu .copy_lower(dst, d_off, src, s_off, length) namcu gasnu
+    i = 0.
+    cabna i < length gasnu
+        ignored = .cstr .set_byte(dst, d_off + i, .cstr .to_lower(.cstr .byte_at(src, s_off + i))).
+        i = i + 1.
+    fanmo cabna.
+    xruti length.
+fanmo fancu.
+
+fancu .trim_start(buf, start, end_pos) namcu gasnu
+    i = start.
+    cabna i < end_pos && .cstr .is_space(.cstr .byte_at(buf, i)) == 1 gasnu
+        i = i + 1.
+    fanmo cabna.
+    xruti i.
+fanmo fancu.
+
+fancu .trim_end(buf, start, end_pos) namcu gasnu
+    i = end_pos.
+    cabna i > start && .cstr .is_space(.cstr .byte_at(buf, i - 1)) == 1 gasnu
+        i = i - 1.
+    fanmo cabna.
+    xruti i.
+fanmo fancu.
+
+fancu .parse_uint(buf, start, end_pos) namcu gasnu
+    i = start.
+    val = 0.
+    cabna i < end_pos && .cstr .is_digit(.cstr .byte_at(buf, i)) == 1 gasnu
+        val = val * 10 + (.cstr .byte_at(buf, i) - 48).
+        i = i + 1.
+    fanmo cabna.
+    xruti val.
+fanmo fancu.
+
+fancu .write_uint(dst, d_off, val) namcu gasnu
+    n = val.
+    ganai n == 0 gi
+        ignored = .cstr .set_byte(dst, d_off, 48).
+        xruti 1.
+    fanmo ganai.
+    tmp = ffi_alloc(32).
+    len = 0.
+    cabna n > 0 gasnu
+        ignored = .cstr .set_byte(tmp, len, 48 + (n % 10)).
+        n = (n - (n % 10)) / 10.
+        len = len + 1.
+    fanmo cabna.
+    i = 0.
+    cabna i < len gasnu
+        ignored = .cstr .set_byte(dst, d_off + i, .cstr .byte_at(tmp, len - 1 - i)).
+        i = i + 1.
+    fanmo cabna.
+    ffi_free(tmp).
+    xruti len.
+fanmo fancu.
+
+girzu .

@@ -1,0 +1,44 @@
+# Executable unit tests for packages/commune/json_io.jbo
+
+doc = ffi_alloc(512).
+key = ffi_alloc(64).
+out = ffi_alloc(512).
+exp = ffi_alloc(512).
+
+raw = "{\"action\":\"approve_steps\",\"count\":-7,\"meta\":{\"nested\":[1,2]},\"note\":\"hi\\n\\\"jbo\\\"\"}".
+raw_len = strlen(raw).
+ignored = memcpy(doc, raw, raw_len).
+
+# Test finding string key "action"
+ignored = memcpy(key, "action", 6).
+vpos = .cjson .find_key(doc, 0, raw_len, key, 6).
+slen = .cjson .read_string_at(doc, vpos, raw_len, out).
+ignored = memcpy(exp, "approve_steps", 13).
+ok_action = slen == 13 && .cstr .buf_eq_range(out, 0, exp, 0, 13) == 1.
+
+# Test finding negative int key "count"
+ignored = memcpy(key, "count", 5).
+cpos = .cjson .find_key(doc, 0, raw_len, key, 5).
+ok_count = .cjson .read_int_at(doc, cpos, raw_len) == -7.
+
+# Test skipping nested object/array to find "note" with escapes
+ignored = memcpy(key, "note", 4).
+npos = .cjson .find_key(doc, 0, raw_len, key, 4).
+nlen = .cjson .read_string_at(doc, npos, raw_len, out).
+ok_note = nlen == 8 && .cstr .byte_at(out, 2) == 10 && .cstr .byte_at(out, 3) == 34.
+
+# Test missing key returns -1
+ignored = memcpy(key, "missing", 7).
+ok_missing = .cjson .find_key(doc, 0, raw_len, key, 7) == -1.
+
+# Test JSON string escaping round-trip
+wlen = .cjson .write_escaped_string(exp, 0, out, nlen).
+rlen = .cjson .read_string_at(exp, 0, wlen, doc).
+ok_roundtrip = rlen == nlen && .cstr .buf_eq_range(doc, 0, out, 0, nlen) == 1.
+
+ffi_free(exp).
+ffi_free(out).
+ffi_free(key).
+ffi_free(doc).
+
+ok_action && ok_count && ok_note && ok_missing && ok_roundtrip.

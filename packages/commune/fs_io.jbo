@@ -1,0 +1,102 @@
+# Pure-JBO file & directory I/O helpers (LP64 libc backed).
+# Requires packages/unix/linux-glibc.jbo, packages/commune/sys.jbo, and packages/commune/str.jbo.
+
+bartu_fancu libc opendir ptr -> ptr.
+bartu_fancu libc closedir ptr -> i32.
+
+girzu .cfs.
+
+# Check whether path exists (F_OK = 0). Returns 1 if exists, 0 otherwise.
+fancu .exists(path_ptr) namcu gasnu
+    ganai access(path_ptr, 0) == 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Check whether path is an existing directory via opendir/closedir.
+fancu .is_dir(path_ptr) namcu gasnu
+    d = opendir(path_ptr).
+    ganai d == 0 gi
+        xruti 0.
+    fanmo ganai.
+    ignored = closedir(d).
+    xruti 1.
+fanmo fancu.
+
+# Read up to max_len bytes from file at path_ptr into out_buf (null-terminated if space).
+# Returns bytes read (>= 0) or -1 if open failed.
+fancu .read_all(path_ptr, out_buf, max_len) namcu gasnu
+    f = fopen(path_ptr, "r").
+    ganai f == 0 gi
+        xruti -1.
+    fanmo ganai.
+    got = fread(out_buf, 1, max_len, f).
+    ignored = fclose(f).
+    ganai got < max_len gi
+        ignored = .cstr .set_byte(out_buf, got, 0).
+    fanmo ganai.
+    xruti got.
+fanmo fancu.
+
+# Write length bytes from buf to file at path_ptr.
+# Returns bytes written (>= 0) or -1 if open failed.
+fancu .write_all(path_ptr, buf, length) namcu gasnu
+    f = fopen(path_ptr, "w").
+    ganai f == 0 gi
+        xruti -1.
+    fanmo ganai.
+    wrote = fwrite(buf, 1, length, f).
+    ignored = fclose(f).
+    xruti wrote.
+fanmo fancu.
+
+# Join base[0..b_len) + '/' + rel[0..r_len) into dst[d_off..], null-terminated.
+# Returns total length written.
+fancu .path_join(dst, d_off, base, b_len, rel, r_len) namcu gasnu
+    pos = d_off.
+    bl = b_len.
+    cabna bl > 1 && .cstr .byte_at(base, bl - 1) == 47 gasnu
+        bl = bl - 1.
+    fanmo cabna.
+    ignored = .cstr .copy_range(dst, pos, base, 0, bl).
+    pos = pos + bl.
+    ignored = .cstr .set_byte(dst, pos, 47).
+    pos = pos + 1.
+    rs = 0.
+    cabna rs < r_len && .cstr .byte_at(rel, rs) == 47 gasnu
+        rs = rs + 1.
+    fanmo cabna.
+    ignored = .cstr .copy_range(dst, pos, rel, rs, r_len - rs).
+    pos = pos + (r_len - rs).
+    ignored = .cstr .set_byte(dst, pos, 0).
+    xruti pos - d_off.
+fanmo fancu.
+
+# Extract basename (with trailing '/' for directories) from path_buf[0..p_len) into out_buf.
+# Returns basename length.
+fancu .basename(path_buf, p_len, is_directory, out_buf) namcu gasnu
+    end_pos = p_len.
+    cabna end_pos > 1 && .cstr .byte_at(path_buf, end_pos - 1) == 47 gasnu
+        end_pos = end_pos - 1.
+    fanmo cabna.
+    last_slash = -1.
+    i = 0.
+    cabna i < end_pos gasnu
+        ganai .cstr .byte_at(path_buf, i) == 47 gi
+            last_slash = i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    start = last_slash + 1.
+    name_len = end_pos - start.
+    ignored = .cstr .copy_range(out_buf, 0, path_buf, start, name_len).
+    ganai is_directory == 1 && name_len > 0 gi
+        ignored = .cstr .set_byte(out_buf, name_len, 47).
+        name_len = name_len + 1.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, name_len, 0).
+    xruti name_len.
+fanmo fancu.
+
+girzu .

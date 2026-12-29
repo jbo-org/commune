@@ -1,0 +1,123 @@
+# Pure-JBO core utilities (permission glob matching & Markdown ticket header parsing).
+# Requires packages/commune/str.jbo (.cstr)
+
+girzu .ccore.
+
+# Simple glob match for permission targets:
+# - Exact match, or trailing '*' / '**' prefix wildcard match.
+fancu .glob_match(pat, p_start, p_end, tgt, t_start, t_end) namcu gasnu
+    p_len = p_end - p_start.
+    t_len = t_end - t_start.
+    # Full wildcard "*" or "**"
+    ganai p_len == 1 && .cstr .byte_at(pat, p_start) == 42 gi
+        xruti 1.
+    fanmo ganai.
+    ganai p_len == 2 && .cstr .byte_at(pat, p_start) == 42 && .cstr .byte_at(pat, p_start + 1) == 42 gi
+        xruti 1.
+    fanmo ganai.
+    # Trailing "/**" matches directory prefix and descendants
+    ganai p_len >= 3 && .cstr .byte_at(pat, p_end - 3) == 47 && .cstr .byte_at(pat, p_end - 2) == 42 && .cstr .byte_at(pat, p_end - 1) == 42 gi
+        prefix_len = p_len - 3.
+        ganai t_len < prefix_len gi
+            xruti 0.
+        fanmo ganai.
+        ganai .cstr .buf_eq_range(pat, p_start, tgt, t_start, prefix_len) == 0 gi
+            xruti 0.
+        fanmo ganai.
+        ganai t_len == prefix_len || .cstr .byte_at(tgt, t_start + prefix_len) == 47 gi
+            xruti 1.
+        fanmo ganai.
+        xruti 0.
+    fanmo ganai.
+    # Trailing "/*" matches direct prefix
+    ganai p_len >= 1 && .cstr .byte_at(pat, p_end - 1) == 42 gi
+        prefix_len = p_len - 1.
+        ganai t_len < prefix_len gi
+            xruti 0.
+        fanmo ganai.
+        xruti .cstr .buf_eq_range(pat, p_start, tgt, t_start, prefix_len).
+    fanmo ganai.
+    # Exact match
+    ganai p_len != t_len gi
+        xruti 0.
+    fanmo ganai.
+    xruti .cstr .buf_eq_range(pat, p_start, tgt, t_start, p_len).
+fanmo fancu.
+
+# Evaluate single rule "cap:target" or "!cap:target" against requested (cap, tgt).
+# Returns: 0 = no match, 1 = grant match, -1 = explicit deny match.
+fancu .eval_perm_rule(rule, r_len, cap, c_len, tgt, t_len) namcu gasnu
+    is_deny = 0.
+    r_start = 0.
+    ganai r_len > 0 && .cstr .byte_at(rule, 0) == 33 gi
+        is_deny = 1.
+        r_start = 1.
+    fanmo ganai.
+    colon = .cstr .find_byte(rule, r_start, r_len, 58).
+    ganai colon < 0 gi
+        xruti 0.
+    fanmo ganai.
+    rcap_len = colon - r_start.
+    ganai .ccore .glob_match(rule, r_start, colon, cap, 0, c_len) == 0 gi
+        xruti 0.
+    fanmo ganai.
+    ganai .ccore .glob_match(rule, colon + 1, r_len, tgt, 0, t_len) == 0 gi
+        xruti 0.
+    fanmo ganai.
+    ganai is_deny == 1 gi
+        xruti -1.
+    fanmo ganai.
+    xruti 1.
+fanmo fancu.
+
+# Extract value of a Markdown ticket title line ("# <title>") into out_buf.
+# Returns length (>= 0) or -1 if missing.
+fancu .ticket_title(md, md_len, out_buf) namcu gasnu
+    i = 0.
+    cabna i < md_len gasnu
+        line_end = .cstr .find_byte(md, i, md_len, 10).
+        ganai line_end < 0 gi
+            line_end = md_len.
+        fanmo ganai.
+        ganai line_end - i >= 2 && .cstr .byte_at(md, i) == 35 && .cstr .byte_at(md, i + 1) == 32 gi
+            s = .cstr .trim_start(md, i + 2, line_end).
+            e = .cstr .trim_end(md, s, line_end).
+            ignored = .cstr .copy_range(out_buf, 0, md, s, e - s).
+            ignored = .cstr .set_byte(out_buf, e - s, 0).
+            xruti e - s.
+        fanmo ganai.
+        i = line_end + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Extract "**<field>:** <value>" from Markdown ticket header into out_buf.
+# Returns length (>= 0) or -1 if missing.
+fancu .ticket_header_field(md, md_len, field, f_len, out_buf) namcu gasnu
+    i = 0.
+    cabna i < md_len gasnu
+        line_end = .cstr .find_byte(md, i, md_len, 10).
+        ganai line_end < 0 gi
+            line_end = md_len.
+        fanmo ganai.
+        # Stop scanning header at "## " section heading
+        ganai line_end - i >= 3 && .cstr .byte_at(md, i) == 35 && .cstr .byte_at(md, i + 1) == 35 && .cstr .byte_at(md, i + 2) == 32 gi
+            xruti -1.
+        fanmo ganai.
+        # Match "**<field>:**"
+        need = 2 + f_len + 3.
+        ganai line_end - i >= need && .cstr .byte_at(md, i) == 42 && .cstr .byte_at(md, i + 1) == 42 gi
+            ganai .cstr .buf_eq_ci_range(md, i + 2, field, 0, f_len) == 1 && .cstr .byte_at(md, i + 2 + f_len) == 58 && .cstr .byte_at(md, i + 3 + f_len) == 42 && .cstr .byte_at(md, i + 4 + f_len) == 42 gi
+                s = .cstr .trim_start(md, i + need, line_end).
+                e = .cstr .trim_end(md, s, line_end).
+                ignored = .cstr .copy_range(out_buf, 0, md, s, e - s).
+                ignored = .cstr .set_byte(out_buf, e - s, 0).
+                xruti e - s.
+            fanmo ganai.
+        fanmo ganai.
+        i = line_end + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+girzu .

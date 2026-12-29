@@ -1,0 +1,72 @@
+# Executable tests for packages/commune/str.jbo, address.jbo, and peer.jbo.
+
+in = ffi_alloc(256).
+exp = ffi_alloc(256).
+out = ffi_alloc(256).
+lenp = ffi_alloc(16).
+
+# Test .cstr primitives
+ignored = memcpy(in, "Hello,42!", 9).
+assert_eq_1 = .cstr .byte_at(in, 0) == 72.
+assert_eq_2 = .cstr .to_lower(72) == 104.
+assert_eq_3 = .cstr .parse_uint(in, 6, 8) == 42.
+wlen = .cstr .write_uint(out, 0, 12345).
+assert_eq_4 = wlen == 5 && .cstr .parse_uint(out, 0, 5) == 12345.
+
+# Test .caddr .is_valid_node_id
+ignored = memcpy(in, "worker-1.local", 14).
+assert_nid_ok = .caddr .is_valid_node_id(in, 0, 14) == 1.
+ignored = memcpy(in, "-bad", 4).
+assert_nid_bad = .caddr .is_valid_node_id(in, 0, 4) == 0.
+
+# Test .caddr .agent_handle
+ignored = memcpy(in, "My Cool Agent!!", 15).
+hlen = .caddr .agent_handle(in, 15, out).
+ignored = memcpy(exp, "my-cool-agent", 13).
+assert_handle = hlen == 13 && .cstr .buf_eq_range(out, 0, exp, 0, 13) == 1.
+
+# Test .caddr .address_prefix
+ignored = memcpy(in, "Agent@Node1,\nHello", 18).
+body_off = .caddr .address_prefix(in, 18, out, lenp).
+alen = ffi_read_i32(lenp, 0).
+ignored = memcpy(exp, "agent@node1", 11).
+assert_addr_ok = body_off == 12 && alen == 11 && .cstr .buf_eq_range(out, 0, exp, 0, 11) == 1.
+
+ignored = memcpy(in, "plain message", 13).
+assert_addr_none = .caddr .address_prefix(in, 13, out, lenp) == -1.
+
+# Test .caddr .user_prefix
+ignored = memcpy(in, "User@chat-42,\nhi", 16).
+ubody = .caddr .user_prefix(in, 16, out, lenp).
+clen = ffi_read_i32(lenp, 0).
+ignored = memcpy(exp, "chat-42", 7).
+assert_user_ok = ubody == 13 && clen == 7 && .cstr .buf_eq_range(out, 0, exp, 0, 7) == 1.
+
+# Test .cpeer .normalize_endpoint
+ignored = memcpy(in, "http://127.0.0.1:8787/", 22).
+elen = .cpeer .normalize_endpoint(in, 22, out).
+ignored = memcpy(exp, "http://127.0.0.1:8787", 21).
+assert_ep_local = elen == 21 && .cstr .buf_eq_range(out, 0, exp, 0, 21) == 1.
+
+ignored = memcpy(in, "https://NODE.EXAMPLE.COM:8443", 29).
+elen2 = .cpeer .normalize_endpoint(in, 29, out).
+ignored = memcpy(exp, "https://node.example.com:8443", 29).
+assert_ep_https = elen2 == 29 && .cstr .buf_eq_range(out, 0, exp, 0, 29) == 1.
+
+# Reject non-loopback HTTP, port 0, query strings, userinfo, and extra paths.
+ignored = memcpy(in, "http://example.com:8787", 23).
+assert_ep_bad1 = .cpeer .normalize_endpoint(in, 23, out) == -1.
+ignored = memcpy(in, "https://example.com:0", 21).
+assert_ep_bad2 = .cpeer .normalize_endpoint(in, 21, out) == -1.
+ignored = memcpy(in, "https://example.com/api", 23).
+assert_ep_bad3 = .cpeer .normalize_endpoint(in, 23, out) == -1.
+ignored = memcpy(in, "https://user@example.com", 24).
+assert_ep_bad4 = .cpeer .normalize_endpoint(in, 24, out) == -1.
+
+ffi_free(lenp).
+ffi_free(out).
+ffi_free(exp).
+ffi_free(in).
+
+all_ok = assert_eq_1 && assert_eq_2 && assert_eq_3 && assert_eq_4 && assert_nid_ok && assert_nid_bad && assert_handle && assert_addr_ok && assert_addr_none && assert_user_ok && assert_ep_local && assert_ep_https && assert_ep_bad1 && assert_ep_bad2 && assert_ep_bad3 && assert_ep_bad4.
+all_ok.

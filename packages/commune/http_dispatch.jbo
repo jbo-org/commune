@@ -1,0 +1,189 @@
+# Pure-JBO HTTP request matcher and native route dispatcher helpers.
+# Requires packages/commune/str.jbo (.cstr) and packages/commune/json_io.jbo (.cjson)
+
+girzu .chttp.
+
+# Match method and exact path (ignoring optional query string) in raw HTTP request buffer.
+# Returns 1 on match, 0 otherwise.
+fancu .match_route(req, m_end, p_start, p_end, method, m_len, path, p_len) namcu gasnu
+    ganai m_end != m_len gi
+        xruti 0.
+    fanmo ganai.
+    ganai .cstr .buf_eq_range(req, 0, method, 0, m_len) == 0 gi
+        xruti 0.
+    fanmo ganai.
+    q = .cstr .find_byte(req, p_start, p_end, 63).
+    actual_end = p_end.
+    ganai q >= 0 gi
+        actual_end = q.
+    fanmo ganai.
+    ganai (actual_end - p_start) != p_len gi
+        xruti 0.
+    fanmo ganai.
+    xruti .cstr .buf_eq_range(req, p_start, path, 0, p_len).
+fanmo fancu.
+
+# Return route ID for native in-process JBO routes:
+#   0 = fallback (not yet handled in-process)
+#   1 = GET /favicon.ico
+#   2 = GET /api/skills
+#   3 = /api/pkg (501)
+#   4 = GET /api/local/ping (native JBO readiness probe)
+fancu .classify_route(req, m_end, p_start, p_end) namcu gasnu
+    m_get = "GET".
+    p_fav = "/favicon.ico".
+    p_skills = "/api/skills".
+    p_pkg = "/api/pkg".
+    p_ping = "/api/local/ping".
+    m_post = "POST".
+    p_open = "/api/local/open".
+
+    mb = ffi_alloc(16).
+    pb = ffi_alloc(64).
+
+    ignored = memcpy(mb, m_get, strlen(m_get)).
+    ignored = memcpy(pb, p_fav, strlen(p_fav)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_fav)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 1.
+    fanmo ganai.
+
+    ignored = memcpy(pb, p_skills, strlen(p_skills)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_skills)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 2.
+    fanmo ganai.
+
+    ignored = memcpy(pb, p_ping, strlen(p_ping)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_ping)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 4.
+    fanmo ganai.
+
+    ignored = memcpy(mb, m_post, strlen(m_post)).
+    ignored = memcpy(pb, p_open, strlen(p_open)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_open)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 5.
+    fanmo ganai.
+
+    p_check = "/api/local/check".
+    ignored = memcpy(pb, p_check, strlen(p_check)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_check)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 6.
+    fanmo ganai.
+
+    ignored = memcpy(mb, m_get, strlen(m_get)).
+    p_approvals = "/api/approvals".
+    ignored = memcpy(pb, p_approvals, strlen(p_approvals)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_approvals)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 7.
+    fanmo ganai.
+
+    p_packages = "/api/packages".
+    ignored = memcpy(pb, p_packages, strlen(p_packages)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_packages)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 8.
+    fanmo ganai.
+
+    p_inbox = "/api/inbox".
+    ignored = memcpy(pb, p_inbox, strlen(p_inbox)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_inbox)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 9.
+    fanmo ganai.
+
+    p_status = "/api/status".
+    ignored = memcpy(pb, p_status, strlen(p_status)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_status)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 10.
+    fanmo ganai.
+
+    p_node = "/api/node".
+    ignored = memcpy(pb, p_node, strlen(p_node)).
+    ganai .cstr .find_byte(req, p_start, p_end, 63) < 0 && .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_node)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 11.
+    fanmo ganai.
+
+    p_scratch = "/api/scratchpad".
+    ignored = memcpy(pb, p_scratch, strlen(p_scratch)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_scratch)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 12.
+    fanmo ganai.
+
+    p_audit = "/api/audit".
+    ignored = memcpy(pb, p_audit, strlen(p_audit)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_audit)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 13.
+    fanmo ganai.
+
+    p_journal = "/api/journal".
+    ignored = memcpy(pb, p_journal, strlen(p_journal)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_journal)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 13.
+    fanmo ganai.
+
+    p_setups = "/api/agent-setups".
+    ignored = memcpy(pb, p_setups, strlen(p_setups)).
+    ganai .cstr .find_byte(req, p_start, p_end, 63) < 0 && .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_setups)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 14.
+    fanmo ganai.
+
+    p_perms = "/api/permissions".
+    ignored = memcpy(pb, p_perms, strlen(p_perms)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_perms)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 15.
+    fanmo ganai.
+
+    p_perms2 = "/permissions".
+    ignored = memcpy(pb, p_perms2, strlen(p_perms2)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_perms2)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 15.
+    fanmo ganai.
+
+    # /api/pkg matches any HTTP method (501 Not Implemented)
+    q = .cstr .find_byte(req, p_start, p_end, 63).
+    actual_end = p_end.
+    ganai q >= 0 gi
+        actual_end = q.
+    fanmo ganai.
+    ignored = memcpy(pb, p_pkg, strlen(p_pkg)).
+    ganai (actual_end - p_start) == strlen(p_pkg) && .cstr .buf_eq_range(req, p_start, pb, 0, strlen(p_pkg)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 3.
+    fanmo ganai.
+
+    ffi_free(pb).
+    ffi_free(mb).
+    xruti 0.
+fanmo fancu.
+
+girzu .

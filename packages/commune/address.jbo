@@ -1,0 +1,168 @@
+# Pure-JBO port of src/commune_address.py
+# Requires packages/commune/str.jbo (.cstr)
+
+girzu .caddr.
+
+# NODE_ID: [A-Za-z0-9][A-Za-z0-9_.-]{0,63}
+fancu .is_node_part_char(c) namcu gasnu
+    ganai .cstr .is_alnum(c) == 1 || c == 95 || c == 46 || c == 45 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu .is_valid_node_id(buf, start, end_pos) namcu gasnu
+    length = end_pos - start.
+    ganai length < 1 || length > 64 gi
+        xruti 0.
+    fanmo ganai.
+    ganai .cstr .is_alnum(.cstr .byte_at(buf, start)) == 0 gi
+        xruti 0.
+    fanmo ganai.
+    i = start + 1.
+    cabna i < end_pos gasnu
+        ganai .caddr .is_node_part_char(.cstr .byte_at(buf, i)) == 0 gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Normalize agent name to handle: lowercase, non [a-z0-9_.-] -> '-', strip leading/trailing '-'.
+# Writes result to out_buf and returns length (defaults to "agent" if empty).
+fancu .agent_handle(src, s_len, out_buf) namcu gasnu
+    out_len = 0.
+    in_dash = 0.
+    i = 0.
+    cabna i < s_len gasnu
+        c = .cstr .to_lower(.cstr .byte_at(src, i)).
+        ganai .caddr .is_node_part_char(c) == 1 && c != 45 gi
+            ignored = .cstr .set_byte(out_buf, out_len, c).
+            out_len = out_len + 1.
+            in_dash = 0.
+        fanmo ganai.
+        ganai .caddr .is_node_part_char(c) == 0 || c == 45 gi
+            ganai out_len > 0 && in_dash == 0 gi
+                ignored = .cstr .set_byte(out_buf, out_len, 45).
+                out_len = out_len + 1.
+                in_dash = 1.
+            fanmo ganai.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    cabna out_len > 0 && .cstr .byte_at(out_buf, out_len - 1) == 45 gasnu
+        out_len = out_len - 1.
+    fanmo cabna.
+    ganai out_len == 0 gi
+        ignored = .cstr .set_byte(out_buf, 0, 97).
+        ignored = .cstr .set_byte(out_buf, 1, 103).
+        ignored = .cstr .set_byte(out_buf, 2, 101).
+        ignored = .cstr .set_byte(out_buf, 3, 110).
+        ignored = .cstr .set_byte(out_buf, 4, 116).
+        xruti 5.
+    fanmo ganai.
+    xruti out_len.
+fanmo fancu.
+
+# Parse leading "agent@node," (with one or more '@').
+# Returns comma index (body starts after whitespace/newline), or -1 if not an address prefix.
+# Lowercased address is written to addr_out (length written to out_len_ptr via ffi_write_i32).
+fancu .address_prefix(msg, msg_len, addr_out, out_len_ptr) namcu gasnu
+    comma = .cstr .find_byte(msg, 0, msg_len, 44).
+    ganai comma <= 0 gi
+        ffi_write_i32(out_len_ptr, 0, 0).
+        xruti -1.
+    fanmo ganai.
+    at_count = 0.
+    part_len = 0.
+    i = 0.
+    cabna i < comma gasnu
+        c = .cstr .byte_at(msg, i).
+        ganai c == 64 gi
+            ganai part_len == 0 gi
+                ffi_write_i32(out_len_ptr, 0, 0).
+                xruti -1.
+            fanmo ganai.
+            at_count = at_count + 1.
+            part_len = 0.
+        fanmo ganai.
+        ganai c != 64 gi
+            ganai .caddr .is_node_part_char(c) == 0 gi
+                ffi_write_i32(out_len_ptr, 0, 0).
+                xruti -1.
+            fanmo ganai.
+            part_len = part_len + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai at_count == 0 || part_len == 0 gi
+        ffi_write_i32(out_len_ptr, 0, 0).
+        xruti -1.
+    fanmo ganai.
+    # Must be followed by optional horizontal whitespace then newline or end of message.
+    after = comma + 1.
+    cabna after < msg_len && (.cstr .byte_at(msg, after) == 32 || .cstr .byte_at(msg, after) == 9) gasnu
+        after = after + 1.
+    fanmo cabna.
+    ganai after < msg_len && .cstr .byte_at(msg, after) != 10 && .cstr .byte_at(msg, after) != 13 gi
+        ffi_write_i32(out_len_ptr, 0, 0).
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .copy_lower(addr_out, 0, msg, 0, comma).
+    ffi_write_i32(out_len_ptr, 0, comma).
+    xruti after.
+fanmo fancu.
+
+# Parse leading "user," or "user@<chat_id>," (case-insensitive).
+# Returns body offset (>= 0) on match, or -1 if not a user prefix.
+# Writes chat_id length to chat_len_ptr and chat_id bytes to chat_out.
+fancu .user_prefix(msg, msg_len, chat_out, chat_len_ptr) namcu gasnu
+    comma = .cstr .find_byte(msg, 0, msg_len, 44).
+    ganai comma < 4 gi
+        ffi_write_i32(chat_len_ptr, 0, 0).
+        xruti -1.
+    fanmo ganai.
+    u = .cstr .to_lower(.cstr .byte_at(msg, 0)).
+    s = .cstr .to_lower(.cstr .byte_at(msg, 1)).
+    e = .cstr .to_lower(.cstr .byte_at(msg, 2)).
+    r = .cstr .to_lower(.cstr .byte_at(msg, 3)).
+    ganai u != 117 || s != 115 || e != 101 || r != 114 gi
+        ffi_write_i32(chat_len_ptr, 0, 0).
+        xruti -1.
+    fanmo ganai.
+    chat_len = 0.
+    ganai comma > 4 gi
+        ganai .cstr .byte_at(msg, 4) != 64 gi
+            ffi_write_i32(chat_len_ptr, 0, 0).
+            xruti -1.
+        fanmo ganai.
+        chat_len = comma - 5.
+        ganai chat_len < 1 || chat_len > 128 gi
+            ffi_write_i32(chat_len_ptr, 0, 0).
+            xruti -1.
+        fanmo ganai.
+        i = 5.
+        cabna i < comma gasnu
+            c = .cstr .byte_at(msg, i).
+            ganai .caddr .is_node_part_char(c) == 0 && c != 58 gi
+                ffi_write_i32(chat_len_ptr, 0, 0).
+                xruti -1.
+            fanmo ganai.
+            i = i + 1.
+        fanmo cabna.
+        ignored = .cstr .copy_range(chat_out, 0, msg, 5, chat_len).
+    fanmo ganai.
+    after = comma + 1.
+    cabna after < msg_len && (.cstr .byte_at(msg, after) == 32 || .cstr .byte_at(msg, after) == 9) gasnu
+        after = after + 1.
+    fanmo cabna.
+    ganai after < msg_len && .cstr .byte_at(msg, after) != 10 && .cstr .byte_at(msg, after) != 13 gi
+        ffi_write_i32(chat_len_ptr, 0, 0).
+        xruti -1.
+    fanmo ganai.
+    ffi_write_i32(chat_len_ptr, 0, chat_len).
+    xruti after.
+fanmo fancu.
+
+girzu .

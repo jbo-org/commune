@@ -1,0 +1,60 @@
+# Executable unit tests for packages/commune/fs_io.jbo
+
+p1 = ffi_alloc(256).
+p2 = ffi_alloc(256).
+buf = ffi_alloc(256).
+out = ffi_alloc(256).
+
+# Write and read back a temp file
+tmp_path = "/tmp/commune_jbo_fs_test.txt".
+ignored = memcpy(p1, tmp_path, strlen(tmp_path)).
+ignored = .cstr .set_byte(p1, strlen(tmp_path), 0).
+
+payload = "hello pure jbo".
+plen = strlen(payload).
+ignored = memcpy(buf, payload, plen).
+
+wrote = .cfs .write_all(p1, buf, plen).
+ok_write = wrote == plen.
+ok_exists = .cfs .exists(p1) == 1.
+ok_not_dir = .cfs .is_dir(p1) == 0.
+
+got = .cfs .read_all(p1, out, 255).
+ok_read = got == plen && .cstr .buf_eq_range(out, 0, buf, 0, plen) == 1.
+
+# Test directory detection
+dir_s = "/tmp".
+ignored = memcpy(p2, dir_s, strlen(dir_s)).
+ignored = .cstr .set_byte(p2, strlen(dir_s), 0).
+ok_dir = .cfs .is_dir(p2) == 1.
+
+# Test path_join strips duplicate slashes
+base_s = "/home/user/".
+rel_s = "/notes.md".
+ignored = memcpy(p2, base_s, strlen(base_s)).
+ignored = memcpy(buf, rel_s, strlen(rel_s)).
+jlen = .cfs .path_join(out, 0, p2, strlen(base_s), buf, strlen(rel_s)).
+exp_s = "/home/user/notes.md".
+ignored = memcpy(buf, exp_s, strlen(exp_s)).
+ok_join = jlen == strlen(exp_s) && .cstr .buf_eq_range(out, 0, buf, 0, jlen) == 1.
+
+# Test basename for file and directory
+blen1 = .cfs .basename(out, jlen, 0, buf).
+exp_f = "notes.md".
+ignored = memcpy(p2, exp_f, strlen(exp_f)).
+ok_bfile = blen1 == strlen(exp_f) && .cstr .buf_eq_range(buf, 0, p2, 0, blen1) == 1.
+
+blen2 = .cfs .basename(out, jlen, 1, buf).
+exp_d = "notes.md/".
+ignored = memcpy(p2, exp_d, strlen(exp_d)).
+ok_bdir = blen2 == strlen(exp_d) && .cstr .buf_eq_range(buf, 0, p2, 0, blen2) == 1.
+
+ignored = unlink(p1).
+ok_deleted = .cfs .exists(p1) == 0.
+
+ffi_free(out).
+ffi_free(buf).
+ffi_free(p2).
+ffi_free(p1).
+
+ok_write && ok_exists && ok_not_dir && ok_read && ok_dir && ok_join && ok_bfile && ok_bdir && ok_deleted.

@@ -2324,7 +2324,7 @@ def handle_request(method: str, raw_path: str, body_str: str, *, headers=None, d
 
     if path == "/api/status":
         agent = cfg.get("agent", {})
-        ver = read_text(REPO_ROOT / "VERSION", "0.0.2").strip() or "0.0.2"
+        ver = read_text(REPO_ROOT / "VERSION", "0.0.4").strip() or "0.0.4"
         approvals = load_json(INSTANCE_DIR / "data/approvals.json", [])
         sp = get_scratchpad_state(INSTANCE_DIR)
         rag = load_rag_store(INSTANCE_DIR)
@@ -3610,7 +3610,7 @@ def handle_request(method: str, raw_path: str, body_str: str, *, headers=None, d
         jbo_pkg = load_json(REPO_ROOT / "jbo.package.json", {})
         pkgs = [{
             "name": m.replace("packages/commune/", "").replace(".jbo", ""),
-            "version": jbo_pkg.get("version", "0.0.2"),
+            "version": jbo_pkg.get("version", "0.0.4"),
             "installed": True,
             "description": f"JBO Commune module ({m})",
         } for m in (jbo_pkg.get("outputs", [{}])[0].get("sources", []))]

@@ -1,0 +1,19 @@
+# Executable unit test for packages/commune/sqlite_io.jbo (libsqlite3.so.0)
+
+db_path = ffi_alloc(64).
+db_ptr = ffi_alloc(16).
+p_s = ":memory:".
+ignored = memcpy(db_path, p_s, strlen(p_s)).
+ignored = .cstr .set_byte(db_path, strlen(p_s), 0).
+
+rc_open = .csqlite .open(db_path, db_ptr).
+ok_open = rc_open == 0.
+db = .csqlite .read_ptr(db_ptr).
+ok_schema = .csqlite .init_rag_schema(db) == 1.
+ok_ins = .csqlite .exec(db, "INSERT INTO collections VALUES ('c1', 'docs');") == 0.
+ok_close = .csqlite .close(db) == 0.
+
+ffi_free(db_ptr).
+ffi_free(db_path).
+
+ok_open && ok_schema && ok_ins && ok_close.

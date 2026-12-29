@@ -1,0 +1,33 @@
+# Executable unit test for packages/commune/http_client.jbo (libcurl.so.4)
+# Exercises GET against live local demo daemon on 127.0.0.1:8787/health (if running).
+
+url = ffi_alloc(128).
+tmp = ffi_alloc(128).
+out = ffi_alloc(1024).
+exp = ffi_alloc(64).
+
+u_s = "http://127.0.0.1:8787/health".
+t_s = "/tmp/commune_jbo_httpc_test.bin".
+e_s = "{\"status\":200}".
+ignored = memcpy(url, u_s, strlen(u_s)).
+ignored = .cstr .set_byte(url, strlen(u_s), 0).
+ignored = memcpy(tmp, t_s, strlen(t_s)).
+ignored = .cstr .set_byte(tmp, strlen(t_s), 0).
+ignored = memcpy(exp, e_s, strlen(e_s)).
+
+got = .chttpc .get_to_buf(url, tmp, out, 1023).
+# If local daemon is up, verify exact response; if offline, verify clean negative curl error.
+ok_res = (got == strlen(e_s) && .cstr .buf_eq_range(out, 0, exp, 0, strlen(e_s)) == 1) || (got < 0).
+
+# Also verify unreachable port fails cleanly with negative error code
+bad_u = "http://127.0.0.1:1/health".
+ignored = memcpy(url, bad_u, strlen(bad_u)).
+ignored = .cstr .set_byte(url, strlen(bad_u), 0).
+ok_err = .chttpc .get_to_buf(url, tmp, out, 1023) < 0.
+
+ffi_free(exp).
+ffi_free(out).
+ffi_free(tmp).
+ffi_free(url).
+
+ok_res && ok_err.

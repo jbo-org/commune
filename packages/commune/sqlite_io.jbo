@@ -1,0 +1,53 @@
+# Pure-JBO SQLite3 helper backed by libsqlite3.so.0 (for RAG SQLite export/import).
+# Requires packages/commune/str.jbo (.cstr)
+
+cpacu_sorcu sqlite3 "libsqlite3.so.0".
+bartu_fancu sqlite3 sqlite3_open ptr ptr -> i32.
+bartu_fancu sqlite3 sqlite3_exec i64 str i64 i64 i64 -> i32.
+bartu_fancu sqlite3 sqlite3_close i64 -> i32.
+
+girzu .csqlite.
+
+# Read 64-bit little-endian pointer stored at buf[0..8).
+fancu .read_ptr(buf) namcu gasnu
+    lo = ffi_read_i32(buf, 0).
+    ganai lo < 0 gi
+        lo = lo + 4294967296.
+    fanmo ganai.
+    hi = ffi_read_i32(buf, 4).
+    ganai hi < 0 gi
+        hi = hi + 4294967296.
+    fanmo ganai.
+    xruti lo + hi * 4294967296.
+fanmo fancu.
+
+# Open SQLite database at path_ptr and write handle into db_out_ptr (8 bytes).
+# Returns SQLITE_OK (0) on success.
+fancu .open(path_ptr, db_out_ptr) namcu gasnu
+    xruti sqlite3_open(path_ptr, db_out_ptr).
+fanmo fancu.
+
+# Execute SQL statement on opened database handle.
+# Returns SQLITE_OK (0) on success.
+fancu .exec(db_handle, sql_str) namcu gasnu
+    xruti sqlite3_exec(db_handle, sql_str, 0, 0, 0).
+fanmo fancu.
+
+# Close SQLite database handle.
+fancu .close(db_handle) namcu gasnu
+    xruti sqlite3_close(db_handle).
+fanmo fancu.
+
+# Initialize Commune RAG schema (collections, documents, chunks) on opened database.
+# Returns 1 if all three tables created cleanly, 0 otherwise.
+fancu .init_rag_schema(db_handle) namcu gasnu
+    r1 = .csqlite .exec(db_handle, "CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT);").
+    r2 = .csqlite .exec(db_handle, "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, collection_id TEXT, title TEXT, content TEXT);").
+    r3 = .csqlite .exec(db_handle, "CREATE TABLE IF NOT EXISTS chunks (id TEXT PRIMARY KEY, doc_id TEXT, collection_id TEXT, title TEXT, text TEXT, embedding TEXT);").
+    ganai r1 == 0 && r2 == 0 && r3 == 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+girzu .

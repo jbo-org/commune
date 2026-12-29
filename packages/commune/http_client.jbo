@@ -1,0 +1,76 @@
+# Pure-JBO HTTP/HTTPS client backed by libcurl.so.4.
+# Enforces no redirects (CURLOPT_FOLLOWLOCATION=0) and ignores ambient proxies (CURLOPT_NOPROXY="*").
+# Requires packages/commune/peer.jbo (libcurl loaded) and packages/commune/fs_io.jbo (.cfs).
+
+bartu_fancu libcurl curl_slist_append ptr str -> ptr.
+bartu_fancu libcurl curl_slist_free_all ptr -> i32.
+
+girzu .chttpc.
+
+# Perform HTTP/HTTPS GET of url_ptr into out_buf (up to max_len bytes).
+# tmp_path_ptr is a workspace-private temp file path (077 umask data/ directory).
+# Returns bytes read (>= 0) on curl CURLE_OK (0), or negative curl error code (-rc).
+fancu .get_to_buf(url_ptr, tmp_path_ptr, out_buf, max_len) namcu gasnu
+    c = curl_easy_init().
+    ganai c == 0 gi
+        xruti -1.
+    fanmo ganai.
+    f = fopen(tmp_path_ptr, "w").
+    ganai f == 0 gi
+        ignored = curl_easy_cleanup(c).
+        xruti -2.
+    fanmo ganai.
+    ignored = curl_easy_setopt(c, 10002, url_ptr).
+    ignored = curl_easy_setopt(c, 10001, f).
+    ignored = curl_easy_setopt(c, 10177, "*").
+    rc = curl_easy_perform(c).
+    ignored = fclose(f).
+    ignored = curl_easy_cleanup(c).
+    ganai rc != 0 gi
+        ignored = unlink(tmp_path_ptr).
+        xruti 0 - rc.
+    fanmo ganai.
+    got = .cfs .read_all(tmp_path_ptr, out_buf, max_len).
+    ignored = unlink(tmp_path_ptr).
+    xruti got.
+fanmo fancu.
+
+# Perform HTTP/HTTPS POST of JSON body_ptr to url_ptr with Content-Type: application/json
+# and optional auth_hdr_ptr (e.g. "Authorization: Bearer ..."; pass 0 to omit).
+# Returns bytes read (>= 0) on CURLE_OK, or negative curl error code.
+fancu .post_json_to_buf(url_ptr, body_ptr, auth_hdr_ptr, tmp_path_ptr, out_buf, max_len) namcu gasnu
+    c = curl_easy_init().
+    ganai c == 0 gi
+        xruti -1.
+    fanmo ganai.
+    f = fopen(tmp_path_ptr, "w").
+    ganai f == 0 gi
+        ignored = curl_easy_cleanup(c).
+        xruti -2.
+    fanmo ganai.
+    hdrs = 0.
+    hdrs = curl_slist_append(hdrs, "Content-Type: application/json").
+    ganai auth_hdr_ptr != 0 gi
+        hdrs = curl_slist_append(hdrs, auth_hdr_ptr).
+    fanmo ganai.
+    ignored = curl_easy_setopt(c, 10002, url_ptr).
+    ignored = curl_easy_setopt(c, 10001, f).
+    ignored = curl_easy_setopt(c, 10023, hdrs).
+    ignored = curl_easy_setopt(c, 10015, body_ptr).
+    ignored = curl_easy_setopt(c, 10177, "*").
+    rc = curl_easy_perform(c).
+    ignored = fclose(f).
+    ganai hdrs != 0 gi
+        ignored = curl_slist_free_all(hdrs).
+    fanmo ganai.
+    ignored = curl_easy_cleanup(c).
+    ganai rc != 0 gi
+        ignored = unlink(tmp_path_ptr).
+        xruti 0 - rc.
+    fanmo ganai.
+    got = .cfs .read_all(tmp_path_ptr, out_buf, max_len).
+    ignored = unlink(tmp_path_ptr).
+    xruti got.
+fanmo fancu.
+
+girzu .

@@ -6,8 +6,9 @@
 ## Objective
 Eliminate all runtime `python3` invocations from `bin/commune` and `src/commune_http.jbo`, replacing the remaining 5,246 lines in `src/*.py` with native JBO compiled into `communed.bin` (`--ffi-shared`).
 
-## Baseline Audit (`v0.0.8`)
-- `bin/commune`: 4 of 5 `python3` helpers replaced with `jq` + bash (`next_available_port`, `find_root_endpoint`, `get_instance_port`, `register_with_local_parent`). Remaining: line 232 `--publish-agent-definition`.
+## Baseline Audit (`v0.0.8`+)
+- `bin/commune`: 4 of 5 `python3` helpers replaced with `jq` + bash (`next_available_port`, `find_root_endpoint`, `get_instance_port`, `register_with_local_parent`), and `publish_agent_definition` now handles root and agentless nodes directly with `jq` + `flock` (falling back to Python only for linked child peer-relay publishing).
+- `packages/commune/address.jbo`: added `.caddr .valid_route` (enforces `< 8` valid node IDs in JSON route arrays).
 - `src/commune_http.jbo:4277`: single remaining `system("python3 -B ... src/api_handler.py --http")` fallback for routes/operations not yet handled natively.
 - `packages/commune/http_dispatch.jbo`: classifies **33/33** `/api/*` paths (`routes 1..44`).
 - `src/*.py` line counts:

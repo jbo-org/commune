@@ -63,10 +63,21 @@ assert_ep_bad3 = .cpeer .normalize_endpoint(in, 23, out) == -1.
 ignored = memcpy(in, "https://user@example.com", 24).
 assert_ep_bad4 = .cpeer .normalize_endpoint(in, 24, out) == -1.
 
+# Test .caddr .valid_route
+r_ok = "[\"root\",\"child-1\",\"leaf.2\"]".
+ignored = memcpy(in, r_ok, strlen(r_ok)).
+assert_rt_ok = .caddr .valid_route(in, 0, strlen(r_ok)) == 1.
+r_bad_id = "[\"root\",\"-bad\"]".
+ignored = memcpy(in, r_bad_id, strlen(r_bad_id)).
+assert_rt_bad1 = .caddr .valid_route(in, 0, strlen(r_bad_id)) == 0.
+r_too_long = "[\"n1\",\"n2\",\"n3\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\"]".
+ignored = memcpy(in, r_too_long, strlen(r_too_long)).
+assert_rt_bad2 = .caddr .valid_route(in, 0, strlen(r_too_long)) == 0.
+
 ffi_free(lenp).
 ffi_free(out).
 ffi_free(exp).
 ffi_free(in).
 
-all_ok = assert_eq_1 && assert_eq_2 && assert_eq_3 && assert_eq_4 && assert_nid_ok && assert_nid_bad && assert_handle && assert_addr_ok && assert_addr_none && assert_user_ok && assert_ep_local && assert_ep_https && assert_ep_bad1 && assert_ep_bad2 && assert_ep_bad3 && assert_ep_bad4.
+all_ok = assert_eq_1 && assert_eq_2 && assert_eq_3 && assert_eq_4 && assert_nid_ok && assert_nid_bad && assert_handle && assert_addr_ok && assert_addr_none && assert_user_ok && assert_ep_local && assert_ep_https && assert_ep_bad1 && assert_ep_bad2 && assert_ep_bad3 && assert_ep_bad4 && assert_rt_ok && assert_rt_bad1 && assert_rt_bad2.
 all_ok.

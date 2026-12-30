@@ -165,4 +165,51 @@ fancu .user_prefix(msg, msg_len, chat_out, chat_len_ptr) namcu gasnu
     xruti after.
 fanmo fancu.
 
+# Validate a JSON string array of routing hops: length < 8 and every element is a valid node ID.
+# Returns 1 if valid, 0 otherwise.
+fancu .valid_route(jbuf, arr_pos, end_pos) namcu gasnu
+    p = .cjson .skip_ws(jbuf, arr_pos, end_pos).
+    ganai p >= end_pos || .cstr .byte_at(jbuf, p) != 91 gi
+        xruti 0.
+    fanmo ganai.
+    p = p + 1.
+    cnt = 0.
+    nbuf = ffi_alloc(256).
+    done = 0.
+    ok = 1.
+    cabna p < end_pos && done == 0 && ok == 1 gasnu
+        p = .cjson .skip_ws(jbuf, p, end_pos).
+        ganai p >= end_pos || .cstr .byte_at(jbuf, p) == 93 gi
+            done = 1.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(jbuf, p) == 44 gi
+            p = p + 1.
+            p = .cjson .skip_ws(jbuf, p, end_pos).
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(jbuf, p) == 34 gi
+            nlen = .cjson .read_string_at(jbuf, p, end_pos, nbuf).
+            ganai nlen <= 0 || nlen > 128 || .caddr .is_valid_node_id(nbuf, 0, nlen) != 1 gi
+                ok = 0.
+            fanmo ganai.
+            cnt = cnt + 1.
+            ganai cnt >= 8 gi
+                ok = 0.
+            fanmo ganai.
+            np = .cjson .scan_string(jbuf, p, end_pos).
+            ganai np < 0 gi
+                ok = 0.
+            fanmo ganai.
+            p = np.
+        fanmo ganai.
+        ganai done == 0 && ok == 1 && .cstr .byte_at(jbuf, p) != 34 && .cstr .byte_at(jbuf, p) != 93 && .cstr .byte_at(jbuf, p) != 44 gi
+            ok = 0.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(nbuf).
+    ganai done == 0 gi
+        xruti 0.
+    fanmo ganai.
+    xruti ok.
+fanmo fancu.
+
 girzu .

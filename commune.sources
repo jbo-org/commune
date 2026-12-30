@@ -17,9 +17,9 @@ packages/commune/rag_hierarchy.jbo
 packages/commune/instance_workspace.jbo
 packages/commune/sys.jbo
 packages/commune/str.jbo
+packages/commune/json_io.jbo
 packages/commune/address.jbo
 packages/commune/peer.jbo
-packages/commune/json_io.jbo
 packages/commune/fs_io.jbo
 packages/commune/http_client.jbo
 packages/commune/deepinfra_jbo.jbo

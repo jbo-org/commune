@@ -216,11 +216,7 @@ start_daemon() {
         if curl --noproxy '*' -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
             echo "Started communed for '$slug' (PID $pid) on http://127.0.0.1:$port"
             register_with_local_parent "$dir" "$slug" "$port"
-            (
-                umask 077
-                COMMUNE_INSTANCE_DIR="$dir" COMMUNE_REPO_ROOT="$REPO_ROOT" \
-                    python3 -B "$REPO_ROOT/src/api_handler.py" --publish-agent-definition
-            )
+            publish_agent_definition "$dir" "$slug"
             return 0
         fi
         sleep 0.1
@@ -229,6 +225,50 @@ start_daemon() {
     rm -f "$pid_file"
     echo "Failed to start communed for '$slug'. Check $log_file" >&2
     return 1
+}
+
+publish_agent_definition() {
+    local dir="$1" slug="$2"
+    [ -f "$dir/commune.json" ] || return 0
+    local node_id parent agent_source
+    node_id=$(jq -r --arg d "$slug" '.id // $d' "$dir/commune.json" 2>/dev/null || echo "$slug")
+    parent=$(jq -r '.parent // "self"' "$dir/commune.json" 2>/dev/null || echo "self")
+    agent_source=$(jq -r '.agent.source // ""' "$dir/commune.json" 2>/dev/null || echo "")
+    # Agentless nodes have nothing to publish.
+    [ -n "$agent_source" ] || return 0
+    if [ -z "$parent" ] || [ "$parent" = "self" ]; then
+        local out_dir="$dir/shared/agents"
+        local out_file="$out_dir/${node_id}.json"
+        mkdir -p "$out_dir" "$dir/data"
+        (
+            umask 077
+            flock -x 9
+            if [ ! -f "$out_file" ]; then
+                local soul="" inst="" pers="" sysp=""
+                [ -f "$dir/markdown/current/SOUL.md" ] && soul=$(cat "$dir/markdown/current/SOUL.md")
+                [ -f "$dir/markdown/current/INSTRUCTIONS.md" ] && inst=$(cat "$dir/markdown/current/INSTRUCTIONS.md")
+                [ -f "$dir/markdown/current/PERSONA.md" ] && pers=$(cat "$dir/markdown/current/PERSONA.md")
+                [ -f "$dir/markdown/current/SYSTEM_PROMPT.md" ] && sysp=$(cat "$dir/markdown/current/SYSTEM_PROMPT.md")
+                [ -z "$sysp" ] && sysp=$(jq -r '.agent.system_prompt // ""' "$dir/commune.json" 2>/dev/null || echo "")
+                local tmp
+                tmp=$(mktemp "$out_dir/.seed.XXXXXX")
+                jq -n \
+                    --arg node_id "$node_id" \
+                    --arg soul "$soul" \
+                    --arg instructions "$inst" \
+                    --arg persona "$pers" \
+                    --arg system_prompt "$sysp" \
+                    '{node_id: $node_id, documents: {soul: $soul, instructions: $instructions, persona: $persona, system_prompt: $system_prompt}}' > "$tmp" && \
+                    mv "$tmp" "$out_file" || rm -f "$tmp"
+            fi
+        ) 9>"$dir/data/agent-definitions.lock"
+        return 0
+    fi
+    (
+        umask 077
+        COMMUNE_INSTANCE_DIR="$dir" COMMUNE_REPO_ROOT="$REPO_ROOT" \
+            python3 -B "$REPO_ROOT/src/api_handler.py" --publish-agent-definition
+    )
 }
 
 register_with_local_parent() {

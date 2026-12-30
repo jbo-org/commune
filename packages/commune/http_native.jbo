@@ -1,0 +1,1573 @@
+# Native pure-JBO HTTP handler helpers for communed (outside the accept loop body).
+# Keeps src/commune_http.jbo well under the 256-statement loop-body limit.
+# Requires str.jbo, json_io.jbo, fs_io.jbo, core.jbo, address.jbo, sys.jbo, and socket/posix.jbo.
+
+girzu .cnative.
+
+# Send an HTTP/1.1 JSON response with Content-Length and Connection: close.
+fancu .send_json_resp(peer, status_line, body_ptr, body_len, nosignal) namcu gasnu
+    hdr = ffi_alloc(256).
+    seg = ffi_alloc(64).
+    hl = strlen(status_line).
+    ignored = memcpy(hdr, status_line, hl).
+    p_ct = "\r\nContent-Type: application/json\r\nContent-Length: ".
+    ignored = memcpy(seg, p_ct, strlen(p_ct)).
+    hl = hl + .cstr .copy_range(hdr, hl, seg, 0, strlen(p_ct)).
+    hl = hl + .cstr .write_uint(hdr, hl, body_len).
+    p_end = "\r\nConnection: close\r\n\r\n".
+    ignored = memcpy(seg, p_end, strlen(p_end)).
+    hl = hl + .cstr .copy_range(hdr, hl, seg, 0, strlen(p_end)).
+    sh = send(peer, hdr, hl, nosignal).
+    sb = send(peer, body_ptr, body_len, nosignal).
+    ffi_free(seg).
+    ffi_free(hdr).
+    xruti sb.
+fanmo fancu.
+
+# Send a static JSON string literal response.
+fancu .send_json_lit(peer, status_line, body_lit, nosignal) namcu gasnu
+    bl = strlen(body_lit).
+    buf = ffi_alloc(bl + 4).
+    ignored = memcpy(buf, body_lit, bl).
+    rc = .cnative .send_json_resp(peer, status_line, buf, bl, nosignal).
+    ffi_free(buf).
+    xruti rc.
+fanmo fancu.
+
+# Extract Content-Length from raw HTTP header bytes (copied into hbuf).
+fancu .parse_content_length(hbuf, lineend, headerend) namcu gasnu
+    clen = 0.
+    hcur = lineend + 2.
+    cabna headerend > 0 && hcur + 15 < headerend gasnu
+        c0 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur)).
+        c1 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 1)).
+        c2 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 2)).
+        c3 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 3)).
+        c4 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 4)).
+        c5 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 5)).
+        c6 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 6)).
+        c7 = .cstr .byte_at(hbuf, hcur + 7).
+        c8 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 8)).
+        c9 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 9)).
+        c10 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 10)).
+        c11 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 11)).
+        c12 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 12)).
+        c13 = .cstr .to_lower(.cstr .byte_at(hbuf, hcur + 13)).
+        c14 = .cstr .byte_at(hbuf, hcur + 14).
+        ganai c0 == 99 && c1 == 111 && c2 == 110 && c3 == 116 && c4 == 101 && c5 == 110 && c6 == 116 && c7 == 45 && c8 == 108 && c9 == 101 && c10 == 110 && c11 == 103 && c12 == 116 && c13 == 104 && c14 == 58 gi
+            vc = hcur + 15.
+            cabna vc < headerend && (.cstr .byte_at(hbuf, vc) == 32 || .cstr .byte_at(hbuf, vc) == 9) gasnu
+                vc = vc + 1.
+            fanmo cabna.
+            clen = 0.
+            cabna vc < headerend && .cstr .byte_at(hbuf, vc) >= 48 && .cstr .byte_at(hbuf, vc) <= 57 gasnu
+                clen = clen * 10 + (.cstr .byte_at(hbuf, vc) - 48).
+                vc = vc + 1.
+            fanmo cabna.
+        fanmo ganai.
+        cabna hcur < headerend && .cstr .byte_at(hbuf, hcur) != 10 gasnu
+            hcur = hcur + 1.
+        fanmo cabna.
+        hcur = hcur + 1.
+    fanmo cabna.
+    xruti clen.
+fanmo fancu.
+
+# Read remaining HTTP request body bytes from peer into out_buf.
+# Returns body length if complete, or -1 if incomplete/too large.
+fancu .read_body(msg_buf, total, headerend, lineend, peer, watch, chunk, out_buf, max_len) namcu gasnu
+    clen = .cnative .parse_content_length(msg_buf, lineend, headerend).
+    ganai headerend <= 0 || clen <= 0 || clen > max_len gi
+        xruti -1.
+    fanmo ganai.
+    blen = 0.
+    idx = headerend.
+    cabna idx < total && blen < clen gasnu
+        ignored = .cstr .set_byte(out_buf, blen, .cstr .byte_at(msg_buf, idx)).
+        blen = blen + 1.
+        idx = idx + 1.
+    fanmo cabna.
+    dl = time(null) + 5.
+    cabna blen < clen && time(null) < dl gasnu
+        br = .socket .readable(watch, peer, 1000).
+        ganai br <= 0 gi
+            dl = 0.
+        fanmo ganai.
+        ganai br > 0 gi
+            w = clen - blen.
+            ganai w > 1024 gi
+                w = 1024.
+            fanmo ganai.
+            bg = recv(peer, chunk, w, 0).
+            ganai bg <= 0 gi
+                dl = 0.
+            fanmo ganai.
+            ganai bg > 0 gi
+                ignored = .cstr .copy_range(out_buf, blen, chunk, 0, bg).
+                blen = blen + bg.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ganai blen != clen gi
+        xruti -1.
+    fanmo ganai.
+    xruti blen.
+fanmo fancu.
+
+# Append an audit entry to <workspace_path>/data/audit.json (when file < 32 KB).
+# Writes the generated audit ID into id_out and returns its length (> 0), or 0 if skipped/failed.
+fancu .append_audit(workspace_path, actor, a_len, action, act_len, target, t_len, outcome, o_len, id_out) namcu gasnu
+    ap = ffi_alloc(4096).
+    an = snprintf(ap, 4096, "%s/data/audit.json", workspace_path).
+    ab = ffi_alloc(32768).
+    al = 0.
+    ganai .cfs .exists(ap) == 1 gi
+        al = .cfs .read_all(ap, ab, 32000).
+        ganai al <= 0 || al >= 32000 gi
+            ffi_free(ab).
+            ffi_free(ap).
+            xruti 0.
+        fanmo ganai.
+    fanmo ganai.
+    now_s = time(null).
+    cnt = 0.
+    insert_pos = 1.
+    has_prev = 0.
+    ganai al > 0 gi
+        ws = .cjson .skip_ws(ab, 0, al).
+        ganai ws >= al || .cstr .byte_at(ab, ws) != 91 gi
+            ffi_free(ab).
+            ffi_free(ap).
+            xruti 0.
+        fanmo ganai.
+        cnt = .cjson .count_array(ab, ws, al).
+        # Find closing ']' from end.
+        ep = al - 1.
+        cabna ep > ws && .cstr .is_space(.cstr .byte_at(ab, ep)) == 1 gasnu
+            ep = ep - 1.
+        fanmo cabna.
+        ganai ep <= ws || .cstr .byte_at(ab, ep) != 93 gi
+            ffi_free(ab).
+            ffi_free(ap).
+            xruti 0.
+        fanmo ganai.
+        insert_pos = ep.
+        ganai cnt > 0 gi
+            has_prev = 1.
+        fanmo ganai.
+    fanmo ganai.
+    # Build audit ID: "aud_<ts*1000>_<cnt+1>"
+    il = 4.
+    ignored = memcpy(id_out, "aud_", 4).
+    il = il + .cstr .write_uint(id_out, il, now_s * 1000).
+    ignored = .cstr .set_byte(id_out, il, 95).
+    il = il + 1.
+    il = il + .cstr .write_uint(id_out, il, cnt + 1).
+    ignored = .cstr .set_byte(id_out, il, 0).
+
+    out = ffi_alloc(36864).
+    seg = ffi_alloc(128).
+    ol = 0.
+    ganai al > 0 gi
+        ol = .cstr .copy_range(out, 0, ab, 0, insert_pos).
+    fanmo ganai.
+    ganai al == 0 gi
+        ignored = .cstr .set_byte(out, 0, 91).
+        ol = 1.
+    fanmo ganai.
+    ganai has_prev == 1 gi
+        p_sep = ", ".
+        ignored = memcpy(seg, p_sep, 2).
+        ol = ol + .cstr .copy_range(out, ol, seg, 0, 2).
+    fanmo ganai.
+    p1 = "{\"id\": ".
+    ignored = memcpy(seg, p1, strlen(p1)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p1)).
+    ol = ol + .cjson .write_escaped_string(out, ol, id_out, il).
+    p2 = ", \"ts\": ".
+    ignored = memcpy(seg, p2, strlen(p2)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p2)).
+    ol = ol + .cstr .write_uint(out, ol, now_s).
+    p3 = ", \"actor\": ".
+    ignored = memcpy(seg, p3, strlen(p3)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p3)).
+    ol = ol + .cjson .write_escaped_string(out, ol, actor, a_len).
+    p4 = ", \"action\": ".
+    ignored = memcpy(seg, p4, strlen(p4)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p4)).
+    ol = ol + .cjson .write_escaped_string(out, ol, action, act_len).
+    p5 = ", \"target\": ".
+    ignored = memcpy(seg, p5, strlen(p5)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p5)).
+    ol = ol + .cjson .write_escaped_string(out, ol, target, t_len).
+    p6 = ", \"outcome\": ".
+    ignored = memcpy(seg, p6, strlen(p6)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p6)).
+    ol = ol + .cjson .write_escaped_string(out, ol, outcome, o_len).
+    p7 = ", \"details\": {}}]".
+    ignored = memcpy(seg, p7, strlen(p7)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p7)).
+
+    wr = .cfs .write_all(ap, out, ol).
+    ffi_free(seg).
+    ffi_free(out).
+    ffi_free(ab).
+    ffi_free(ap).
+    ganai wr != ol gi
+        xruti 0.
+    fanmo ganai.
+    xruti il.
+fanmo fancu.
+
+# Route 38: POST /api/tools/exec (fs.read with .ccore .eval_perm_list).
+# Returns 1 if handled, 0 to fall back.
+fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    ganai blen <= 0 || .cstr .byte_at(bbuf, .cjson .skip_ws(bbuf, 0, blen)) != 123 gi
+        xruti 0.
+    fanmo ganai.
+    kb = ffi_alloc(32).
+    tb = ffi_alloc(128).
+    seg = ffi_alloc(128).
+    handled = 0.
+
+    ignored = memcpy(kb, "approval_id", 11).
+    aidp = .cjson .find_key(bbuf, 0, blen, kb, 11).
+    ganai aidp >= 0 && .cstr .byte_at(bbuf, aidp) == 34 gi
+        al = .cjson .read_string_at(bbuf, aidp, blen, tb).
+        ganai al > 0 gi
+            ffi_free(seg).
+            ffi_free(tb).
+            ffi_free(kb).
+            xruti 0.
+        fanmo ganai.
+    fanmo ganai.
+
+    is_fsr = 0.
+    is_fsw = 0.
+    is_jrun = 0.
+    is_spr = 0.
+    ignored = memcpy(kb, "tool", 4).
+    tp = .cjson .find_key(bbuf, 0, blen, kb, 4).
+    ganai tp >= 0 && .cstr .byte_at(bbuf, tp) == 34 gi
+        tl = .cjson .read_string_at(bbuf, tp, blen, tb).
+        ignored = memcpy(seg, "fs.read", 7).
+        ganai tl == 7 && .cstr .buf_eq_range(tb, 0, seg, 0, 7) == 1 gi
+            is_fsr = 1.
+        fanmo ganai.
+        ignored = memcpy(seg, "fs.write", 8).
+        ganai tl == 8 && .cstr .buf_eq_range(tb, 0, seg, 0, 8) == 1 gi
+            is_fsw = 1.
+        fanmo ganai.
+        ignored = memcpy(seg, "jbo.run", 7).
+        ganai tl == 7 && .cstr .buf_eq_range(tb, 0, seg, 0, 7) == 1 gi
+            is_jrun = 1.
+        fanmo ganai.
+        ignored = memcpy(seg, "scratchpad.read", 15).
+        ganai tl == 15 && .cstr .buf_eq_range(tb, 0, seg, 0, 15) == 1 gi
+            is_spr = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ganai is_fsw == 1 || is_jrun == 1 gi
+        # Handle fs.write / jbo.run permission deny (403 + audit_id) directly in pure JBO.
+        fsw_path = ffi_alloc(1024).
+        fsw_plen = 0.
+        ignored = memcpy(kb, "args", 4).
+        argp_w = .cjson .find_key(bbuf, 0, blen, kb, 4).
+        ganai argp_w >= 0 && .cstr .byte_at(bbuf, argp_w) == 123 gi
+            ignored = memcpy(kb, "path", 4).
+            pp_w = .cjson .find_key(bbuf, argp_w, blen, kb, 4).
+            ganai pp_w >= 0 && .cstr .byte_at(bbuf, pp_w) == 34 gi
+                rp_w = .cjson .read_string_at(bbuf, pp_w, blen, fsw_path).
+                ganai rp_w > 0 && rp_w < 900 gi
+                    ps_w = .cstr .trim_start(fsw_path, 0, rp_w).
+                    pe_w = .cstr .trim_end(fsw_path, ps_w, rp_w).
+                    fsw_plen = pe_w - ps_w.
+                    ganai ps_w > 0 && fsw_plen > 0 gi
+                        ignored = .cstr .copy_range(fsw_path, 0, fsw_path, ps_w, fsw_plen).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ganai fsw_plen > 0 gi
+            cfgp_w = ffi_alloc(4096).
+            cn_w = snprintf(cfgp_w, 4096, "%s/commune.json", workspace_path).
+            cfgb_w = ffi_alloc(16384).
+            clf_w = .cfs .read_all(cfgp_w, cfgb_w, 16383).
+            ffi_free(cfgp_w).
+            perm_w = 0.
+            has_app_w = 0.
+            tcap_w = "fs.write".
+            tcap_lw = 8.
+            ganai is_jrun == 1 gi
+                tcap_w = "jbo.run".
+                tcap_lw = 7.
+            fanmo ganai.
+            ganai clf_w > 0 && clf_w < 16383 gi
+                ignored = memcpy(kb, "agent", 5).
+                agp_w = .cjson .find_key(cfgb_w, 0, clf_w, kb, 5).
+                ganai agp_w >= 0 && .cstr .byte_at(cfgb_w, agp_w) == 123 gi
+                    ignored = memcpy(kb, "require_approval", 16).
+                    ganai .cjson .find_key(cfgb_w, agp_w, clf_w, kb, 16) >= 0 gi
+                        has_app_w = 1.
+                    fanmo ganai.
+                    ignored = memcpy(kb, "approvals", 9).
+                    ganai .cjson .find_key(cfgb_w, agp_w, clf_w, kb, 9) >= 0 gi
+                        has_app_w = 1.
+                    fanmo ganai.
+                    ignored = memcpy(kb, "permissions", 11).
+                    pmp_w = .cjson .find_key(cfgb_w, agp_w, clf_w, kb, 11).
+                    ganai pmp_w >= 0 && .cstr .byte_at(cfgb_w, pmp_w) == 91 gi
+                        ignored = memcpy(seg, tcap_w, tcap_lw).
+                        perm_w = .ccore .eval_perm_list(cfgb_w, pmp_w, clf_w, seg, tcap_lw, fsw_path, fsw_plen).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+            ffi_free(cfgb_w).
+            ganai has_app_w == 0 && perm_w <= 0 gi
+                aid_w = ffi_alloc(64).
+                act_w = ffi_alloc(32).
+                outc_w = ffi_alloc(32).
+                usr_w = ffi_alloc(16).
+                ignored = memcpy(usr_w, "user", 4).
+                ignored = memcpy(act_w, tcap_w, tcap_lw).
+                ignored = memcpy(outc_w, "denied", 6).
+                aud_lw = .cnative .append_audit(workspace_path, usr_w, 4, act_w, tcap_lw, fsw_path, fsw_plen, outc_w, 6, aid_w).
+                ffi_free(usr_w).
+                ffi_free(outc_w).
+                ffi_free(act_w).
+                out = ffi_alloc(2048).
+                p_a = "{\"ok\": false, \"error\": \"Permission denied for ".
+                ol = strlen(p_a).
+                ignored = memcpy(out, p_a, ol).
+                ignored = memcpy(seg, tcap_w, tcap_lw).
+                ol = ol + .cstr .copy_range(out, ol, seg, 0, tcap_lw).
+                ignored = .cstr .set_byte(out, ol, 58).
+                ol = ol + 1.
+                esc = ffi_alloc(1200).
+                el = .cjson .write_escaped_string(esc, 0, fsw_path, fsw_plen).
+                ganai el >= 2 gi
+                    ol = ol + .cstr .copy_range(out, ol, esc, 1, el - 2).
+                fanmo ganai.
+                ffi_free(esc).
+                r_str = " (denied_by_default)\"".
+                ganai perm_w == -1 gi
+                    r_str = " (denied_by_explicit_rule)\"".
+                fanmo ganai.
+                ignored = memcpy(seg, r_str, strlen(r_str)).
+                ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(r_str)).
+                ganai aud_lw > 0 gi
+                    p_au = ", \"audit_id\": ".
+                    ignored = memcpy(seg, p_au, strlen(p_au)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_au)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, aid_w, aud_lw).
+                fanmo ganai.
+                ffi_free(aid_w).
+                ignored = .cstr .set_byte(out, ol, 125).
+                ol = ol + 1.
+                ignored = .cnative .send_json_resp(peer, "HTTP/1.1 403 Forbidden", out, ol, nosignal).
+                ffi_free(out).
+                handled = 1.
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(fsw_path).
+        ffi_free(seg).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti handled.
+    fanmo ganai.
+    ganai is_spr == 1 gi
+        # Handle local scratchpad.read directly in pure JBO when allowed by agent.permissions.
+        sp_scope_ok = 1.
+        ignored = memcpy(kb, "args", 4).
+        argp_sp = .cjson .find_key(bbuf, 0, blen, kb, 4).
+        ganai argp_sp >= 0 && .cstr .byte_at(bbuf, argp_sp) == 123 gi
+            ignored = memcpy(kb, "scope", 5).
+            scp_p = .cjson .find_key(bbuf, argp_sp, blen, kb, 5).
+            ganai scp_p >= 0 && .cstr .byte_at(bbuf, scp_p) == 34 gi
+                scl = .cjson .read_string_at(bbuf, scp_p, blen, tb).
+                ignored = memcpy(seg, "local", 5).
+                ganai scl != 5 || .cstr .buf_eq_range(tb, 0, seg, 0, 5) == 0 gi
+                    sp_scope_ok = 0.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ganai sp_scope_ok == 1 gi
+            cfgp_sp = ffi_alloc(4096).
+            cn_sp = snprintf(cfgp_sp, 4096, "%s/commune.json", workspace_path).
+            cfgb_sp = ffi_alloc(16384).
+            clf_sp = .cfs .read_all(cfgp_sp, cfgb_sp, 16383).
+            ffi_free(cfgp_sp).
+            perm_sp = 0.
+            has_app_sp = 0.
+            nid_sp = ffi_alloc(128).
+            nlen_sp = 0.
+            ganai clf_sp > 0 && clf_sp < 16383 gi
+                ignored = memcpy(kb, "node_id", 7).
+                np_sp = .cjson .find_key(cfgb_sp, 0, clf_sp, kb, 7).
+                ganai np_sp >= 0 && .cstr .byte_at(cfgb_sp, np_sp) == 34 gi
+                    nlen_sp = .cjson .read_string_at(cfgb_sp, np_sp, clf_sp, nid_sp).
+                fanmo ganai.
+                ignored = memcpy(kb, "agent", 5).
+                agp_sp = .cjson .find_key(cfgb_sp, 0, clf_sp, kb, 5).
+                ganai agp_sp >= 0 && .cstr .byte_at(cfgb_sp, agp_sp) == 123 gi
+                    ignored = memcpy(kb, "require_approval", 16).
+                    ganai .cjson .find_key(cfgb_sp, agp_sp, clf_sp, kb, 16) >= 0 gi
+                        has_app_sp = 1.
+                    fanmo ganai.
+                    ignored = memcpy(kb, "approvals", 9).
+                    ganai .cjson .find_key(cfgb_sp, agp_sp, clf_sp, kb, 9) >= 0 gi
+                        has_app_sp = 1.
+                    fanmo ganai.
+                    ignored = memcpy(kb, "permissions", 11).
+                    pmp_sp = .cjson .find_key(cfgb_sp, agp_sp, clf_sp, kb, 11).
+                    ganai pmp_sp >= 0 && .cstr .byte_at(cfgb_sp, pmp_sp) == 91 gi
+                        ignored = memcpy(seg, "scratchpad.read", 15).
+                        ignored = memcpy(tb, "local", 5).
+                        perm_sp = .ccore .eval_perm_list(cfgb_sp, pmp_sp, clf_sp, seg, 15, tb, 5).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+            ffi_free(cfgb_sp).
+            ganai has_app_sp == 0 && perm_sp == 1 && nlen_sp > 0 gi
+                sp_p = ffi_alloc(4096).
+                sp_n = snprintf(sp_p, 4096, "%s/scratchpad.md", workspace_path).
+                sp_cnt = ffi_alloc(16384).
+                sp_cl = .cfs .read_all(sp_p, sp_cnt, 16000).
+                ganai sp_cl < 0 gi
+                    sp_cl = 0.
+                fanmo ganai.
+                sm_n = snprintf(sp_p, 4096, "%s/data/scratchpad_meta.json", workspace_path).
+                sm_b = ffi_alloc(4096).
+                sm_l = .cfs .read_all(sp_p, sm_b, 4095).
+                ffi_free(sp_p).
+                rev_sp = 0.
+                ganai sm_l > 0 gi
+                    ignored = memcpy(kb, "revision", 8).
+                    rp_sp = .cjson .find_key(sm_b, 0, sm_l, kb, 8).
+                    ganai rp_sp >= 0 gi
+                        rev_sp = .cjson .read_int_at(sm_b, rp_sp, sm_l).
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(sm_b).
+                ganai sp_cl < 16000 gi
+                    out = ffi_alloc(36000).
+                    p_a = "{\"ok\": true, \"instance\": ".
+                    ol = strlen(p_a).
+                    ignored = memcpy(out, p_a, ol).
+                    ol = ol + .cjson .write_escaped_string(out, ol, nid_sp, nlen_sp).
+                    p_b = ", \"revision\": ".
+                    ignored = memcpy(seg, p_b, strlen(p_b)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+                    ol = ol + .cstr .write_uint(out, ol, rev_sp).
+                    p_c = ", \"content\": ".
+                    ignored = memcpy(seg, p_c, strlen(p_c)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_c)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, sp_cnt, sp_cl).
+                    ignored = .cstr .set_byte(out, ol, 125).
+                    ol = ol + 1.
+                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                    ffi_free(out).
+                    handled = 1.
+                fanmo ganai.
+                ffi_free(sp_cnt).
+            fanmo ganai.
+            ffi_free(nid_sp).
+        fanmo ganai.
+        ffi_free(seg).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti handled.
+    fanmo ganai.
+    ganai is_fsr == 0 gi
+        ffi_free(seg).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+
+    path_buf = ffi_alloc(1024).
+    plen = 0.
+    ignored = memcpy(kb, "args", 4).
+    argp = .cjson .find_key(bbuf, 0, blen, kb, 4).
+    ganai argp >= 0 && .cstr .byte_at(bbuf, argp) == 123 gi
+        ignored = memcpy(kb, "path", 4).
+        pp = .cjson .find_key(bbuf, argp, blen, kb, 4).
+        ganai pp >= 0 && .cstr .byte_at(bbuf, pp) == 34 gi
+            rp = .cjson .read_string_at(bbuf, pp, blen, path_buf).
+            ganai rp > 0 && rp < 900 gi
+                ps = .cstr .trim_start(path_buf, 0, rp).
+                pe = .cstr .trim_end(path_buf, ps, rp).
+                plen = pe - ps.
+                ganai ps > 0 && plen > 0 gi
+                    ignored = .cstr .copy_range(path_buf, 0, path_buf, ps, plen).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai plen == 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"Argument 'path' is required\"}", nosignal).
+        ffi_free(path_buf).
+        ffi_free(seg).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti 1.
+    fanmo ganai.
+
+    safe_rel = .cstr .byte_at(path_buf, 0) != 47 && .cstr .byte_at(path_buf, 0) != 126.
+    ganai safe_rel == 1 && plen >= 2 && .cstr .byte_at(path_buf, 0) == 46 && .cstr .byte_at(path_buf, 1) == 46 gi
+        safe_rel = 0.
+    fanmo ganai.
+
+    cfgp = ffi_alloc(4096).
+    cn = snprintf(cfgp, 4096, "%s/commune.json", workspace_path).
+    cfgb = ffi_alloc(16384).
+    cl_f = .cfs .read_all(cfgp, cfgb, 16383).
+    ffi_free(cfgp).
+    perm_ev = 0.
+    has_app = 0.
+    ganai cl_f > 0 && cl_f < 16383 gi
+        ignored = memcpy(kb, "agent", 5).
+        agp = .cjson .find_key(cfgb, 0, cl_f, kb, 5).
+        ganai agp >= 0 && .cstr .byte_at(cfgb, agp) == 123 gi
+            ignored = memcpy(kb, "require_approval", 16).
+            ganai .cjson .find_key(cfgb, agp, cl_f, kb, 16) >= 0 gi
+                has_app = 1.
+            fanmo ganai.
+            ignored = memcpy(kb, "approvals", 9).
+            ganai .cjson .find_key(cfgb, agp, cl_f, kb, 9) >= 0 gi
+                has_app = 1.
+            fanmo ganai.
+            ignored = memcpy(kb, "permissions", 11).
+            pmp = .cjson .find_key(cfgb, agp, cl_f, kb, 11).
+            ganai pmp >= 0 && .cstr .byte_at(cfgb, pmp) == 91 gi
+                ignored = memcpy(seg, "fs.read", 7).
+                perm_ev = .ccore .eval_perm_list(cfgb, pmp, cl_f, seg, 7, path_buf, plen).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfgb).
+
+    ganai safe_rel == 1 && has_app == 0 && perm_ev == 1 gi
+        repo = getenv("COMMUNE_REPO_ROOT").
+        ganai repo != 0 gi
+            fp = ffi_alloc(4096).
+            fn = snprintf(fp, 4096, "%s/", repo).
+            ganai fn > 0 && fn + plen < 4090 gi
+                ignored = .cstr .copy_range(fp, fn, path_buf, 0, plen).
+                flen = fn + plen.
+                ignored = .cstr .set_byte(fp, flen, 0).
+                ganai .cfs .exists(fp) == 1 && .cfs .is_dir(fp) == 0 gi
+                    fbuf = ffi_alloc(16384).
+                    got = .cfs .read_all(fp, fbuf, 16000).
+                    ganai got >= 0 && got < 16000 gi
+                        aid_o = ffi_alloc(64).
+                        act_b = ffi_alloc(32).
+                        outc_b = ffi_alloc(32).
+                        usr_b = ffi_alloc(16).
+                        ignored = memcpy(usr_b, "user", 4).
+                        ignored = memcpy(act_b, "fs.read", 7).
+                        ignored = memcpy(outc_b, "executed", 8).
+                        aud_l = .cnative .append_audit(workspace_path, usr_b, 4, act_b, 7, fp, flen, outc_b, 8, aid_o).
+                        ffi_free(usr_b).
+                        ffi_free(outc_b).
+                        ffi_free(act_b).
+                        out = ffi_alloc(36000).
+                        p_a = "{\"ok\": true, \"path\": ".
+                        ol = strlen(p_a).
+                        ignored = memcpy(out, p_a, ol).
+                        ol = ol + .cjson .write_escaped_string(out, ol, fp, flen).
+                        p_b = ", \"content\": ".
+                        ignored = memcpy(seg, p_b, strlen(p_b)).
+                        ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+                        ol = ol + .cjson .write_escaped_string(out, ol, fbuf, got).
+                        ganai aud_l > 0 gi
+                            p_au = ", \"audit_id\": ".
+                            ignored = memcpy(seg, p_au, strlen(p_au)).
+                            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_au)).
+                            ol = ol + .cjson .write_escaped_string(out, ol, aid_o, aud_l).
+                        fanmo ganai.
+                        ffi_free(aid_o).
+                        ignored = .cstr .set_byte(out, ol, 125).
+                        ol = ol + 1.
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                        ffi_free(out).
+                        handled = 1.
+                    fanmo ganai.
+                    ffi_free(fbuf).
+                fanmo ganai.
+                ganai handled == 0 && .cfs .exists(fp) == 0 gi
+                    out = ffi_alloc(4608).
+                    p_a = "{\"ok\": false, \"error\": \"File not found: ".
+                    ol = strlen(p_a).
+                    ignored = memcpy(out, p_a, ol).
+                    esc = ffi_alloc(4200).
+                    el = .cjson .write_escaped_string(esc, 0, fp, flen).
+                    ganai el >= 2 gi
+                        ol = ol + .cstr .copy_range(out, ol, esc, 1, el - 2).
+                    fanmo ganai.
+                    ffi_free(esc).
+                    p_b = "\"}".
+                    ignored = memcpy(seg, p_b, 2).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, 2).
+                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 404 Not Found", out, ol, nosignal).
+                    ffi_free(out).
+                    handled = 1.
+                fanmo ganai.
+            fanmo ganai.
+            ffi_free(fp).
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai handled == 0 && has_app == 0 && (perm_ev == -1 || (safe_rel == 1 && perm_ev == 0)) gi
+        aid_o = ffi_alloc(64).
+        act_b = ffi_alloc(32).
+        outc_b = ffi_alloc(32).
+        usr_b = ffi_alloc(16).
+        ignored = memcpy(usr_b, "user", 4).
+        ignored = memcpy(act_b, "fs.read", 7).
+        ignored = memcpy(outc_b, "denied", 6).
+        aud_l = .cnative .append_audit(workspace_path, usr_b, 4, act_b, 7, path_buf, plen, outc_b, 6, aid_o).
+        ffi_free(usr_b).
+        ffi_free(outc_b).
+        ffi_free(act_b).
+        out = ffi_alloc(2048).
+        p_a = "{\"ok\": false, \"error\": \"Permission denied for fs.read:".
+        ol = strlen(p_a).
+        ignored = memcpy(out, p_a, ol).
+        esc = ffi_alloc(1200).
+        el = .cjson .write_escaped_string(esc, 0, path_buf, plen).
+        ganai el >= 2 gi
+            ol = ol + .cstr .copy_range(out, ol, esc, 1, el - 2).
+        fanmo ganai.
+        ffi_free(esc).
+        r_str = " (denied_by_default)\"".
+        ganai perm_ev == -1 gi
+            r_str = " (denied_by_explicit_rule)\"".
+        fanmo ganai.
+        ignored = memcpy(seg, r_str, strlen(r_str)).
+        ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(r_str)).
+        ganai aud_l > 0 gi
+            p_au = ", \"audit_id\": ".
+            ignored = memcpy(seg, p_au, strlen(p_au)).
+            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_au)).
+            ol = ol + .cjson .write_escaped_string(out, ol, aid_o, aud_l).
+        fanmo ganai.
+        ffi_free(aid_o).
+        ignored = .cstr .set_byte(out, ol, 125).
+        ol = ol + 1.
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 403 Forbidden", out, ol, nosignal).
+        ffi_free(out).
+        handled = 1.
+    fanmo ganai.
+
+    ffi_free(path_buf).
+    ffi_free(seg).
+    ffi_free(tb).
+    ffi_free(kb).
+    xruti handled.
+fanmo fancu.
+
+# Route 39: POST /api/tickets (create permission/validation 403/400 + missing ticket 404).
+fancu .handle_tickets_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    ganai blen <= 0 || .cstr .byte_at(bbuf, .cjson .skip_ws(bbuf, 0, blen)) != 123 gi
+        xruti 0.
+    fanmo ganai.
+    kb = ffi_alloc(32).
+    act = ffi_alloc(64).
+    fname = ffi_alloc(256).
+    title = ffi_alloc(256).
+    seg = ffi_alloc(128).
+    ignored = memcpy(act, "upsert", 6).
+    act_len = 6.
+    f_len = 0.
+    t_len = 0.
+    ignored = memcpy(kb, "action", 6).
+    ap = .cjson .find_key(bbuf, 0, blen, kb, 6).
+    ganai ap >= 0 && .cstr .byte_at(bbuf, ap) == 34 gi
+        ra = .cjson .read_string_at(bbuf, ap, blen, act).
+        ganai ra > 0 && ra < 60 gi
+            ignored = .cstr .copy_lower(act, 0, act, 0, ra).
+            act_len = ra.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = memcpy(kb, "filename", 8).
+    fp = .cjson .find_key(bbuf, 0, blen, kb, 8).
+    ganai fp >= 0 && .cstr .byte_at(bbuf, fp) == 34 gi
+        rf = .cjson .read_string_at(bbuf, fp, blen, fname).
+        ganai rf > 0 && rf < 240 gi
+            fs = .cstr .trim_start(fname, 0, rf).
+            fe = .cstr .trim_end(fname, fs, rf).
+            f_len = fe - fs.
+            ganai fs > 0 && f_len > 0 gi
+                ignored = .cstr .copy_range(fname, 0, fname, fs, f_len).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = memcpy(kb, "title", 5).
+    tp = .cjson .find_key(bbuf, 0, blen, kb, 5).
+    ganai tp >= 0 && .cstr .byte_at(bbuf, tp) == 34 gi
+        rt = .cjson .read_string_at(bbuf, tp, blen, title).
+        ganai rt > 0 && rt < 240 gi
+            ts = .cstr .trim_start(title, 0, rt).
+            te = .cstr .trim_end(title, ts, rt).
+            t_len = te - ts.
+        fanmo ganai.
+    fanmo ganai.
+
+    ignored = memcpy(seg, "create", 6).
+    is_create = act_len == 6 && .cstr .buf_eq_range(act, 0, seg, 0, 6) == 1.
+    ignored = memcpy(seg, "make_next", 9).
+    is_mn = act_len == 9 && .cstr .buf_eq_range(act, 0, seg, 0, 9) == 1.
+    ignored = memcpy(seg, "upsert", 6).
+    is_upsert = act_len == 6 && .cstr .buf_eq_range(act, 0, seg, 0, 6) == 1.
+
+    handled = 0.
+    ganai is_create == 1 || is_mn == 1 gi
+        # Check tickets.create permission when agent.permissions is non-empty.
+        cfgp = ffi_alloc(4096).
+        cn = snprintf(cfgp, 4096, "%s/commune.json", workspace_path).
+        cfgb = ffi_alloc(16384).
+        clf = .cfs .read_all(cfgp, cfgb, 16383).
+        ffi_free(cfgp).
+        perm_ok = 1.
+        ganai clf > 0 && clf < 16383 gi
+            ignored = memcpy(kb, "agent", 5).
+            agp = .cjson .find_key(cfgb, 0, clf, kb, 5).
+            ganai agp >= 0 && .cstr .byte_at(cfgb, agp) == 123 gi
+                ignored = memcpy(kb, "permissions", 11).
+                pmp = .cjson .find_key(cfgb, agp, clf, kb, 11).
+                ganai pmp >= 0 && .cstr .byte_at(cfgb, pmp) == 91 gi
+                    ganai .cjson .count_array(cfgb, pmp, clf) > 0 gi
+                        ignored = memcpy(seg, "tickets.create", 14).
+                        ignored = memcpy(title, "*", 1).
+                        ev = .ccore .eval_perm_list(cfgb, pmp, clf, seg, 14, title, 1).
+                        ganai ev <= 0 gi
+                            perm_ok = 0.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(cfgb).
+        ganai perm_ok == 0 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\": false, \"error\": \"Permission denied for tickets.create\"}", nosignal).
+            handled = 1.
+        fanmo ganai.
+        ganai handled == 0 && is_create == 1 && f_len == 0 && t_len == 0 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"filename or title required\"}", nosignal).
+            handled = 1.
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai handled == 0 && is_create == 0 && is_mn == 0 && is_upsert == 0 gi
+        # Non-create ticket actions require an existing Markdown ticket file.
+        safe_fn = f_len > 0 && .cstr .find_byte(fname, 0, f_len, 47) < 0 && .cstr .find_byte(fname, 0, f_len, 92) < 0.
+        ganai f_len == 0 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\": false, \"error\": \"Ticket '' not found\"}", nosignal).
+            handled = 1.
+        fanmo ganai.
+        ganai handled == 0 && safe_fn == 1 gi
+            repo = getenv("COMMUNE_REPO_ROOT").
+            ganai repo != 0 gi
+                tpath = ffi_alloc(4096).
+                tn = snprintf(tpath, 4096, "%s/tickets/", repo).
+                ganai tn > 0 && tn + f_len < 4090 gi
+                    ignored = .cstr .copy_range(tpath, tn, fname, 0, f_len).
+                    ignored = .cstr .set_byte(tpath, tn + f_len, 0).
+                    ganai .cfs .exists(tpath) == 0 gi
+                        out = ffi_alloc(512).
+                        p_a = "{\"ok\": false, \"error\": \"Ticket '".
+                        ol = strlen(p_a).
+                        ignored = memcpy(out, p_a, ol).
+                        esc = ffi_alloc(300).
+                        el = .cjson .write_escaped_string(esc, 0, fname, f_len).
+                        ganai el >= 2 gi
+                            ol = ol + .cstr .copy_range(out, ol, esc, 1, el - 2).
+                        fanmo ganai.
+                        ffi_free(esc).
+                        p_b = "' not found\"}".
+                        ignored = memcpy(seg, p_b, strlen(p_b)).
+                        ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 404 Not Found", out, ol, nosignal).
+                        ffi_free(out).
+                        handled = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(tpath).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    ffi_free(seg).
+    ffi_free(title).
+    ffi_free(fname).
+    ffi_free(act).
+    ffi_free(kb).
+    xruti handled.
+fanmo fancu.
+
+# Clear a session entry in <workspace_path>/memory.json (when < 16 KB) or create empty {"sessions":{}}.
+# Used by POST /api/session when clear_history=true and no message/mode is sent.
+fancu .handle_session_clear(peer, sid_buf, sid_len, workspace_path, nosignal) namcu gasnu
+    mp = ffi_alloc(4096).
+    mn = snprintf(mp, 4096, "%s/memory.json", workspace_path).
+    handled = 0.
+    ganai .cfs .exists(mp) == 0 gi
+        empty_m = "{\"sessions\": {}}".
+        eb = ffi_alloc(32).
+        ignored = memcpy(eb, empty_m, strlen(empty_m)).
+        wr = .cfs .write_all(mp, eb, strlen(empty_m)).
+        ffi_free(eb).
+        ganai wr == strlen(empty_m) gi
+            out = ffi_alloc(512).
+            seg = ffi_alloc(64).
+            p_a = "{\"ok\": true, \"session_id\": ".
+            ol = strlen(p_a).
+            ignored = memcpy(out, p_a, ol).
+            ol = ol + .cjson .write_escaped_string(out, ol, sid_buf, sid_len).
+            p_b = ", \"messages\": []}".
+            ignored = memcpy(seg, p_b, strlen(p_b)).
+            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+            ffi_free(seg).
+            ffi_free(out).
+            handled = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ganai handled == 0 gi
+        mb = ffi_alloc(16384).
+        ml = .cfs .read_all(mp, mb, 16383).
+        ganai ml > 0 && ml < 16383 gi
+            kb = ffi_alloc(16).
+            ignored = memcpy(kb, "sessions", 8).
+            sp = .cjson .find_key(mb, 0, ml, kb, 8).
+            ffi_free(kb).
+            ganai sp >= 0 && .cstr .byte_at(mb, sp) == 123 gi
+                vp = .cjson .find_key(mb, sp, ml, sid_buf, sid_len).
+                ganai vp < 0 gi
+                    # Session doesn't exist yet; nothing to clear.
+                    out = ffi_alloc(512).
+                    seg = ffi_alloc(64).
+                    p_a = "{\"ok\": true, \"session_id\": ".
+                    ol = strlen(p_a).
+                    ignored = memcpy(out, p_a, ol).
+                    ol = ol + .cjson .write_escaped_string(out, ol, sid_buf, sid_len).
+                    p_b = ", \"messages\": []}".
+                    ignored = memcpy(seg, p_b, strlen(p_b)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                    ffi_free(seg).
+                    ffi_free(out).
+                    handled = 1.
+                fanmo ganai.
+                ganai vp >= 0 && .cstr .byte_at(mb, vp) == 91 gi
+                    ve = .cjson .skip_value(mb, vp, ml).
+                    ganai ve > vp && ve <= ml gi
+                        out_m = ffi_alloc(16384).
+                        oml = .cstr .copy_range(out_m, 0, mb, 0, vp).
+                        ignored = .cstr .set_byte(out_m, oml, 91).
+                        ignored = .cstr .set_byte(out_m, oml + 1, 93).
+                        oml = oml + 2.
+                        oml = oml + .cstr .copy_range(out_m, oml, mb, ve, ml - ve).
+                        wr = .cfs .write_all(mp, out_m, oml).
+                        ffi_free(out_m).
+                        ganai wr == oml gi
+                            out = ffi_alloc(512).
+                            seg = ffi_alloc(64).
+                            p_a = "{\"ok\": true, \"session_id\": ".
+                            ol = strlen(p_a).
+                            ignored = memcpy(out, p_a, ol).
+                            ol = ol + .cjson .write_escaped_string(out, ol, sid_buf, sid_len).
+                            p_b = ", \"messages\": []}".
+                            ignored = memcpy(seg, p_b, strlen(p_b)).
+                            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+                            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                            ffi_free(seg).
+                            ffi_free(out).
+                            handled = 1.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(mb).
+    fanmo ganai.
+    ffi_free(mp).
+    xruti handled.
+fanmo fancu.
+
+# Extract a simple unencoded query parameter value from rline[sp1+1 .. sp2] into out_buf.
+# Returns value length (>= 0) or -1 if absent/encoded/too long.
+fancu .read_query_param(rline, sp1, sp2, key_ptr, key_len, out_buf, max_out) namcu gasnu
+    qpos = .cstr .find_byte(rline, sp1 + 1, sp2, 63).
+    ganai qpos < 0 gi
+        xruti -1.
+    fanmo ganai.
+    qcur = qpos + 1.
+    cabna qcur < sp2 gasnu
+        amp = .cstr .find_byte(rline, qcur, sp2, 38).
+        qend = sp2.
+        ganai amp >= 0 gi
+            qend = amp.
+        fanmo ganai.
+        ganai (qend - qcur) > key_len + 1 && .cstr .buf_eq_range(rline, qcur, key_ptr, 0, key_len) == 1 && .cstr .byte_at(rline, qcur + key_len) == 61 gi
+            vs = qcur + key_len + 1.
+            vl = qend - vs.
+            ganai vl >= 0 && vl < max_out && .cstr .find_byte(rline, vs, qend, 37) < 0 && .cstr .find_byte(rline, vs, qend, 43) < 0 gi
+                cl = .cstr .copy_range(out_buf, 0, rline, vs, vl).
+                ignored = .cstr .set_byte(out_buf, cl, 0).
+                xruti cl.
+            fanmo ganai.
+            xruti -1.
+        fanmo ganai.
+        qcur = qend + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Read a JSON string field from obj[obj_start .. obj_end) into out_buf. Returns length (>= 0) or 0 if missing.
+fancu .json_str_field(buf, obj_start, obj_end, key_lit, out_buf) namcu gasnu
+    kl = strlen(key_lit).
+    kb = ffi_alloc(kl + 4).
+    ignored = memcpy(kb, key_lit, kl).
+    vp = .cjson .find_key(buf, obj_start, obj_end, kb, kl).
+    ffi_free(kb).
+    ganai vp < 0 || .cstr .byte_at(buf, vp) != 34 gi
+        xruti 0.
+    fanmo ganai.
+    rl = .cjson .read_string_at(buf, vp, obj_end, out_buf).
+    ganai rl < 0 gi
+        xruti 0.
+    fanmo ganai.
+    xruti rl.
+fanmo fancu.
+
+# Export RAG collections/documents/chunks from rag_store.json to rag.sqlite using parameterized inserts.
+# Returns chunks_count (>= 0) on success, or -1 on failure.
+fancu .export_rag_sqlite(store_buf, store_len, db_path_ptr, is_raw) namcu gasnu
+    db_ptr = ffi_alloc(16).
+    rc = .csqlite .open(db_path_ptr, db_ptr).
+    ganai rc != 0 gi
+        ffi_free(db_ptr).
+        xruti -1.
+    fanmo ganai.
+    db = .csqlite .read_ptr(db_ptr).
+    ffi_free(db_ptr).
+    ganai .csqlite .init_rag_schema(db) != 1 gi
+        ignored = .csqlite .close(db).
+        xruti -1.
+    fanmo ganai.
+    ignored = .csqlite .exec(db, "BEGIN TRANSACTION;").
+    ignored = .csqlite .exec(db, "DELETE FROM collections;").
+    ignored = .csqlite .exec(db, "DELETE FROM documents;").
+    ignored = .csqlite .exec(db, "DELETE FROM chunks;").
+
+    kb = ffi_alloc(32).
+    b_id = ffi_alloc(1024).
+    b_col = ffi_alloc(1024).
+    b_doc = ffi_alloc(1024).
+    b_name = ffi_alloc(4096).
+    b_text = ffi_alloc(32768).
+    b_emb = ffi_alloc(16384).
+    ok = 1.
+
+    # 1. collections
+    ignored = memcpy(kb, "collections", 11).
+    arr_p = .cjson .find_key(store_buf, 0, store_len, kb, 11).
+    ganai arr_p >= 0 && .cstr .byte_at(store_buf, arr_p) == 91 gi
+        p = .cjson .skip_ws(store_buf, arr_p + 1, store_len).
+        done = 0.
+        cabna p < store_len && done == 0 && ok == 1 gasnu
+            p = .cjson .skip_ws(store_buf, p, store_len).
+            ganai p >= store_len || .cstr .byte_at(store_buf, p) == 93 gi
+                done = 1.
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(store_buf, p) == 44 gi
+                p = p + 1.
+                p = .cjson .skip_ws(store_buf, p, store_len).
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(store_buf, p) == 123 gi
+                oe = .cjson .skip_value(store_buf, p, store_len).
+                ganai oe <= p gi
+                    ok = 0.
+                fanmo ganai.
+                ganai ok == 1 gi
+                    l_id = .cnative .json_str_field(store_buf, p, oe, "id", b_id).
+                    l_nm = .cnative .json_str_field(store_buf, p, oe, "name", b_name).
+                    ganai .csqlite .insert_collection(db, b_id, l_id, b_name, l_nm) != 1 gi
+                        ok = 0.
+                    fanmo ganai.
+                fanmo ganai.
+                p = oe.
+            fanmo ganai.
+            ganai done == 0 && ok == 1 && .cstr .byte_at(store_buf, p) != 123 && .cstr .byte_at(store_buf, p) != 93 && .cstr .byte_at(store_buf, p) != 44 gi
+                np = .cjson .skip_value(store_buf, p, store_len).
+                ganai np <= p gi
+                    done = 1.
+                fanmo ganai.
+                p = np.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+
+    # 2. documents
+    ignored = memcpy(kb, "documents", 9).
+    arr_p = .cjson .find_key(store_buf, 0, store_len, kb, 9).
+    ganai ok == 1 && arr_p >= 0 && .cstr .byte_at(store_buf, arr_p) == 91 gi
+        p = .cjson .skip_ws(store_buf, arr_p + 1, store_len).
+        done = 0.
+        cabna p < store_len && done == 0 && ok == 1 gasnu
+            p = .cjson .skip_ws(store_buf, p, store_len).
+            ganai p >= store_len || .cstr .byte_at(store_buf, p) == 93 gi
+                done = 1.
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(store_buf, p) == 44 gi
+                p = p + 1.
+                p = .cjson .skip_ws(store_buf, p, store_len).
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(store_buf, p) == 123 gi
+                oe = .cjson .skip_value(store_buf, p, store_len).
+                ganai oe <= p gi
+                    ok = 0.
+                fanmo ganai.
+                ganai ok == 1 gi
+                    l_id = .cnative .json_str_field(store_buf, p, oe, "id", b_id).
+                    l_col = .cnative .json_str_field(store_buf, p, oe, "collection_id", b_col).
+                    l_ttl = .cnative .json_str_field(store_buf, p, oe, "title", b_name).
+                    l_cnt = .cnative .json_str_field(store_buf, p, oe, "content", b_text).
+                    ganai .csqlite .insert_document(db, b_id, l_id, b_col, l_col, b_name, l_ttl, b_text, l_cnt) != 1 gi
+                        ok = 0.
+                    fanmo ganai.
+                fanmo ganai.
+                p = oe.
+            fanmo ganai.
+            ganai done == 0 && ok == 1 && .cstr .byte_at(store_buf, p) != 123 && .cstr .byte_at(store_buf, p) != 93 && .cstr .byte_at(store_buf, p) != 44 gi
+                np = .cjson .skip_value(store_buf, p, store_len).
+                ganai np <= p gi
+                    done = 1.
+                fanmo ganai.
+                p = np.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+
+    # 3. chunks
+    chunks_count = 0.
+    ignored = memcpy(kb, "chunks", 6).
+    arr_p = .cjson .find_key(store_buf, 0, store_len, kb, 6).
+    ganai ok == 1 && arr_p >= 0 && .cstr .byte_at(store_buf, arr_p) == 91 gi
+        p = .cjson .skip_ws(store_buf, arr_p + 1, store_len).
+        done = 0.
+        cabna p < store_len && done == 0 && ok == 1 gasnu
+            p = .cjson .skip_ws(store_buf, p, store_len).
+            ganai p >= store_len || .cstr .byte_at(store_buf, p) == 93 gi
+                done = 1.
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(store_buf, p) == 44 gi
+                p = p + 1.
+                p = .cjson .skip_ws(store_buf, p, store_len).
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(store_buf, p) == 123 gi
+                oe = .cjson .skip_value(store_buf, p, store_len).
+                ganai oe <= p gi
+                    ok = 0.
+                fanmo ganai.
+                ganai ok == 1 gi
+                    l_id = .cnative .json_str_field(store_buf, p, oe, "id", b_id).
+                    l_doc = .cnative .json_str_field(store_buf, p, oe, "doc_id", b_doc).
+                    l_col = .cnative .json_str_field(store_buf, p, oe, "collection_id", b_col).
+                    l_ttl = .cnative .json_str_field(store_buf, p, oe, "title", b_name).
+                    l_txt = .cnative .json_str_field(store_buf, p, oe, "text", b_text).
+                    l_emb = 0.
+                    ganai is_raw == 0 gi
+                        ek = ffi_alloc(16).
+                        ignored = memcpy(ek, "embedding", 9).
+                        ep = .cjson .find_key(store_buf, p, oe, ek, 9).
+                        ffi_free(ek).
+                        ganai ep >= 0 gi
+                            ee = .cjson .skip_value(store_buf, ep, oe).
+                            el = ee - ep.
+                            ganai el > 0 && el < 16380 gi
+                                l_emb = .cstr .copy_range(b_emb, 0, store_buf, ep, el).
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai .csqlite .insert_chunk(db, b_id, l_id, b_doc, l_doc, b_col, l_col, b_name, l_ttl, b_text, l_txt, b_emb, l_emb) == 1 gi
+                        chunks_count = chunks_count + 1.
+                    fanmo ganai.
+                    ganai ok == 1 && l_id == 0 && l_txt == 0 gi
+                        ok = 0.
+                    fanmo ganai.
+                fanmo ganai.
+                p = oe.
+            fanmo ganai.
+            ganai done == 0 && ok == 1 && .cstr .byte_at(store_buf, p) != 123 && .cstr .byte_at(store_buf, p) != 93 && .cstr .byte_at(store_buf, p) != 44 gi
+                np = .cjson .skip_value(store_buf, p, store_len).
+                ganai np <= p gi
+                    done = 1.
+                fanmo ganai.
+                p = np.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+
+    ganai ok == 1 gi
+        ignored = .csqlite .exec(db, "COMMIT;").
+    fanmo ganai.
+    ganai ok == 0 gi
+        ignored = .csqlite .exec(db, "ROLLBACK;").
+    fanmo ganai.
+    ignored = .csqlite .close(db).
+
+    ffi_free(b_emb).
+    ffi_free(b_text).
+    ffi_free(b_name).
+    ffi_free(b_doc).
+    ffi_free(b_col).
+    ffi_free(b_id).
+    ffi_free(kb).
+
+    ganai ok == 1 gi
+        xruti chunks_count.
+    fanmo ganai.
+    xruti -1.
+fanmo fancu.
+
+# Copy rag_store.json into out_buf while stripping "embedding" fields from objects inside "chunks".
+# Returns written byte length (>= 0) or -1 if malformed / overflow.
+fancu .strip_chunks_embeddings(store_buf, store_len, out_buf, max_out) namcu gasnu
+    kb = ffi_alloc(16).
+    ek = ffi_alloc(16).
+    ignored = memcpy(kb, "chunks", 6).
+    ignored = memcpy(ek, "embedding", 9).
+    arr_p = .cjson .find_key(store_buf, 0, store_len, kb, 6).
+    ffi_free(kb).
+    ganai arr_p < 0 || .cstr .byte_at(store_buf, arr_p) != 91 gi
+        ffi_free(ek).
+        ganai store_len >= max_out gi
+            xruti -1.
+        fanmo ganai.
+        xruti .cstr .copy_range(out_buf, 0, store_buf, 0, store_len).
+    fanmo ganai.
+    arr_end = .cjson .skip_value(store_buf, arr_p, store_len).
+    ganai arr_end <= arr_p || arr_end > store_len gi
+        ffi_free(ek).
+        xruti -1.
+    fanmo ganai.
+
+    # Copy prefix up to and including '['
+    ol = .cstr .copy_range(out_buf, 0, store_buf, 0, arr_p + 1).
+    p = .cjson .skip_ws(store_buf, arr_p + 1, arr_end - 1).
+    first_item = 1.
+    ok = 1.
+    done = 0.
+    cabna p < arr_end - 1 && done == 0 && ok == 1 gasnu
+        p = .cjson .skip_ws(store_buf, p, arr_end - 1).
+        ganai p >= arr_end - 1 || .cstr .byte_at(store_buf, p) == 93 gi
+            done = 1.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(store_buf, p) == 44 gi
+            p = p + 1.
+            p = .cjson .skip_ws(store_buf, p, arr_end - 1).
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(store_buf, p) == 123 gi
+            oe = .cjson .skip_value(store_buf, p, arr_end - 1).
+            ganai oe <= p || oe > arr_end - 1 gi
+                ok = 0.
+            fanmo ganai.
+            ganai ok == 1 gi
+                ganai first_item == 0 && ol + 2 < max_out gi
+                    ignored = .cstr .set_byte(out_buf, ol, 44).
+                    ignored = .cstr .set_byte(out_buf, ol + 1, 32).
+                    ol = ol + 2.
+                fanmo ganai.
+                first_item = 0.
+                ignored = .cstr .set_byte(out_buf, ol, 123).
+                ol = ol + 1.
+                fp = .cjson .skip_ws(store_buf, p + 1, oe - 1).
+                first_f = 1.
+                fdone = 0.
+                kbuf = ffi_alloc(128).
+                cabna fp < oe - 1 && fdone == 0 && ok == 1 gasnu
+                    fp = .cjson .skip_ws(store_buf, fp, oe - 1).
+                    ganai fp >= oe - 1 || .cstr .byte_at(store_buf, fp) == 125 gi
+                        fdone = 1.
+                    fanmo ganai.
+                    ganai fdone == 0 && .cstr .byte_at(store_buf, fp) == 44 gi
+                        fp = fp + 1.
+                        fp = .cjson .skip_ws(store_buf, fp, oe - 1).
+                    fanmo ganai.
+                    ganai fdone == 0 && .cstr .byte_at(store_buf, fp) == 34 gi
+                        k_start = fp.
+                        k_end = .cjson .scan_string(store_buf, fp, oe - 1).
+                        ganai k_end <= k_start gi
+                            ok = 0.
+                        fanmo ganai.
+                        kl = 0.
+                        ganai ok == 1 gi
+                            kl = .cjson .read_string_at(store_buf, k_start, oe - 1, kbuf).
+                            cp = .cjson .skip_ws(store_buf, k_end, oe - 1).
+                            ganai cp >= oe - 1 || .cstr .byte_at(store_buf, cp) != 58 gi
+                                ok = 0.
+                            fanmo ganai.
+                            ganai ok == 1 gi
+                                vp = .cjson .skip_ws(store_buf, cp + 1, oe - 1).
+                                ve = .cjson .skip_value(store_buf, vp, oe - 1).
+                                ganai ve <= vp gi
+                                    ok = 0.
+                                fanmo ganai.
+                                ganai ok == 1 gi
+                                    is_emb_k = 0.
+                                    ganai kl == 9 && .cstr .buf_eq_range(kbuf, 0, ek, 0, 9) == 1 gi
+                                        is_emb_k = 1.
+                                    fanmo ganai.
+                                    ganai is_emb_k == 0 gi
+                                        seg_len = ve - k_start.
+                                        ganai ol + seg_len + 4 >= max_out gi
+                                            ok = 0.
+                                        fanmo ganai.
+                                        ganai ok == 1 gi
+                                            ganai first_f == 0 gi
+                                                ignored = .cstr .set_byte(out_buf, ol, 44).
+                                                ignored = .cstr .set_byte(out_buf, ol + 1, 32).
+                                                ol = ol + 2.
+                                            fanmo ganai.
+                                            first_f = 0.
+                                            ol = ol + .cstr .copy_range(out_buf, ol, store_buf, k_start, seg_len).
+                                        fanmo ganai.
+                                    fanmo ganai.
+                                    fp = ve.
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai fdone == 0 && ok == 1 && .cstr .byte_at(store_buf, fp) != 34 && .cstr .byte_at(store_buf, fp) != 125 && .cstr .byte_at(store_buf, fp) != 44 gi
+                        ok = 0.
+                    fanmo ganai.
+                fanmo cabna.
+                ffi_free(kbuf).
+                ganai ok == 1 && ol + 1 < max_out gi
+                    ignored = .cstr .set_byte(out_buf, ol, 125).
+                    ol = ol + 1.
+                fanmo ganai.
+            fanmo ganai.
+            p = oe.
+        fanmo ganai.
+        ganai done == 0 && ok == 1 && .cstr .byte_at(store_buf, p) != 123 && .cstr .byte_at(store_buf, p) != 93 && .cstr .byte_at(store_buf, p) != 44 gi
+            ok = 0.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(ek).
+
+    ganai ok == 0 gi
+        xruti -1.
+    fanmo ganai.
+    # Copy ']' and remainder of rag_store.json
+    tail_len = store_len - (arr_end - 1).
+    ganai ol + tail_len >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ol = ol + .cstr .copy_range(out_buf, ol, store_buf, arr_end - 1, tail_len).
+    xruti ol.
+fanmo fancu.
+
+# Native pure-JBO handler for GET /api/rag/export (format=sqlite|json, mode=embedded|raw).
+# Returns 1 if handled, 0 to fall back to api_handler.py.
+fancu .handle_rag_export(peer, rline, sp1, sp2, workspace_path, nosignal) namcu gasnu
+    fk = ffi_alloc(16).
+    mk = ffi_alloc(16).
+    fv = ffi_alloc(32).
+    mv = ffi_alloc(32).
+    cmp = ffi_alloc(32).
+    ignored = memcpy(fk, "format", 6).
+    ignored = memcpy(mk, "mode", 4).
+    fl = .cnative .read_query_param(rline, sp1, sp2, fk, 6, fv, 30).
+    ml = .cnative .read_query_param(rline, sp1, sp2, mk, 4, mv, 30).
+    ffi_free(mk).
+    ffi_free(fk).
+
+    # Defaults: format=json, mode=embedded
+    is_sqlite = 0.
+    is_json = 0.
+    ganai fl < 0 gi
+        is_json = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "json", 4).
+    ganai fl == 4 && .cstr .buf_eq_range(fv, 0, cmp, 0, 4) == 1 gi
+        is_json = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "sqlite", 6).
+    ganai fl == 6 && .cstr .buf_eq_range(fv, 0, cmp, 0, 6) == 1 gi
+        is_sqlite = 1.
+    fanmo ganai.
+
+    is_raw = 0.
+    is_emb = 0.
+    ganai ml < 0 gi
+        is_emb = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "embedded", 8).
+    ganai ml == 8 && .cstr .buf_eq_range(mv, 0, cmp, 0, 8) == 1 gi
+        is_emb = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "raw", 3).
+    ganai ml == 3 && .cstr .buf_eq_range(mv, 0, cmp, 0, 3) == 1 gi
+        is_raw = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(mv).
+    ffi_free(fv).
+
+    ganai (is_sqlite == 0 && is_json == 0) || (is_emb == 0 && is_raw == 0) gi
+        xruti 0.
+    fanmo ganai.
+
+    rp = ffi_alloc(4096).
+    rn = snprintf(rp, 4096, "%s/data/rag_store.json", workspace_path).
+    ganai .cfs .exists(rp) == 0 gi
+        ffi_free(rp).
+        xruti 0.
+    fanmo ganai.
+
+    sbuf = ffi_alloc(131072).
+    slen = .cfs .read_all(rp, sbuf, 131071).
+    ffi_free(rp).
+    ganai slen <= 0 || slen >= 131071 gi
+        ffi_free(sbuf).
+        xruti 0.
+    fanmo ganai.
+
+    handled = 0.
+    ganai is_json == 1 && is_emb == 1 gi
+        out = ffi_alloc(slen + 256).
+        p1 = "{\"ok\": true, \"format\": \"json\", \"mode\": \"embedded\", \"data\": ".
+        ol = strlen(p1).
+        ignored = memcpy(out, p1, ol).
+        ol = ol + .cstr .copy_range(out, ol, sbuf, 0, slen).
+        ignored = .cstr .set_byte(out, ol, 125).
+        ol = ol + 1.
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+        ffi_free(out).
+        handled = 1.
+    fanmo ganai.
+
+    ganai is_json == 1 && is_raw == 1 gi
+        stripped = ffi_alloc(slen + 256).
+        st_len = .cnative .strip_chunks_embeddings(sbuf, slen, stripped, slen + 250).
+        ganai st_len >= 0 gi
+            out = ffi_alloc(st_len + 256).
+            p1 = "{\"ok\": true, \"format\": \"json\", \"mode\": \"raw\", \"data\": ".
+            ol = strlen(p1).
+            ignored = memcpy(out, p1, ol).
+            ol = ol + .cstr .copy_range(out, ol, stripped, 0, st_len).
+            ignored = .cstr .set_byte(out, ol, 125).
+            ol = ol + 1.
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+            ffi_free(out).
+            handled = 1.
+        fanmo ganai.
+        ffi_free(stripped).
+    fanmo ganai.
+
+    ganai is_sqlite == 1 gi
+        dbp = ffi_alloc(4096).
+        dn = snprintf(dbp, 4096, "%s/rag.sqlite", workspace_path).
+        cnt = .cnative .export_rag_sqlite(sbuf, slen, dbp, is_raw).
+        ganai cnt >= 0 gi
+            out = ffi_alloc(4608).
+            seg = ffi_alloc(128).
+            p1 = "{\"ok\": true, \"format\": \"sqlite\", \"mode\": \"".
+            ol = strlen(p1).
+            ignored = memcpy(out, p1, ol).
+            mstr = "embedded".
+            ganai is_raw == 1 gi
+                mstr = "raw".
+            fanmo ganai.
+            ignored = memcpy(seg, mstr, strlen(mstr)).
+            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(mstr)).
+            p2 = "\", \"path\": ".
+            ignored = memcpy(seg, p2, strlen(p2)).
+            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p2)).
+            ol = ol + .cjson .write_escaped_string(out, ol, dbp, dn).
+            p3 = ", \"chunks_count\": ".
+            ignored = memcpy(seg, p3, strlen(p3)).
+            ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p3)).
+            ol = ol + .cstr .write_uint(out, ol, cnt).
+            ignored = .cstr .set_byte(out, ol, 125).
+            ol = ol + 1.
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+            ffi_free(seg).
+            ffi_free(out).
+            handled = 1.
+        fanmo ganai.
+        ffi_free(dbp).
+    fanmo ganai.
+
+    ffi_free(sbuf).
+    xruti handled.
+fanmo fancu.
+
+# Constant-time byte comparison of a[0..len) and b[0..len). Returns 1 if equal, 0 otherwise.
+fancu .ct_eq(a, b, len) namcu gasnu
+    diff = 0.
+    i = 0.
+    cabna i < len gasnu
+        ba = .cstr .byte_at(a, i).
+        bb = .cstr .byte_at(b, i).
+        ganai ba != bb gi
+            diff = diff + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai diff == 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Extract trimmed HTTP header value by lowercase name (without trailing ':') into out_buf.
+# Returns value length (>= 0) or -1 if absent/too long.
+fancu .extract_header(hbuf, lineend, headerend, name_lit, out_buf, max_out) namcu gasnu
+    nl = strlen(name_lit).
+    nb = ffi_alloc(nl + 4).
+    ignored = memcpy(nb, name_lit, nl).
+    hcur = lineend + 2.
+    cabna headerend > 0 && hcur + nl + 1 < headerend gasnu
+        matched = 1.
+        j = 0.
+        cabna j < nl && matched == 1 gasnu
+            ch = .cstr .byte_at(hbuf, hcur + j).
+            ganai ch >= 65 && ch <= 90 gi
+                ch = ch + 32.
+            fanmo ganai.
+            ganai ch != .cstr .byte_at(nb, j) gi
+                matched = 0.
+            fanmo ganai.
+            j = j + 1.
+        fanmo cabna.
+        ganai matched == 1 && .cstr .byte_at(hbuf, hcur + nl) == 58 gi
+            vc = hcur + nl + 1.
+            cabna vc < headerend && (.cstr .byte_at(hbuf, vc) == 32 || .cstr .byte_at(hbuf, vc) == 9) gasnu
+                vc = vc + 1.
+            fanmo cabna.
+            ve = vc.
+            cabna ve < headerend && .cstr .byte_at(hbuf, ve) != 13 && .cstr .byte_at(hbuf, ve) != 10 gasnu
+                ve = ve + 1.
+            fanmo cabna.
+            ve = .cstr .trim_end(hbuf, vc, ve).
+            vl = ve - vc.
+            ffi_free(nb).
+            ganai vl >= 0 && vl < max_out gi
+                cl = .cstr .copy_range(out_buf, 0, hbuf, vc, vl).
+                ignored = .cstr .set_byte(out_buf, cl, 0).
+                xruti cl.
+            fanmo ganai.
+            xruti -1.
+        fanmo ganai.
+        cabna hcur < headerend && .cstr .byte_at(hbuf, hcur) != 10 gasnu
+            hcur = hcur + 1.
+        fanmo cabna.
+        hcur = hcur + 1.
+    fanmo cabna.
+    ffi_free(nb).
+    xruti -1.
+fanmo fancu.
+
+# Fail-closed pure-JBO auth gate for POST /api/peer.
+# Enforces non-empty COMMUNE_PEER_TOKEN distinct from COMMUNE_ADMIN_TOKEN and matching Bearer header.
+# Returns 1 if rejected with HTTP 401, or 0 if authorized (continue to peer handler).
+fancu .handle_peer_auth_gate(peer, hbuf, lineend, headerend, nosignal) namcu gasnu
+    ptok = getenv("COMMUNE_PEER_TOKEN").
+    atok = getenv("COMMUNE_ADMIN_TOKEN").
+    ok = 1.
+    ganai ptok == 0 gi
+        ok = 0.
+    fanmo ganai.
+    pt_len = 0.
+    ganai ok == 1 gi
+        pt_len = strlen(ptok).
+        ganai pt_len <= 0 || pt_len > 512 gi
+            ok = 0.
+        fanmo ganai.
+    fanmo ganai.
+    ganai ok == 1 && atok != 0 gi
+        at_len = strlen(atok).
+        ganai at_len == pt_len && .cnative .ct_eq(ptok, atok, pt_len) == 1 gi
+            ok = 0.
+        fanmo ganai.
+    fanmo ganai.
+    ganai ok == 1 gi
+        exp = ffi_alloc(600).
+        sup = ffi_alloc(600).
+        pfx = "Bearer ".
+        ignored = memcpy(exp, pfx, 7).
+        el = 7 + .cstr .copy_range(exp, 7, ptok, 0, pt_len).
+        sl = .cnative .extract_header(hbuf, lineend, headerend, "authorization", sup, 599).
+        ganai sl != el || .cnative .ct_eq(sup, exp, el) != 1 gi
+            ok = 0.
+        fanmo ganai.
+        ffi_free(sup).
+        ffi_free(exp).
+    fanmo ganai.
+    ganai ok == 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 401 Unauthorized", "{\"ok\": false, \"error\": \"Valid Commune token required\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Fail-closed pure-JBO validation gate for POST /api/agent-setups.
+# Returns 1 if rejected with 400/404, or 0 to proceed to api_handler.py for persistence & shared sync.
+fancu .handle_agent_setups_validate(peer, bbuf, blen, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        xruti 0.
+    fanmo ganai.
+    act = ffi_alloc(64).
+    al = .cnative .json_str_field(bbuf, 0, blen, "action", act).
+    cmp = ffi_alloc(32).
+    is_save = 0.
+    is_act = 0.
+    ignored = memcpy(cmp, "save", 4).
+    ganai al == 4 && .cstr .buf_eq_range(act, 0, cmp, 0, 4) == 1 gi
+        is_save = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "activate", 8).
+    ganai al == 8 && .cstr .buf_eq_range(act, 0, cmp, 0, 8) == 1 gi
+        is_act = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(act).
+
+    ganai is_save == 0 && is_act == 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"Choose save or activate\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    ganai is_save == 1 gi
+        nb = ffi_alloc(512).
+        nl = .cnative .json_str_field(bbuf, 0, blen, "name", nb).
+        ns = .cstr .trim_start(nb, 0, nl).
+        ne = .cstr .trim_end(nb, ns, nl).
+        tl = ne - ns.
+        ffi_free(nb).
+        ganai tl <= 0 || tl > 100 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"Enter a setup name of up to 100 characters\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai is_act == 1 gi
+        ib = ffi_alloc(256).
+        il = .cnative .json_str_field(bbuf, 0, blen, "id", ib).
+        ffi_free(ib).
+        ganai il <= 0 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\": false, \"error\": \"Agent setup not found\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+girzu .

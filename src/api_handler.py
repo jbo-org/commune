@@ -301,6 +301,61 @@ def openai_tool_name(name: str) -> str:
     return name.replace(".", "__")
 
 
+def extract_inline_tool_calls(content: str, enabled_tools: list, call_idx: int = 1) -> list:
+    """Parse a standalone JSON tool-call object emitted in assistant content text.
+
+    Handles providers/models (e.g. Nemotron) that occasionally emit JSON tool calls
+    like {"action": "fs__list", "parameters": {...}} as plain text instead of
+    structured OpenAI `tool_calls`. Only accepts tool names present in `enabled_tools`.
+    """
+    text = (content or "").strip()
+    if not text or not enabled_tools:
+        return []
+    m_fence = re.fullmatch(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL | re.IGNORECASE)
+    if m_fence:
+        text = m_fence.group(1).strip()
+    if not (text.startswith("{") and text.endswith("}")):
+        return []
+    try:
+        obj = json.loads(text)
+    except Exception:
+        return []
+    if not isinstance(obj, dict):
+        return []
+    raw_name = obj.get("action") or obj.get("tool") or obj.get("name")
+    if not isinstance(raw_name, str) or not raw_name.strip():
+        return []
+    raw_args = (
+        obj["parameters"] if "parameters" in obj else
+        obj["arguments"] if "arguments" in obj else
+        obj["args"] if "args" in obj else
+        {}
+    )
+    if isinstance(raw_args, str):
+        try:
+            raw_args = json.loads(raw_args)
+        except Exception:
+            return []
+    if not isinstance(raw_args, dict):
+        return []
+    allowed = {
+        normalize_tool_name((t.get("function") or {}).get("name", ""))
+        for t in enabled_tools
+        if isinstance(t, dict)
+    }
+    canon = normalize_tool_name(raw_name)
+    if canon not in allowed:
+        return []
+    return [{
+        "id": f"call_inline_{call_idx}",
+        "type": "function",
+        "function": {
+            "name": openai_tool_name(canon),
+            "arguments": json.dumps(raw_args),
+        },
+    }]
+
+
 def build_openai_tools(cfg: dict) -> list:
     agent = cfg.get("agent", {})
     allowed_kit = agent.get("toolkit")
@@ -2734,6 +2789,12 @@ def handle_request(method: str, raw_path: str, body_str: str, *, headers=None, d
                 if res.get("reasoning"):
                     all_reasoning.append(res["reasoning"])
                 tcalls = res.get("tool_calls") or []
+                if res.get("ok") and not tcalls and enabled_tools:
+                    inline_calls = extract_inline_tool_calls(res.get("content", ""), enabled_tools, call_idx=_round + 1)
+                    if inline_calls:
+                        tcalls = inline_calls
+                        res["content"] = ""
+                        res["tool_calls"] = inline_calls
                 if ticket_output is not None and _round < 2 and res.get("ok") and not tcalls:
                     delivery = parse_ticket_delivery(res.get("content", ""))
                     if (ticket_question_text(delivery.get("question")) or delivery.get("confirm") is True

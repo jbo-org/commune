@@ -1,10 +1,10 @@
 # Commune (`commune` / `communed`) — v0.0.2
 
-Commune is a recursive, heterogeneous AI agent orchestration framework built on JBO (`jbocc`), featuring persistent instance workspaces, declarative capability permission strings, replay-protected tool approvals, persistent scratchpads with revision conflict detection, an authoritative Markdown Ticket Board, hybrid semantic/lexical RAG knowledge retrieval (with JSON & SQLite import/export), and a multi-instance WebUI.
+Commune is a recursive, heterogeneous AI agent orchestration framework built on JBO (`jbo`), featuring persistent instance workspaces, declarative capability permission strings, replay-protected tool approvals, persistent scratchpads with revision conflict detection, an authoritative Markdown Ticket Board, hybrid semantic/lexical RAG knowledge retrieval (with JSON & SQLite import/export), and a multi-instance WebUI.
 
 ## Prerequisites
 
-- `../compiler/build/jbocc` (latest JBO compiler built with `libffi` enabled)
+- `../compiler/build/jbo` (latest JBO compiler built with `libffi` enabled)
 - `python3` (standard library `json`, `sqlite3`, `urllib`)
 - Optional live inference key at `~/.keys/deepinfra/commune-01.txt` (or `DEEPINFRA_API_KEY`), or `mock://local` for deterministic offline testing.
 
@@ -156,7 +156,7 @@ Run all 15 JBO unit test suites in `tests/commune/`:
 ```bash
 for f in tests/commune/*.jbo; do
   cat $(cat commune.sources) "$f" > /tmp/run_test.jbo
-  ../compiler/build/jbocc --run /tmp/run_test.jbo
+  ../compiler/build/jbo --run /tmp/run_test.jbo
 done
 ```
 

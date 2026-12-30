@@ -44,6 +44,23 @@ plen = .ccore .ticket_header_field(md, strlen(ticket_raw), fld, 8, out).
 ignored = memcpy(exp, "HIGH", 4).
 ok_prio = plen == 4 && .cstr .buf_eq_range(out, 0, exp, 0, 4) == 1.
 
+# Test order-independent eval_perm_list (explicit '!' deny overrides allow)
+pl_json = "[\"fs.read:*\", \"!fs.read:../compiler/**\"]".
+pl_buf = ffi_alloc(128).
+ignored = memcpy(pl_buf, pl_json, strlen(pl_json)).
+c_fsr = "fs.read".
+ignored = memcpy(cap, c_fsr, 7).
+t_ver = "VERSION".
+ignored = memcpy(tgt, t_ver, 7).
+ok_pl_allow = .ccore .eval_perm_list(pl_buf, 0, strlen(pl_json), cap, 7, tgt, 7) == 1.
+t_cmp = "../compiler/CMakeLists.txt".
+ignored = memcpy(tgt, t_cmp, strlen(t_cmp)).
+ok_pl_deny = .ccore .eval_perm_list(pl_buf, 0, strlen(pl_json), cap, 7, tgt, strlen(t_cmp)) == -1.
+c_oth = "shell.exec".
+ignored = memcpy(cap, c_oth, 10).
+ok_pl_def = .ccore .eval_perm_list(pl_buf, 0, strlen(pl_json), cap, 10, tgt, strlen(t_cmp)) == 0.
+ffi_free(pl_buf).
+
 ffi_free(exp).
 ffi_free(out).
 ffi_free(fld).
@@ -52,4 +69,4 @@ ffi_free(tgt).
 ffi_free(cap).
 ffi_free(rule).
 
-ok_g1 && ok_d1 && ok_d0 && ok_title && ok_status && ok_prio.
+ok_g1 && ok_d1 && ok_d0 && ok_title && ok_status && ok_prio && ok_pl_allow && ok_pl_deny && ok_pl_def.

@@ -1,9 +1,9 @@
 # Commune Project Rules
 
 ## 1. Repository & Compiler Boundaries
-- **`../compiler` is strictly READ ONLY**: Never modify files, stdlib packages, or snapshots in `../compiler`, and never submit compiler patches from this repo. Document genuine compiler blockers and implement temporary application adapters inside `commune`.
-- **Use latest `jbocc`**: Execute JBO code with `../compiler/build/jbocc --run` (direct evaluation is required for `libffi` daemon/network code).
-- **Git & Versioning**: Do not commit or push unless explicitly instructed. When bumping versions, update both `VERSION` and `jbo.package.json` in lockstep.
+- **`../compiler` is strictly YOUR JOB TO FIX**
+- **Use latest `jbo`**
+- **Git & Versioning**: commit and push obsessively unless explicitly instructed. When bumping versions, update both `VERSION` and `jbo.package.json` in lockstep.
 
 ## 2. Configuration, Naming & Completion Standards
 - **JSON-only configuration**: All configuration uses JSON (`commune.json`). Never introduce Lua (`config.lua`) or executable code as configuration.

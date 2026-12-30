@@ -1,0 +1,75 @@
+# Executable unit test for packages/commune/deepinfra_jbo.jbo (offline payload + response parsing)
+
+mb = ffi_alloc(64).
+sb = ffi_alloc(64).
+ub = ffi_alloc(64).
+pay = ffi_alloc(1024).
+out = ffi_alloc(1024).
+exp = ffi_alloc(128).
+kb = ffi_alloc(32).
+
+ms = "test-model".
+ss = "Be concise.".
+us = "Say \"hi\"!".
+ignored = memcpy(mb, ms, strlen(ms)).
+ignored = memcpy(sb, ss, strlen(ss)).
+ignored = memcpy(ub, us, strlen(us)).
+
+# Build payload and verify it parses with .cjson
+pl = .cdeep .build_chat_payload(mb, strlen(ms), sb, strlen(ss), ub, strlen(us), pay).
+ignored = memcpy(kb, "model", 5).
+vp = .cjson .find_key(pay, 0, pl, kb, 5).
+ml = .cjson .read_string_at(pay, vp, pl, out).
+ok_model = ml == strlen(ms) && .cstr .buf_eq_range(out, 0, mb, 0, ml) == 1.
+
+# Extract choices[0].message.content from sample response
+sample = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"coi rodo\\nready\"}}]}".
+s_len = strlen(sample).
+ignored = memcpy(pay, sample, s_len).
+rl = .cdeep .extract_reply(pay, s_len, out).
+ok_reply = rl == 14 && .cstr .byte_at(out, 8) == 10.
+
+# Test is_bare_done_or_empty
+d1 = "  Done. ".
+ignored = memcpy(pay, d1, strlen(d1)).
+ok_done1 = .cdeep .is_bare_done_or_empty(pay, strlen(d1)) == 1.
+d2 = "   ".
+ignored = memcpy(pay, d2, strlen(d2)).
+ok_done2 = .cdeep .is_bare_done_or_empty(pay, strlen(d2)) == 1.
+d3 = "Done, ready for next step.".
+ignored = memcpy(pay, d3, strlen(d3)).
+ok_done3 = .cdeep .is_bare_done_or_empty(pay, strlen(d3)) == 0.
+
+# Test split_think with <think>...</think>
+thk = ffi_alloc(256).
+t1 = "<think>checking plan</think>\nNext step ready.".
+ignored = memcpy(pay, t1, strlen(t1)).
+r1 = .cdeep .split_think(pay, strlen(t1), thk, 256, out, 1024).
+e_thk1 = "checking plan".
+ignored = memcpy(exp, e_thk1, strlen(e_thk1)).
+ok_thk1 = .cstr .buf_eq_range(thk, 0, exp, 0, strlen(e_thk1)) == 1 && r1 == 16.
+
+# Test split_think with un-opened ...</think> prefix
+t2 = "reasoning prefix</think> Final answer".
+ignored = memcpy(pay, t2, strlen(t2)).
+r2 = .cdeep .split_think(pay, strlen(t2), thk, 256, out, 1024).
+e_thk2 = "reasoning prefix".
+ignored = memcpy(exp, e_thk2, strlen(e_thk2)).
+ok_thk2 = .cstr .buf_eq_range(thk, 0, exp, 0, strlen(e_thk2)) == 1 && r2 == 12.
+
+# Test split_think without think tags
+t3 = "Plain reply".
+ignored = memcpy(pay, t3, strlen(t3)).
+r3 = .cdeep .split_think(pay, strlen(t3), thk, 256, out, 1024).
+ok_thk3 = .cstr .byte_at(thk, 0) == 0 && r3 == 11.
+
+ffi_free(thk).
+ffi_free(kb).
+ffi_free(exp).
+ffi_free(out).
+ffi_free(pay).
+ffi_free(ub).
+ffi_free(sb).
+ffi_free(mb).
+
+ok_model && ok_reply && ok_done1 && ok_done2 && ok_done3 && ok_thk1 && ok_thk2 && ok_thk3.

@@ -1,0 +1,247 @@
+# Pure-JBO DeepInfra / OpenAI-compatible HTTPS chat client.
+# Uses host-only API key (DEEPINFRA_API_KEY env or ~/.keys/deepinfra/commune-01.txt).
+# Requires str.jbo, json_io.jbo, fs_io.jbo, peer.jbo, and http_client.jbo.
+
+girzu .cdeep.
+
+# Load host-only provider API key into out_buf (trimmed). Never expose to browser or logs.
+# Returns key length (> 0) or 0 if unavailable.
+fancu .load_api_key(out_buf, max_len) namcu gasnu
+    env_k = getenv("DEEPINFRA_API_KEY").
+    ganai env_k != 0 gi
+        el = strlen(env_k).
+        ganai el > 0 && el < max_len gi
+            ignored = memcpy(out_buf, env_k, el).
+            tl = .cstr .trim_end(out_buf, 0, el).
+            ignored = .cstr .set_byte(out_buf, tl, 0).
+            ganai tl > 0 gi
+                xruti tl.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    home = getenv("HOME").
+    ganai home == 0 gi
+        xruti 0.
+    fanmo ganai.
+    kf_path = ffi_alloc(4096).
+    kn = snprintf(kf_path, 4096, "%s/.keys/deepinfra/commune-01.txt", home).
+    got = .cfs .read_all(kf_path, out_buf, max_len - 1).
+    ffi_free(kf_path).
+    ganai got <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    tl = .cstr .trim_end(out_buf, 0, got).
+    ignored = .cstr .set_byte(out_buf, tl, 0).
+    xruti tl.
+fanmo fancu.
+
+# Build minimal OpenAI chat-completions JSON request payload into out_buf.
+# Returns bytes written (null-terminated).
+fancu .build_chat_payload(model_buf, model_len, sys_buf, sys_len, user_buf, user_len, out_buf) namcu gasnu
+    seg = ffi_alloc(128).
+    p = "{\"model\":".
+    ol = strlen(p).
+    ignored = memcpy(out_buf, p, ol).
+    ol = ol + .cjson .write_escaped_string(out_buf, ol, model_buf, model_len).
+    p = ",\"messages\":[{\"role\":\"system\",\"content\":".
+    ignored = memcpy(seg, p, strlen(p)).
+    ol = ol + .cstr .copy_range(out_buf, ol, seg, 0, strlen(p)).
+    ol = ol + .cjson .write_escaped_string(out_buf, ol, sys_buf, sys_len).
+    p = "},{\"role\":\"user\",\"content\":".
+    ignored = memcpy(seg, p, strlen(p)).
+    ol = ol + .cstr .copy_range(out_buf, ol, seg, 0, strlen(p)).
+    ol = ol + .cjson .write_escaped_string(out_buf, ol, user_buf, user_len).
+    p = "}]}".
+    ignored = memcpy(seg, p, strlen(p)).
+    ol = ol + .cstr .copy_range(out_buf, ol, seg, 0, strlen(p)).
+    ignored = .cstr .set_byte(out_buf, ol, 0).
+    ffi_free(seg).
+    xruti ol.
+fanmo fancu.
+
+# Extract choices[0].message.content from OpenAI-compatible JSON response into out_buf.
+# Returns decoded content length (>= 0) or -1 if missing.
+fancu .extract_reply(resp_buf, resp_len, out_buf) namcu gasnu
+    kb = ffi_alloc(32).
+    ignored = memcpy(kb, "choices", 7).
+    cp = .cjson .find_key(resp_buf, 0, resp_len, kb, 7).
+    ganai cp < 0 || .cstr .byte_at(resp_buf, cp) != 91 gi
+        ffi_free(kb).
+        xruti -1.
+    fanmo ganai.
+    first = .cjson .skip_ws(resp_buf, cp + 1, resp_len).
+    ignored = memcpy(kb, "message", 7).
+    mp = .cjson .find_key(resp_buf, first, resp_len, kb, 7).
+    ganai mp < 0 gi
+        ffi_free(kb).
+        xruti -1.
+    fanmo ganai.
+    ignored = memcpy(kb, "content", 7).
+    cnt_p = .cjson .find_key(resp_buf, mp, resp_len, kb, 7).
+    ganai cnt_p < 0 gi
+        ffi_free(kb).
+        xruti -1.
+    fanmo ganai.
+    clen = .cjson .read_string_at(resp_buf, cnt_p, resp_len, out_buf).
+    ffi_free(kb).
+    xruti clen.
+fanmo fancu.
+
+# Returns 1 if buf[0..len) is empty/whitespace or bare "done" (case-insensitive, optional trailing '.' or '!').
+fancu .is_bare_done_or_empty(buf, len) namcu gasnu
+    s = .cstr .trim_start(buf, 0, len).
+    e = .cstr .trim_end(buf, s, len).
+    tl = e - s.
+    ganai tl <= 0 gi
+        xruti 1.
+    fanmo ganai.
+    cabna tl > 0 && (.cstr .byte_at(buf, s + tl - 1) == 46 || .cstr .byte_at(buf, s + tl - 1) == 33) gasnu
+        tl = tl - 1.
+    fanmo cabna.
+    ganai tl != 4 gi
+        xruti 0.
+    fanmo ganai.
+    c0 = .cstr .byte_at(buf, s).
+    c1 = .cstr .byte_at(buf, s + 1).
+    c2 = .cstr .byte_at(buf, s + 2).
+    c3 = .cstr .byte_at(buf, s + 3).
+    ganai (c0 == 100 || c0 == 68) && (c1 == 111 || c1 == 79) && (c2 == 110 || c2 == 78) && (c3 == 101 || c3 == 69) gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Find substring needle[0..nlen) in hay[start..end_pos). Returns index or -1.
+fancu .find_substr(hay, start, end_pos, needle, nlen) namcu gasnu
+    ganai nlen <= 0 || end_pos - start < nlen gi
+        xruti -1.
+    fanmo ganai.
+    i = start.
+    limit = end_pos - nlen.
+    cabna i <= limit gasnu
+        ganai .cstr .buf_eq_range(hay, i, needle, 0, nlen) == 1 gi
+            xruti i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Split <think>...</think> or un-opened ...</think> prefix from raw_buf into think_out / reply_out.
+# Returns trimmed reply length (>= 0). Always NUL-terminates both output buffers.
+fancu .split_think(raw_buf, raw_len, think_out, max_think, reply_out, max_reply) namcu gasnu
+    open_tag = "<think>".
+    close_tag = "</think>".
+    ob = ffi_alloc(16).
+    cb = ffi_alloc(16).
+    ignored = memcpy(ob, open_tag, 7).
+    ignored = memcpy(cb, close_tag, 8).
+    cp = .cdeep .find_substr(raw_buf, 0, raw_len, cb, 8).
+    ffi_free(cb).
+
+    t_len = 0.
+    r_start = 0.
+    r_end = raw_len.
+    ganai cp >= 0 gi
+        op = .cdeep .find_substr(raw_buf, 0, cp, ob, 7).
+        t_start = 0.
+        ganai op >= 0 gi
+            t_start = op + 7.
+        fanmo ganai.
+        ts = .cstr .trim_start(raw_buf, t_start, cp).
+        te = .cstr .trim_end(raw_buf, ts, cp).
+        tl = te - ts.
+        ganai tl > max_think - 1 gi
+            tl = max_think - 1.
+        fanmo ganai.
+        ganai tl > 0 gi
+            t_len = .cstr .copy_range(think_out, 0, raw_buf, ts, tl).
+        fanmo ganai.
+        r_start = cp + 8.
+    fanmo ganai.
+    ffi_free(ob).
+    ignored = .cstr .set_byte(think_out, t_len, 0).
+
+    rs = .cstr .trim_start(raw_buf, r_start, r_end).
+    rep_e = .cstr .trim_end(raw_buf, rs, r_end).
+    rl = rep_e - rs.
+    ganai rl > max_reply - 1 gi
+        rl = max_reply - 1.
+    fanmo ganai.
+    out_len = 0.
+    ganai rl > 0 gi
+        out_len = .cstr .copy_range(reply_out, 0, raw_buf, rs, rl).
+    fanmo ganai.
+    ignored = .cstr .set_byte(reply_out, out_len, 0).
+    xruti out_len.
+fanmo fancu.
+
+# Perform a single non-streaming OpenAI-compatible chat completion via libcurl.
+# Reads host-only API key via load_api_key (never logged or returned).
+# Returns reply byte length (>= 0) or negative error code (-100 no key, -101 curl/parse error).
+fancu .chat_completion(url_ptr, model_buf, model_len, sys_buf, sys_len, user_buf, user_len, tmp_path_ptr, out_buf, max_out) namcu gasnu
+    key_buf = ffi_alloc(512).
+    klen = .cdeep .load_api_key(key_buf, 511).
+    ganai klen <= 0 gi
+        ffi_free(key_buf).
+        xruti -100.
+    fanmo ganai.
+    auth_hdr = ffi_alloc(600).
+    ap = "Authorization: Bearer ".
+    al = strlen(ap).
+    ignored = memcpy(auth_hdr, ap, al).
+    al = al + .cstr .copy_range(auth_hdr, al, key_buf, 0, klen).
+    ignored = .cstr .set_byte(auth_hdr, al, 0).
+    ffi_free(key_buf).
+
+    pay_buf = ffi_alloc(16384).
+    pl = .cdeep .build_chat_payload(model_buf, model_len, sys_buf, sys_len, user_buf, user_len, pay_buf).
+    resp_buf = ffi_alloc(32768).
+    got = .chttpc .post_json_to_buf(url_ptr, pay_buf, auth_hdr, tmp_path_ptr, resp_buf, 32767).
+    ffi_free(pay_buf).
+    ffi_free(auth_hdr).
+    ganai got <= 0 gi
+        ffi_free(resp_buf).
+        xruti -101.
+    fanmo ganai.
+    rlen = .cdeep .extract_reply(resp_buf, got, out_buf).
+    ffi_free(resp_buf).
+    ganai rlen < 0 || rlen >= max_out gi
+        xruti -101.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, rlen, 0).
+    xruti rlen.
+fanmo fancu.
+
+# Chat completion with <think>...</think> / un-opened ...</think> extraction and single
+# proactive non-empty retry if provider returns empty or bare "done".
+# Never mutates caller's stored history; retry directive is appended to a scratch buffer only.
+# Returns trimmed reply length (>= 0) or negative error code (-100 no key, -101 curl/parse error).
+fancu .chat_completion_clean(url_ptr, model_buf, model_len, sys_buf, sys_len, user_buf, user_len, tmp_path_ptr, think_out, max_think, reply_out, max_reply) namcu gasnu
+    raw = ffi_alloc(32768).
+    rlen = .cdeep .chat_completion(url_ptr, model_buf, model_len, sys_buf, sys_len, user_buf, user_len, tmp_path_ptr, raw, 32767).
+    ganai rlen < 0 gi
+        ffi_free(raw).
+        xruti rlen.
+    fanmo ganai.
+    out_len = .cdeep .split_think(raw, rlen, think_out, max_think, reply_out, max_reply).
+    ganai .cdeep .is_bare_done_or_empty(reply_out, out_len) == 1 gi
+        dir = "\n\nIMPORTANT: You returned an empty response or bare 'done' without content. Proactively suggest a concrete next step, check pending tasks, or follow up on any unanswered inquiry. Output ONLY your direct in-character response.".
+        dlen = strlen(dir).
+        retry_u = ffi_alloc(user_len + dlen + 8).
+        ignored = .cstr .copy_range(retry_u, 0, user_buf, 0, user_len).
+        dbuf = ffi_alloc(dlen + 4).
+        ignored = memcpy(dbuf, dir, dlen).
+        ignored = .cstr .copy_range(retry_u, user_len, dbuf, 0, dlen).
+        ffi_free(dbuf).
+        rlen2 = .cdeep .chat_completion(url_ptr, model_buf, model_len, sys_buf, sys_len, retry_u, user_len + dlen, tmp_path_ptr, raw, 32767).
+        ffi_free(retry_u).
+        ganai rlen2 >= 0 gi
+            out_len = .cdeep .split_think(raw, rlen2, think_out, max_think, reply_out, max_reply).
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(raw).
+    xruti out_len.
+fanmo fancu.
+
+girzu .

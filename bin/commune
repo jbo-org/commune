@@ -206,6 +206,14 @@ start_daemon() {
         export COMMUNE_INSTANCE="$slug" COMMUNE_INSTANCE_DIR="$dir" COMMUNE_PORT="$port"
         export COMMUNE_REPO_ROOT="$REPO_ROOT" COMMUNE_INSTANCES_DIR="$INSTANCES_DIR"
         umask 077
+        if [ "${COMMUNE_MODE:-native}" = "native" ]; then
+            if "$JBO_BIN" --ffi-shared -o "$dir/communed.bin" "$dir/communed.jbo" >/dev/null 2>&1; then
+                exec setsid "$dir/communed.bin"
+            fi
+            echo "Warning: --ffi-shared build failed; falling back to --run --no-loop-limit" >&2
+        elif [ "${COMMUNE_MODE:-native}" = "vm" ]; then
+            exec setsid "$JBO_BIN" --vm "$dir/communed.jbo"
+        fi
         exec setsid "$JBO_BIN" --run --no-loop-limit "$dir/communed.jbo"
     ) </dev/null > "$log_file" 2>&1 &
     local pid=$!

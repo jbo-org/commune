@@ -1,0 +1,100 @@
+# Executable unit test for packages/commune/http_dispatch.jbo (routes 1..39).
+
+req = ffi_alloc(256).
+
+# Helper pattern: copy request line and call .chttp .classify_route(req, m_end, p_start, p_end).
+s = "GET /favicon.ico HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r1 = .chttp .classify_route(req, 3, 4, 16).
+
+s = "GET /api/skills HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r2 = .chttp .classify_route(req, 3, 4, 15).
+
+s = "POST /api/pkg HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r3 = .chttp .classify_route(req, 4, 5, 13).
+
+s = "GET /api/local/ping HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r4 = .chttp .classify_route(req, 3, 4, 19).
+
+s = "GET /api/session?session_id=s1 HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r26 = .chttp .classify_route(req, 3, 4, 30).
+
+s = "POST /api/approvals/decide HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r27 = .chttp .classify_route(req, 4, 5, 26).
+
+s = "POST /api/rag/ingest HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r28 = .chttp .classify_route(req, 4, 5, 20).
+
+s = "POST /api/config HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r29 = .chttp .classify_route(req, 4, 5, 16).
+
+s = "POST /api/rag/search HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r30 = .chttp .classify_route(req, 4, 5, 20).
+
+s = "POST /api/message HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r31 = .chttp .classify_route(req, 4, 5, 17).
+
+s = "POST /connect HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r32a = .chttp .classify_route(req, 4, 5, 13).
+
+s = "POST /revoke HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r32b = .chttp .classify_route(req, 4, 5, 12).
+
+s = "POST /api/rag/import HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r33 = .chttp .classify_route(req, 4, 5, 20).
+
+s = "GET /api/tickets?id=abc.md HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r34 = .chttp .classify_route(req, 3, 4, 26).
+
+s = "POST /api/session HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r35 = .chttp .classify_route(req, 4, 5, 17).
+
+s = "GET /api/rag?doc_id=x HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r36 = .chttp .classify_route(req, 3, 4, 21).
+
+s = "DELETE /api/rag HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r37 = .chttp .classify_route(req, 6, 7, 15).
+
+s = "POST /api/tools/exec HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r38 = .chttp .classify_route(req, 4, 5, 20).
+
+s = "POST /api/tickets HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r39 = .chttp .classify_route(req, 4, 5, 17).
+
+s = "GET /api/rag/export?format=sqlite&mode=embedded HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r40 = .chttp .classify_route(req, 3, 4, 47).
+
+s = "POST /api/peer HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r41 = .chttp .classify_route(req, 4, 5, 14).
+
+s = "POST /api/agent-setups HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r42 = .chttp .classify_route(req, 4, 5, 22).
+
+s = "GET /api/does-not-exist HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r0 = .chttp .classify_route(req, 3, 4, 23).
+
+ffi_free(req).
+
+r1 == 1 && r2 == 2 && r3 == 3 && r4 == 4 && r26 == 26 && r27 == 27 && r28 == 28 && r29 == 29 && r30 == 30 && r31 == 31 && r32a == 32 && r32b == 32 && r33 == 33 && r34 == 34 && r35 == 35 && r36 == 36 && r37 == 37 && r38 == 38 && r39 == 39 && r40 == 40 && r41 == 41 && r42 == 42 && r0 == 0.

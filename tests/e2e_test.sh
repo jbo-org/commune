@@ -652,6 +652,7 @@ rag_doc_id=$(curl -sf "$ROOT_URL/api/rag" | python3 -c 'import json,sys; print(n
 curl -sf "$ROOT_URL/api/rag?doc_id=$rag_doc_id" | grep -q 'replay-protected tool approvals'
 test "$(curl -s -o /dev/null -w '%{http_code}' "$ROOT_URL/api/rag?doc_id=missing")" = 404
 curl -sf "$ROOT_URL/api/rag/export?format=sqlite&mode=embedded" | grep -q 'rag.sqlite'
+curl -sf "$ROOT_URL/api/rag/export?format=json&mode=raw" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] and d["format"]=="json" and d["mode"]=="raw"; assert all("embedding" not in c for c in d["data"]["chunks"]); assert len(d["data"]["chunks"]) >= 1'
 curl -sf -X POST "$ROOT_URL/api/rag/import" \
     -H "Content-Type: application/json" \
     -d '{"format":"sqlite","mode":"raw"}' | grep -q '"chunks":'

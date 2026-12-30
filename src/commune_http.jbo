@@ -101,6 +101,9 @@ ganai is_health == 0 gi
             fanmo cabna.
             hc_pos = hc_pos + 1.
         fanmo cabna.
+        native_route = 0.
+        prefetched_buf = 0.
+        prefetched_len = 0.
         ganai admin_tok_env == 0 && host_ok == 1 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
             rline = ffi_alloc(lineend + 4).
             ri = 0.
@@ -2514,6 +2517,1638 @@ ganai is_health == 0 gi
             ffi_free(bbuf25).
         fanmo ganai.
 
+        ganai native_route == 26 gi
+            # Native pure-JBO handler for GET /api/session (reads memory.json < 16 KB or returns empty messages).
+            handled_s26 = 0.
+            sid26 = ffi_alloc(256).
+            sid_def26 = "default".
+            sid_len26 = strlen(sid_def26).
+            ignored = memcpy(sid26, sid_def26, sid_len26).
+            unsafe_qs26 = 0.
+            rline26 = ffi_alloc(sp2 + 4).
+            ri26 = 0.
+            cabna ri26 < sp2 gasnu
+                ignored = .cstr .set_byte(rline26, ri26, message[ri26]).
+                ri26 = ri26 + 1.
+            fanmo cabna.
+            qpos26 = .cstr .find_byte(rline26, sp1 + 1, sp2, 63).
+            ganai qpos26 >= 0 gi
+                # Parse session_id=... from query string; fall back if encoded (% or +) or unknown params.
+                qcur26 = qpos26 + 1.
+                sk26_lit = "session_id=".
+                sk26 = ffi_alloc(16).
+                ignored = memcpy(sk26, sk26_lit, 11).
+                cabna qcur26 < sp2 && unsafe_qs26 == 0 gasnu
+                    amp26 = .cstr .find_byte(rline26, qcur26, sp2, 38).
+                    qend26 = sp2.
+                    ganai amp26 >= 0 gi
+                        qend26 = amp26.
+                    fanmo ganai.
+                    ganai (qend26 - qcur26) >= 11 && .cstr .buf_eq_range(rline26, qcur26, sk26, 0, 11) == 1 gi
+                        vs26 = qcur26 + 11.
+                        vl26 = qend26 - vs26.
+                        ganai vl26 > 240 || .cstr .find_byte(rline26, vs26, qend26, 37) >= 0 || .cstr .find_byte(rline26, vs26, qend26, 43) >= 0 gi
+                            unsafe_qs26 = 1.
+                        fanmo ganai.
+                        ganai unsafe_qs26 == 0 && vl26 > 0 gi
+                            sid_len26 = .cstr .copy_range(sid26, 0, rline26, vs26, vl26).
+                        fanmo ganai.
+                    fanmo ganai.
+                    qcur26 = qend26 + 1.
+                fanmo cabna.
+                ffi_free(sk26).
+            fanmo ganai.
+            ffi_free(rline26).
+            ganai unsafe_qs26 == 0 gi
+                ignored = .cstr .set_byte(sid26, sid_len26, 0).
+                mp26 = ffi_alloc(4096).
+                mn26 = snprintf(mp26, 4096, "%s/memory.json", workspace_path).
+                msg_slice26 = ffi_alloc(16384).
+                ms_len26 = 0.
+                ok_mem26 = 0.
+                ganai .cfs .exists(mp26) == 0 gi
+                    ignored = memcpy(msg_slice26, "[]", 2).
+                    ms_len26 = 2.
+                    ok_mem26 = 1.
+                fanmo ganai.
+                ganai ok_mem26 == 0 gi
+                    mbuf26 = ffi_alloc(16384).
+                    mlen26 = .cfs .read_all(mp26, mbuf26, 16383).
+                    ganai mlen26 > 0 && mlen26 < 16383 gi
+                        kb26 = ffi_alloc(32).
+                        ignored = memcpy(kb26, "sessions", 8).
+                        sp26 = .cjson .find_key(mbuf26, 0, mlen26, kb26, 8).
+                        ganai sp26 >= 0 && .cstr .byte_at(mbuf26, sp26) == 123 gi
+                            vp26 = .cjson .find_key(mbuf26, sp26, mlen26, sid26, sid_len26).
+                            ganai vp26 < 0 gi
+                                ignored = memcpy(msg_slice26, "[]", 2).
+                                ms_len26 = 2.
+                                ok_mem26 = 1.
+                            fanmo ganai.
+                            ganai vp26 >= 0 && .cstr .byte_at(mbuf26, vp26) == 91 gi
+                                ve26 = .cjson .skip_value(mbuf26, vp26, mlen26).
+                                ganai ve26 > vp26 && (ve26 - vp26) < 16380 gi
+                                    ms_len26 = .cstr .copy_range(msg_slice26, 0, mbuf26, vp26, ve26 - vp26).
+                                    ok_mem26 = 1.
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo ganai.
+                        ffi_free(kb26).
+                    fanmo ganai.
+                    ffi_free(mbuf26).
+                fanmo ganai.
+                ffi_free(mp26).
+                ganai ok_mem26 == 1 gi
+                    out26 = ffi_alloc(20480).
+                    seg26 = ffi_alloc(128).
+                    p26a = "{\"ok\": true, \"session_id\": ".
+                    ol26 = strlen(p26a).
+                    ignored = memcpy(out26, p26a, ol26).
+                    ol26 = ol26 + .cjson .write_escaped_string(out26, ol26, sid26, sid_len26).
+                    p26b = ", \"messages\": ".
+                    ignored = memcpy(seg26, p26b, strlen(p26b)).
+                    ol26 = ol26 + .cstr .copy_range(out26, ol26, seg26, 0, strlen(p26b)).
+                    ol26 = ol26 + .cstr .copy_range(out26, ol26, msg_slice26, 0, ms_len26).
+                    ignored = .cstr .set_byte(out26, ol26, 125).
+                    ol26 = ol26 + 1.
+                    hdr26 = ffi_alloc(256).
+                    hp26a = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl26 = strlen(hp26a).
+                    ignored = memcpy(hdr26, hp26a, hl26).
+                    hl26 = hl26 + .cstr .write_uint(hdr26, hl26, ol26).
+                    hp26b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg26, hp26b, strlen(hp26b)).
+                    hl26 = hl26 + .cstr .copy_range(hdr26, hl26, seg26, 0, strlen(hp26b)).
+                    sh26 = send(peer, hdr26, hl26, nosignal).
+                    sb26 = send(peer, out26, ol26, nosignal).
+                    ffi_free(hdr26).
+                    ffi_free(seg26).
+                    ffi_free(out26).
+                    handled_s26 = 1.
+                fanmo ganai.
+                ffi_free(msg_slice26).
+            fanmo ganai.
+            ganai handled_s26 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+            ffi_free(sid26).
+        fanmo ganai.
+
+        ganai native_route == 27 gi
+            # Native pure-JBO handler for POST /api/approvals/decide (400 validation + 404 when approvals.json missing/empty).
+            handled_s27 = 0.
+            bbuf27 = ffi_alloc(4096).
+            blen27 = 0.
+            clen27 = 0.
+            hcur27 = lineend + 2.
+            cabna headerend > 0 && hcur27 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur27]) == 99 && .http .lower(message[hcur27 + 1]) == 111 && .http .lower(message[hcur27 + 2]) == 110 && .http .lower(message[hcur27 + 3]) == 116 && .http .lower(message[hcur27 + 4]) == 101 && .http .lower(message[hcur27 + 5]) == 110 && .http .lower(message[hcur27 + 6]) == 116 && message[hcur27 + 7] == 45 && .http .lower(message[hcur27 + 8]) == 108 && .http .lower(message[hcur27 + 9]) == 101 && .http .lower(message[hcur27 + 10]) == 110 && .http .lower(message[hcur27 + 11]) == 103 && .http .lower(message[hcur27 + 12]) == 116 && .http .lower(message[hcur27 + 13]) == 104 && message[hcur27 + 14] == 58 gi
+                    vc27 = hcur27 + 15.
+                    cabna vc27 < headerend && (message[vc27] == 32 || message[vc27] == 9) gasnu
+                        vc27 = vc27 + 1.
+                    fanmo cabna.
+                    clen27 = 0.
+                    cabna vc27 < headerend && message[vc27] >= 48 && message[vc27] <= 57 gasnu
+                        clen27 = clen27 * 10 + (message[vc27] - 48).
+                        vc27 = vc27 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur27 < headerend && message[hcur27] != 10 gasnu
+                    hcur27 = hcur27 + 1.
+                fanmo cabna.
+                hcur27 = hcur27 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen27 <= 4000 gi
+                idx27 = headerend.
+                cabna idx27 < total && blen27 < clen27 gasnu
+                    ignored = .cstr .set_byte(bbuf27, blen27, message[idx27]).
+                    blen27 = blen27 + 1.
+                    idx27 = idx27 + 1.
+                fanmo cabna.
+                dl27 = time(null) + 5.
+                cabna blen27 < clen27 && time(null) < dl27 gasnu
+                    br27 = .socket .readable(watch, peer, 1000).
+                    ganai br27 <= 0 gi
+                        dl27 = 0.
+                    fanmo ganai.
+                    ganai br27 > 0 gi
+                        w27 = clen27 - blen27.
+                        ganai w27 > 1024 gi
+                            w27 = 1024.
+                        fanmo ganai.
+                        bg27 = recv(peer, chunk, w27, 0).
+                        ganai bg27 <= 0 gi
+                            dl27 = 0.
+                        fanmo ganai.
+                        ganai bg27 > 0 gi
+                            ignored = .cstr .copy_range(bbuf27, blen27, chunk, 0, bg27).
+                            blen27 = blen27 + bg27.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen27 == clen27 && blen27 > 0 && .cstr .byte_at(bbuf27, .cjson .skip_ws(bbuf27, 0, blen27)) == 123 gi
+                kb27 = ffi_alloc(32).
+                aid27 = ffi_alloc(256).
+                dec27 = ffi_alloc(64).
+                aid_len27 = 0.
+                dec_len27 = 0.
+                ignored = memcpy(kb27, "approval_id", 11).
+                ap27 = .cjson .find_key(bbuf27, 0, blen27, kb27, 11).
+                ganai ap27 >= 0 && .cstr .byte_at(bbuf27, ap27) == 34 gi
+                    raw_al27 = .cjson .read_string_at(bbuf27, ap27, blen27, aid27).
+                    ganai raw_al27 > 0 && raw_al27 < 240 gi
+                        s27 = .cstr .trim_start(aid27, 0, raw_al27).
+                        e27 = .cstr .trim_end(aid27, s27, raw_al27).
+                        aid_len27 = e27 - s27.
+                        ganai s27 > 0 && aid_len27 > 0 gi
+                            ignored = .cstr .copy_range(aid27, 0, aid27, s27, aid_len27).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                ignored = memcpy(kb27, "decision", 8).
+                dp27 = .cjson .find_key(bbuf27, 0, blen27, kb27, 8).
+                ganai dp27 >= 0 && .cstr .byte_at(bbuf27, dp27) == 34 gi
+                    raw_dl27 = .cjson .read_string_at(bbuf27, dp27, blen27, dec27).
+                    ganai raw_dl27 > 0 && raw_dl27 < 60 gi
+                        s27 = .cstr .trim_start(dec27, 0, raw_dl27).
+                        e27 = .cstr .trim_end(dec27, s27, raw_dl27).
+                        dec_len27 = e27 - s27.
+                        ganai dec_len27 > 0 gi
+                            ignored = .cstr .copy_lower(dec27, 0, dec27, s27, dec_len27).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                ok_dec27 = 0.
+                ignored = memcpy(kb27, "approve", 7).
+                ganai dec_len27 == 7 && .cstr .buf_eq_range(dec27, 0, kb27, 0, 7) == 1 gi
+                    ok_dec27 = 1.
+                fanmo ganai.
+                ignored = memcpy(kb27, "reject", 6).
+                ganai dec_len27 == 6 && .cstr .buf_eq_range(dec27, 0, kb27, 0, 6) == 1 gi
+                    ok_dec27 = 1.
+                fanmo ganai.
+                seg27 = ffi_alloc(128).
+                ganai aid_len27 == 0 || ok_dec27 == 0 gi
+                    body27 = "{\"ok\": false, \"error\": \"approval_id and decision ('approve' or 'reject') required\"}".
+                    hdr27 = ffi_alloc(256).
+                    hp27a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl27 = strlen(hp27a).
+                    ignored = memcpy(hdr27, hp27a, hl27).
+                    hl27 = hl27 + .cstr .write_uint(hdr27, hl27, strlen(body27)).
+                    hp27b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg27, hp27b, strlen(hp27b)).
+                    hl27 = hl27 + .cstr .copy_range(hdr27, hl27, seg27, 0, strlen(hp27b)).
+                    sh27 = send(peer, hdr27, hl27, nosignal).
+                    sb27 = send(peer, body27, strlen(body27), nosignal).
+                    ffi_free(hdr27).
+                    handled_s27 = 1.
+                fanmo ganai.
+                ganai handled_s27 == 0 gi
+                    app_p27 = ffi_alloc(4096).
+                    an27 = snprintf(app_p27, 4096, "%s/data/approvals.json", workspace_path).
+                    is_empty27 = 0.
+                    ganai .cfs .exists(app_p27) == 0 gi
+                        is_empty27 = 1.
+                    fanmo ganai.
+                    ganai is_empty27 == 0 gi
+                        ab27 = ffi_alloc(256).
+                        al27 = .cfs .read_all(app_p27, ab27, 255).
+                        ganai al27 > 0 && al27 < 255 gi
+                            as27 = .cjson .skip_ws(ab27, 0, al27).
+                            ganai .cstr .byte_at(ab27, as27) == 91 && .cstr .byte_at(ab27, .cjson .skip_ws(ab27, as27 + 1, al27)) == 93 gi
+                                is_empty27 = 1.
+                            fanmo ganai.
+                        fanmo ganai.
+                        ffi_free(ab27).
+                    fanmo ganai.
+                    ffi_free(app_p27).
+                    ganai is_empty27 == 1 gi
+                        out27 = ffi_alloc(1024).
+                        p27a = "{\"ok\": false, \"error\": \"Approval '".
+                        ol27 = strlen(p27a).
+                        ignored = memcpy(out27, p27a, ol27).
+                        ol27 = ol27 + .cstr .copy_range(out27, ol27, aid27, 0, aid_len27).
+                        p27b = "' not found\"}".
+                        ignored = memcpy(seg27, p27b, strlen(p27b)).
+                        ol27 = ol27 + .cstr .copy_range(out27, ol27, seg27, 0, strlen(p27b)).
+                        hdr27 = ffi_alloc(256).
+                        hp27a = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ".
+                        hl27 = strlen(hp27a).
+                        ignored = memcpy(hdr27, hp27a, hl27).
+                        hl27 = hl27 + .cstr .write_uint(hdr27, hl27, ol27).
+                        hp27b = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg27, hp27b, strlen(hp27b)).
+                        hl27 = hl27 + .cstr .copy_range(hdr27, hl27, seg27, 0, strlen(hp27b)).
+                        sh27 = send(peer, hdr27, hl27, nosignal).
+                        sb27 = send(peer, out27, ol27, nosignal).
+                        ffi_free(hdr27).
+                        ffi_free(out27).
+                        handled_s27 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(seg27).
+                ffi_free(dec27).
+                ffi_free(aid27).
+                ffi_free(kb27).
+            fanmo ganai.
+            ganai handled_s27 == 0 gi
+                native_route = 0.
+                ganai blen27 > 0 && blen27 == clen27 gi
+                    prefetched_buf = bbuf27.
+                    prefetched_len = blen27.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf27).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 28 gi
+            # Native pure-JBO validation for POST /api/rag/ingest (blank content / reserved workspace collections -> 400).
+            handled_s28 = 0.
+            bbuf28 = ffi_alloc(4096).
+            blen28 = 0.
+            clen28 = 0.
+            hcur28 = lineend + 2.
+            cabna headerend > 0 && hcur28 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur28]) == 99 && .http .lower(message[hcur28 + 1]) == 111 && .http .lower(message[hcur28 + 2]) == 110 && .http .lower(message[hcur28 + 3]) == 116 && .http .lower(message[hcur28 + 4]) == 101 && .http .lower(message[hcur28 + 5]) == 110 && .http .lower(message[hcur28 + 6]) == 116 && message[hcur28 + 7] == 45 && .http .lower(message[hcur28 + 8]) == 108 && .http .lower(message[hcur28 + 9]) == 101 && .http .lower(message[hcur28 + 10]) == 110 && .http .lower(message[hcur28 + 11]) == 103 && .http .lower(message[hcur28 + 12]) == 116 && .http .lower(message[hcur28 + 13]) == 104 && message[hcur28 + 14] == 58 gi
+                    vc28 = hcur28 + 15.
+                    cabna vc28 < headerend && (message[vc28] == 32 || message[vc28] == 9) gasnu
+                        vc28 = vc28 + 1.
+                    fanmo cabna.
+                    clen28 = 0.
+                    cabna vc28 < headerend && message[vc28] >= 48 && message[vc28] <= 57 gasnu
+                        clen28 = clen28 * 10 + (message[vc28] - 48).
+                        vc28 = vc28 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur28 < headerend && message[hcur28] != 10 gasnu
+                    hcur28 = hcur28 + 1.
+                fanmo cabna.
+                hcur28 = hcur28 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen28 <= 4000 gi
+                idx28 = headerend.
+                cabna idx28 < total && blen28 < clen28 gasnu
+                    ignored = .cstr .set_byte(bbuf28, blen28, message[idx28]).
+                    blen28 = blen28 + 1.
+                    idx28 = idx28 + 1.
+                fanmo cabna.
+                dl28 = time(null) + 5.
+                cabna blen28 < clen28 && time(null) < dl28 gasnu
+                    br28 = .socket .readable(watch, peer, 1000).
+                    ganai br28 <= 0 gi
+                        dl28 = 0.
+                    fanmo ganai.
+                    ganai br28 > 0 gi
+                        w28 = clen28 - blen28.
+                        ganai w28 > 1024 gi
+                            w28 = 1024.
+                        fanmo ganai.
+                        bg28 = recv(peer, chunk, w28, 0).
+                        ganai bg28 <= 0 gi
+                            dl28 = 0.
+                        fanmo ganai.
+                        ganai bg28 > 0 gi
+                            ignored = .cstr .copy_range(bbuf28, blen28, chunk, 0, bg28).
+                            blen28 = blen28 + bg28.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen28 == clen28 && blen28 > 0 && .cstr .byte_at(bbuf28, .cjson .skip_ws(bbuf28, 0, blen28)) == 123 gi
+                kb28 = ffi_alloc(32).
+                cb28 = ffi_alloc(4096).
+                cl28 = 0.
+                ignored = memcpy(kb28, "content", 7).
+                cp28 = .cjson .find_key(bbuf28, 0, blen28, kb28, 7).
+                ganai cp28 >= 0 && .cstr .byte_at(bbuf28, cp28) == 34 gi
+                    raw_cl28 = .cjson .read_string_at(bbuf28, cp28, blen28, cb28).
+                    ganai raw_cl28 > 0 gi
+                        s28 = .cstr .trim_start(cb28, 0, raw_cl28).
+                        cl28 = raw_cl28 - s28.
+                    fanmo ganai.
+                fanmo ganai.
+                seg28 = ffi_alloc(128).
+                ganai cl28 == 0 gi
+                    body28 = "{\"ok\": false, \"error\": \"Document 'content' is required\"}".
+                    hdr28 = ffi_alloc(256).
+                    hp28a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl28 = strlen(hp28a).
+                    ignored = memcpy(hdr28, hp28a, hl28).
+                    hl28 = hl28 + .cstr .write_uint(hdr28, hl28, strlen(body28)).
+                    hp28b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg28, hp28b, strlen(hp28b)).
+                    hl28 = hl28 + .cstr .copy_range(hdr28, hl28, seg28, 0, strlen(hp28b)).
+                    sh28 = send(peer, hdr28, hl28, nosignal).
+                    sb28 = send(peer, body28, strlen(body28), nosignal).
+                    ffi_free(hdr28).
+                    handled_s28 = 1.
+                fanmo ganai.
+                ganai handled_s28 == 0 gi
+                    ignored = memcpy(kb28, "collection", 10).
+                    colp28 = .cjson .find_key(bbuf28, 0, blen28, kb28, 10).
+                    ganai colp28 >= 0 && .cstr .byte_at(bbuf28, colp28) == 34 gi
+                        raw_col28 = .cjson .read_string_at(bbuf28, colp28, blen28, cb28).
+                        s28 = .cstr .trim_start(cb28, 0, raw_col28).
+                        e28 = .cstr .trim_end(cb28, s28, raw_col28).
+                        col_l28 = e28 - s28.
+                        bad_col28 = 0.
+                        ignored = memcpy(seg28, "workspace:files", 15).
+                        ganai col_l28 == 15 && .cstr .buf_eq_range(cb28, s28, seg28, 0, 15) == 1 gi
+                            bad_col28 = 1.
+                        fanmo ganai.
+                        ignored = memcpy(seg28, "Workspace files", 15).
+                        ganai col_l28 == 15 && .cstr .buf_eq_range(cb28, s28, seg28, 0, 15) == 1 gi
+                            bad_col28 = 1.
+                        fanmo ganai.
+                        ignored = memcpy(seg28, "workspace:shared", 16).
+                        ganai col_l28 == 16 && .cstr .buf_eq_range(cb28, s28, seg28, 0, 16) == 1 gi
+                            bad_col28 = 1.
+                        fanmo ganai.
+                        ignored = memcpy(seg28, "Shared files", 12).
+                        ganai col_l28 == 12 && .cstr .buf_eq_range(cb28, s28, seg28, 0, 12) == 1 gi
+                            bad_col28 = 1.
+                        fanmo ganai.
+                        ganai bad_col28 == 1 gi
+                            body28 = "{\"ok\": false, \"error\": \"Workspace files are indexed automatically. Choose another collection.\"}".
+                            hdr28 = ffi_alloc(256).
+                            hp28a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                            hl28 = strlen(hp28a).
+                            ignored = memcpy(hdr28, hp28a, hl28).
+                            hl28 = hl28 + .cstr .write_uint(hdr28, hl28, strlen(body28)).
+                            hp28b = "\r\nConnection: close\r\n\r\n".
+                            ignored = memcpy(seg28, hp28b, strlen(hp28b)).
+                            hl28 = hl28 + .cstr .copy_range(hdr28, hl28, seg28, 0, strlen(hp28b)).
+                            sh28 = send(peer, hdr28, hl28, nosignal).
+                            sb28 = send(peer, body28, strlen(body28), nosignal).
+                            ffi_free(hdr28).
+                            handled_s28 = 1.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(seg28).
+                ffi_free(cb28).
+                ffi_free(kb28).
+            fanmo ganai.
+            ganai handled_s28 == 0 gi
+                native_route = 0.
+                ganai blen28 > 0 && blen28 == clen28 gi
+                    prefetched_buf = bbuf28.
+                    prefetched_len = blen28.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf28).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 29 gi
+            # Native pure-JBO validation for POST /api/config (non-object config / config.agent -> 400).
+            handled_s29 = 0.
+            bbuf29 = ffi_alloc(4096).
+            blen29 = 0.
+            clen29 = 0.
+            hcur29 = lineend + 2.
+            cabna headerend > 0 && hcur29 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur29]) == 99 && .http .lower(message[hcur29 + 1]) == 111 && .http .lower(message[hcur29 + 2]) == 110 && .http .lower(message[hcur29 + 3]) == 116 && .http .lower(message[hcur29 + 4]) == 101 && .http .lower(message[hcur29 + 5]) == 110 && .http .lower(message[hcur29 + 6]) == 116 && message[hcur29 + 7] == 45 && .http .lower(message[hcur29 + 8]) == 108 && .http .lower(message[hcur29 + 9]) == 101 && .http .lower(message[hcur29 + 10]) == 110 && .http .lower(message[hcur29 + 11]) == 103 && .http .lower(message[hcur29 + 12]) == 116 && .http .lower(message[hcur29 + 13]) == 104 && message[hcur29 + 14] == 58 gi
+                    vc29 = hcur29 + 15.
+                    cabna vc29 < headerend && (message[vc29] == 32 || message[vc29] == 9) gasnu
+                        vc29 = vc29 + 1.
+                    fanmo cabna.
+                    clen29 = 0.
+                    cabna vc29 < headerend && message[vc29] >= 48 && message[vc29] <= 57 gasnu
+                        clen29 = clen29 * 10 + (message[vc29] - 48).
+                        vc29 = vc29 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur29 < headerend && message[hcur29] != 10 gasnu
+                    hcur29 = hcur29 + 1.
+                fanmo cabna.
+                hcur29 = hcur29 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen29 <= 4000 gi
+                idx29 = headerend.
+                cabna idx29 < total && blen29 < clen29 gasnu
+                    ignored = .cstr .set_byte(bbuf29, blen29, message[idx29]).
+                    blen29 = blen29 + 1.
+                    idx29 = idx29 + 1.
+                fanmo cabna.
+                dl29 = time(null) + 5.
+                cabna blen29 < clen29 && time(null) < dl29 gasnu
+                    br29 = .socket .readable(watch, peer, 1000).
+                    ganai br29 <= 0 gi
+                        dl29 = 0.
+                    fanmo ganai.
+                    ganai br29 > 0 gi
+                        w29 = clen29 - blen29.
+                        ganai w29 > 1024 gi
+                            w29 = 1024.
+                        fanmo ganai.
+                        bg29 = recv(peer, chunk, w29, 0).
+                        ganai bg29 <= 0 gi
+                            dl29 = 0.
+                        fanmo ganai.
+                        ganai bg29 > 0 gi
+                            ignored = .cstr .copy_range(bbuf29, blen29, chunk, 0, bg29).
+                            blen29 = blen29 + bg29.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen29 == clen29 && blen29 > 0 && .cstr .byte_at(bbuf29, .cjson .skip_ws(bbuf29, 0, blen29)) == 123 gi
+                kb29 = ffi_alloc(32).
+                seg29 = ffi_alloc(128).
+                ignored = memcpy(kb29, "config", 6).
+                cp29 = .cjson .find_key(bbuf29, 0, blen29, kb29, 6).
+                ganai cp29 >= 0 gi
+                    ganai .cstr .byte_at(bbuf29, cp29) != 123 gi
+                        body29 = "{\"ok\": false, \"error\": \"'config' must be a JSON object\"}".
+                        hdr29 = ffi_alloc(256).
+                        hp29a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                        hl29 = strlen(hp29a).
+                        ignored = memcpy(hdr29, hp29a, hl29).
+                        hl29 = hl29 + .cstr .write_uint(hdr29, hl29, strlen(body29)).
+                        hp29b = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg29, hp29b, strlen(hp29b)).
+                        hl29 = hl29 + .cstr .copy_range(hdr29, hl29, seg29, 0, strlen(hp29b)).
+                        sh29 = send(peer, hdr29, hl29, nosignal).
+                        sb29 = send(peer, body29, strlen(body29), nosignal).
+                        ffi_free(hdr29).
+                        handled_s29 = 1.
+                    fanmo ganai.
+                    ganai handled_s29 == 0 gi
+                        ignored = memcpy(kb29, "agent", 5).
+                        ap29 = .cjson .find_key(bbuf29, cp29, blen29, kb29, 5).
+                        ganai ap29 >= 0 && .cstr .byte_at(bbuf29, ap29) != 123 gi
+                            body29 = "{\"ok\": false, \"error\": \"Agent configuration must be an object. Use an empty source to disable it.\"}".
+                            hdr29 = ffi_alloc(256).
+                            hp29a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                            hl29 = strlen(hp29a).
+                            ignored = memcpy(hdr29, hp29a, hl29).
+                            hl29 = hl29 + .cstr .write_uint(hdr29, hl29, strlen(body29)).
+                            hp29b = "\r\nConnection: close\r\n\r\n".
+                            ignored = memcpy(seg29, hp29b, strlen(hp29b)).
+                            hl29 = hl29 + .cstr .copy_range(hdr29, hl29, seg29, 0, strlen(hp29b)).
+                            sh29 = send(peer, hdr29, hl29, nosignal).
+                            sb29 = send(peer, body29, strlen(body29), nosignal).
+                            ffi_free(hdr29).
+                            handled_s29 = 1.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(seg29).
+                ffi_free(kb29).
+            fanmo ganai.
+            ganai handled_s29 == 0 gi
+                native_route = 0.
+                ganai blen29 > 0 && blen29 == clen29 gi
+                    prefetched_buf = bbuf29.
+                    prefetched_len = blen29.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf29).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 30 gi
+            # Native pure-JBO handler for POST /api/rag/search (blank/missing query -> empty results).
+            handled_s30 = 0.
+            bbuf30 = ffi_alloc(4096).
+            blen30 = 0.
+            clen30 = 0.
+            hcur30 = lineend + 2.
+            cabna headerend > 0 && hcur30 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur30]) == 99 && .http .lower(message[hcur30 + 1]) == 111 && .http .lower(message[hcur30 + 2]) == 110 && .http .lower(message[hcur30 + 3]) == 116 && .http .lower(message[hcur30 + 4]) == 101 && .http .lower(message[hcur30 + 5]) == 110 && .http .lower(message[hcur30 + 6]) == 116 && message[hcur30 + 7] == 45 && .http .lower(message[hcur30 + 8]) == 108 && .http .lower(message[hcur30 + 9]) == 101 && .http .lower(message[hcur30 + 10]) == 110 && .http .lower(message[hcur30 + 11]) == 103 && .http .lower(message[hcur30 + 12]) == 116 && .http .lower(message[hcur30 + 13]) == 104 && message[hcur30 + 14] == 58 gi
+                    vc30 = hcur30 + 15.
+                    cabna vc30 < headerend && (message[vc30] == 32 || message[vc30] == 9) gasnu
+                        vc30 = vc30 + 1.
+                    fanmo cabna.
+                    clen30 = 0.
+                    cabna vc30 < headerend && message[vc30] >= 48 && message[vc30] <= 57 gasnu
+                        clen30 = clen30 * 10 + (message[vc30] - 48).
+                        vc30 = vc30 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur30 < headerend && message[hcur30] != 10 gasnu
+                    hcur30 = hcur30 + 1.
+                fanmo cabna.
+                hcur30 = hcur30 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen30 <= 4000 gi
+                idx30 = headerend.
+                cabna idx30 < total && blen30 < clen30 gasnu
+                    ignored = .cstr .set_byte(bbuf30, blen30, message[idx30]).
+                    blen30 = blen30 + 1.
+                    idx30 = idx30 + 1.
+                fanmo cabna.
+                dl30 = time(null) + 5.
+                cabna blen30 < clen30 && time(null) < dl30 gasnu
+                    br30 = .socket .readable(watch, peer, 1000).
+                    ganai br30 <= 0 gi
+                        dl30 = 0.
+                    fanmo ganai.
+                    ganai br30 > 0 gi
+                        w30 = clen30 - blen30.
+                        ganai w30 > 1024 gi
+                            w30 = 1024.
+                        fanmo ganai.
+                        bg30 = recv(peer, chunk, w30, 0).
+                        ganai bg30 <= 0 gi
+                            dl30 = 0.
+                        fanmo ganai.
+                        ganai bg30 > 0 gi
+                            ignored = .cstr .copy_range(bbuf30, blen30, chunk, 0, bg30).
+                            blen30 = blen30 + bg30.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen30 == clen30 && blen30 > 0 && .cstr .byte_at(bbuf30, .cjson .skip_ws(bbuf30, 0, blen30)) == 123 gi
+                kb30 = ffi_alloc(32).
+                qb30 = ffi_alloc(512).
+                mode30 = ffi_alloc(64).
+                ignored = memcpy(mode30, "hybrid", 6).
+                mlen30 = 6.
+                qlen30 = 0.
+                ignored = memcpy(kb30, "query", 5).
+                qp30 = .cjson .find_key(bbuf30, 0, blen30, kb30, 5).
+                ganai qp30 >= 0 && .cstr .byte_at(bbuf30, qp30) == 34 gi
+                    rq30 = .cjson .read_string_at(bbuf30, qp30, blen30, qb30).
+                    ganai rq30 > 0 gi
+                        qs30 = .cstr .trim_start(qb30, 0, rq30).
+                        qlen30 = rq30 - qs30.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai qlen30 == 0 gi
+                    ignored = memcpy(kb30, "mode", 4).
+                    mp30 = .cjson .find_key(bbuf30, 0, blen30, kb30, 4).
+                    ganai mp30 >= 0 && .cstr .byte_at(bbuf30, mp30) == 34 gi
+                        rm30 = .cjson .read_string_at(bbuf30, mp30, blen30, mode30).
+                        ganai rm30 > 0 && rm30 < 60 gi
+                            ignored = .cstr .copy_lower(mode30, 0, mode30, 0, rm30).
+                            mlen30 = rm30.
+                        fanmo ganai.
+                    fanmo ganai.
+                    out30 = ffi_alloc(512).
+                    seg30 = ffi_alloc(128).
+                    p30a = "{\"ok\": true, \"query\": \"\", \"mode\": ".
+                    ol30 = strlen(p30a).
+                    ignored = memcpy(out30, p30a, ol30).
+                    ol30 = ol30 + .cjson .write_escaped_string(out30, ol30, mode30, mlen30).
+                    p30b = ", \"results\": []}".
+                    ignored = memcpy(seg30, p30b, strlen(p30b)).
+                    ol30 = ol30 + .cstr .copy_range(out30, ol30, seg30, 0, strlen(p30b)).
+                    hdr30 = ffi_alloc(256).
+                    hp30a = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl30 = strlen(hp30a).
+                    ignored = memcpy(hdr30, hp30a, hl30).
+                    hl30 = hl30 + .cstr .write_uint(hdr30, hl30, ol30).
+                    hp30b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg30, hp30b, strlen(hp30b)).
+                    hl30 = hl30 + .cstr .copy_range(hdr30, hl30, seg30, 0, strlen(hp30b)).
+                    sh30 = send(peer, hdr30, hl30, nosignal).
+                    sb30 = send(peer, out30, ol30, nosignal).
+                    ffi_free(hdr30).
+                    ffi_free(seg30).
+                    ffi_free(out30).
+                    handled_s30 = 1.
+                fanmo ganai.
+                ffi_free(mode30).
+                ffi_free(qb30).
+                ffi_free(kb30).
+            fanmo ganai.
+            ganai handled_s30 == 0 gi
+                native_route = 0.
+                ganai blen30 > 0 && blen30 == clen30 gi
+                    prefetched_buf = bbuf30.
+                    prefetched_len = blen30.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf30).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 31 gi
+            # Native pure-JBO validation for POST /api/message (missing recipient/message without user prefix -> 400).
+            handled_s31 = 0.
+            bbuf31 = ffi_alloc(4096).
+            blen31 = 0.
+            clen31 = 0.
+            hcur31 = lineend + 2.
+            cabna headerend > 0 && hcur31 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur31]) == 99 && .http .lower(message[hcur31 + 1]) == 111 && .http .lower(message[hcur31 + 2]) == 110 && .http .lower(message[hcur31 + 3]) == 116 && .http .lower(message[hcur31 + 4]) == 101 && .http .lower(message[hcur31 + 5]) == 110 && .http .lower(message[hcur31 + 6]) == 116 && message[hcur31 + 7] == 45 && .http .lower(message[hcur31 + 8]) == 108 && .http .lower(message[hcur31 + 9]) == 101 && .http .lower(message[hcur31 + 10]) == 110 && .http .lower(message[hcur31 + 11]) == 103 && .http .lower(message[hcur31 + 12]) == 116 && .http .lower(message[hcur31 + 13]) == 104 && message[hcur31 + 14] == 58 gi
+                    vc31 = hcur31 + 15.
+                    cabna vc31 < headerend && (message[vc31] == 32 || message[vc31] == 9) gasnu
+                        vc31 = vc31 + 1.
+                    fanmo cabna.
+                    clen31 = 0.
+                    cabna vc31 < headerend && message[vc31] >= 48 && message[vc31] <= 57 gasnu
+                        clen31 = clen31 * 10 + (message[vc31] - 48).
+                        vc31 = vc31 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur31 < headerend && message[hcur31] != 10 gasnu
+                    hcur31 = hcur31 + 1.
+                fanmo cabna.
+                hcur31 = hcur31 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen31 <= 4000 gi
+                idx31 = headerend.
+                cabna idx31 < total && blen31 < clen31 gasnu
+                    ignored = .cstr .set_byte(bbuf31, blen31, message[idx31]).
+                    blen31 = blen31 + 1.
+                    idx31 = idx31 + 1.
+                fanmo cabna.
+                dl31 = time(null) + 5.
+                cabna blen31 < clen31 && time(null) < dl31 gasnu
+                    br31 = .socket .readable(watch, peer, 1000).
+                    ganai br31 <= 0 gi
+                        dl31 = 0.
+                    fanmo ganai.
+                    ganai br31 > 0 gi
+                        w31 = clen31 - blen31.
+                        ganai w31 > 1024 gi
+                            w31 = 1024.
+                        fanmo ganai.
+                        bg31 = recv(peer, chunk, w31, 0).
+                        ganai bg31 <= 0 gi
+                            dl31 = 0.
+                        fanmo ganai.
+                        ganai bg31 > 0 gi
+                            ignored = .cstr .copy_range(bbuf31, blen31, chunk, 0, bg31).
+                            blen31 = blen31 + bg31.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen31 == clen31 && blen31 > 0 && .cstr .byte_at(bbuf31, .cjson .skip_ws(bbuf31, 0, blen31)) == 123 gi
+                kb31 = ffi_alloc(32).
+                rb31 = ffi_alloc(256).
+                mb31 = ffi_alloc(4096).
+                rlen31 = 0.
+                mlen31 = 0.
+                ignored = memcpy(kb31, "recipient", 9).
+                rp31 = .cjson .find_key(bbuf31, 0, blen31, kb31, 9).
+                ganai rp31 >= 0 && .cstr .byte_at(bbuf31, rp31) == 34 gi
+                    rr31 = .cjson .read_string_at(bbuf31, rp31, blen31, rb31).
+                    ganai rr31 > 0 gi
+                        rs31 = .cstr .trim_start(rb31, 0, rr31).
+                        rlen31 = rr31 - rs31.
+                    fanmo ganai.
+                fanmo ganai.
+                ignored = memcpy(kb31, "message", 7).
+                mp31 = .cjson .find_key(bbuf31, 0, blen31, kb31, 7).
+                ganai mp31 >= 0 && .cstr .byte_at(bbuf31, mp31) == 34 gi
+                    rm31 = .cjson .read_string_at(bbuf31, mp31, blen31, mb31).
+                    ganai rm31 > 0 gi
+                        ms31 = .cstr .trim_start(mb31, 0, rm31).
+                        me31 = .cstr .trim_end(mb31, ms31, rm31).
+                        mlen31 = me31 - ms31.
+                        ganai ms31 > 0 && mlen31 > 0 gi
+                            ignored = .cstr .copy_range(mb31, 0, mb31, ms31, mlen31).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                chat31 = ffi_alloc(256).
+                chat_lp31 = ffi_alloc(8).
+                is_user31 = .caddr .user_prefix(mb31, mlen31, chat31, chat_lp31).
+                ffi_free(chat_lp31).
+                ffi_free(chat31).
+                ganai is_user31 < 0 && (rlen31 == 0 || mlen31 == 0) gi
+                    body31 = "{\"ok\": false, \"error\": \"Specify a node recipient or begin with a user address\"}".
+                    hdr31 = ffi_alloc(256).
+                    seg31 = ffi_alloc(128).
+                    hp31a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl31 = strlen(hp31a).
+                    ignored = memcpy(hdr31, hp31a, hl31).
+                    hl31 = hl31 + .cstr .write_uint(hdr31, hl31, strlen(body31)).
+                    hp31b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg31, hp31b, strlen(hp31b)).
+                    hl31 = hl31 + .cstr .copy_range(hdr31, hl31, seg31, 0, strlen(hp31b)).
+                    sh31 = send(peer, hdr31, hl31, nosignal).
+                    sb31 = send(peer, body31, strlen(body31), nosignal).
+                    ffi_free(seg31).
+                    ffi_free(hdr31).
+                    handled_s31 = 1.
+                fanmo ganai.
+                ffi_free(mb31).
+                ffi_free(rb31).
+                ffi_free(kb31).
+            fanmo ganai.
+            ganai handled_s31 == 0 gi
+                native_route = 0.
+                ganai blen31 > 0 && blen31 == clen31 gi
+                    prefetched_buf = bbuf31.
+                    prefetched_len = blen31.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf31).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 32 gi
+            # Native pure-JBO validation for POST /connect, /reconnect, /revoke (invalid/missing node_id -> 400).
+            handled_s32 = 0.
+            bbuf32 = ffi_alloc(4096).
+            blen32 = 0.
+            clen32 = 0.
+            hcur32 = lineend + 2.
+            cabna headerend > 0 && hcur32 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur32]) == 99 && .http .lower(message[hcur32 + 1]) == 111 && .http .lower(message[hcur32 + 2]) == 110 && .http .lower(message[hcur32 + 3]) == 116 && .http .lower(message[hcur32 + 4]) == 101 && .http .lower(message[hcur32 + 5]) == 110 && .http .lower(message[hcur32 + 6]) == 116 && message[hcur32 + 7] == 45 && .http .lower(message[hcur32 + 8]) == 108 && .http .lower(message[hcur32 + 9]) == 101 && .http .lower(message[hcur32 + 10]) == 110 && .http .lower(message[hcur32 + 11]) == 103 && .http .lower(message[hcur32 + 12]) == 116 && .http .lower(message[hcur32 + 13]) == 104 && message[hcur32 + 14] == 58 gi
+                    vc32 = hcur32 + 15.
+                    cabna vc32 < headerend && (message[vc32] == 32 || message[vc32] == 9) gasnu
+                        vc32 = vc32 + 1.
+                    fanmo cabna.
+                    clen32 = 0.
+                    cabna vc32 < headerend && message[vc32] >= 48 && message[vc32] <= 57 gasnu
+                        clen32 = clen32 * 10 + (message[vc32] - 48).
+                        vc32 = vc32 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur32 < headerend && message[hcur32] != 10 gasnu
+                    hcur32 = hcur32 + 1.
+                fanmo cabna.
+                hcur32 = hcur32 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen32 <= 4000 gi
+                idx32 = headerend.
+                cabna idx32 < total && blen32 < clen32 gasnu
+                    ignored = .cstr .set_byte(bbuf32, blen32, message[idx32]).
+                    blen32 = blen32 + 1.
+                    idx32 = idx32 + 1.
+                fanmo cabna.
+                dl32 = time(null) + 5.
+                cabna blen32 < clen32 && time(null) < dl32 gasnu
+                    br32 = .socket .readable(watch, peer, 1000).
+                    ganai br32 <= 0 gi
+                        dl32 = 0.
+                    fanmo ganai.
+                    ganai br32 > 0 gi
+                        w32 = clen32 - blen32.
+                        ganai w32 > 1024 gi
+                            w32 = 1024.
+                        fanmo ganai.
+                        bg32 = recv(peer, chunk, w32, 0).
+                        ganai bg32 <= 0 gi
+                            dl32 = 0.
+                        fanmo ganai.
+                        ganai bg32 > 0 gi
+                            ignored = .cstr .copy_range(bbuf32, blen32, chunk, 0, bg32).
+                            blen32 = blen32 + bg32.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen32 == clen32 && blen32 > 0 && .cstr .byte_at(bbuf32, .cjson .skip_ws(bbuf32, 0, blen32)) == 123 gi
+                kb32 = ffi_alloc(32).
+                nb32 = ffi_alloc(256).
+                nlen32 = 0.
+                valid_id32 = 0.
+                ignored = memcpy(kb32, "node_id", 7).
+                np32 = .cjson .find_key(bbuf32, 0, blen32, kb32, 7).
+                ganai np32 >= 0 && .cstr .byte_at(bbuf32, np32) == 34 gi
+                    rn32 = .cjson .read_string_at(bbuf32, np32, blen32, nb32).
+                    ganai rn32 > 0 && rn32 < 240 gi
+                        ns32 = .cstr .trim_start(nb32, 0, rn32).
+                        ne32 = .cstr .trim_end(nb32, ns32, rn32).
+                        nlen32 = ne32 - ns32.
+                        ganai nlen32 > 0 gi
+                            valid_id32 = .caddr .is_valid_node_id(nb32, ns32, ne32).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai valid_id32 == 0 gi
+                    body32 = "{\"ok\": false, \"error\": \"Enter a valid child node ID distinct from this node\"}".
+                    hdr32 = ffi_alloc(256).
+                    seg32 = ffi_alloc(128).
+                    hp32a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl32 = strlen(hp32a).
+                    ignored = memcpy(hdr32, hp32a, hl32).
+                    hl32 = hl32 + .cstr .write_uint(hdr32, hl32, strlen(body32)).
+                    hp32b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg32, hp32b, strlen(hp32b)).
+                    hl32 = hl32 + .cstr .copy_range(hdr32, hl32, seg32, 0, strlen(hp32b)).
+                    sh32 = send(peer, hdr32, hl32, nosignal).
+                    sb32 = send(peer, body32, strlen(body32), nosignal).
+                    ffi_free(seg32).
+                    ffi_free(hdr32).
+                    handled_s32 = 1.
+                fanmo ganai.
+                ffi_free(nb32).
+                ffi_free(kb32).
+            fanmo ganai.
+            ganai handled_s32 == 0 gi
+                native_route = 0.
+                ganai blen32 > 0 && blen32 == clen32 gi
+                    prefetched_buf = bbuf32.
+                    prefetched_len = blen32.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf32).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 33 gi
+            # Native pure-JBO validation for POST /api/rag/import (missing sqlite file -> 404; non-object data -> 400).
+            handled_s33 = 0.
+            bbuf33 = ffi_alloc(4096).
+            blen33 = 0.
+            clen33 = 0.
+            hcur33 = lineend + 2.
+            cabna headerend > 0 && hcur33 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur33]) == 99 && .http .lower(message[hcur33 + 1]) == 111 && .http .lower(message[hcur33 + 2]) == 110 && .http .lower(message[hcur33 + 3]) == 116 && .http .lower(message[hcur33 + 4]) == 101 && .http .lower(message[hcur33 + 5]) == 110 && .http .lower(message[hcur33 + 6]) == 116 && message[hcur33 + 7] == 45 && .http .lower(message[hcur33 + 8]) == 108 && .http .lower(message[hcur33 + 9]) == 101 && .http .lower(message[hcur33 + 10]) == 110 && .http .lower(message[hcur33 + 11]) == 103 && .http .lower(message[hcur33 + 12]) == 116 && .http .lower(message[hcur33 + 13]) == 104 && message[hcur33 + 14] == 58 gi
+                    vc33 = hcur33 + 15.
+                    cabna vc33 < headerend && (message[vc33] == 32 || message[vc33] == 9) gasnu
+                        vc33 = vc33 + 1.
+                    fanmo cabna.
+                    clen33 = 0.
+                    cabna vc33 < headerend && message[vc33] >= 48 && message[vc33] <= 57 gasnu
+                        clen33 = clen33 * 10 + (message[vc33] - 48).
+                        vc33 = vc33 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur33 < headerend && message[hcur33] != 10 gasnu
+                    hcur33 = hcur33 + 1.
+                fanmo cabna.
+                hcur33 = hcur33 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen33 <= 4000 gi
+                idx33 = headerend.
+                cabna idx33 < total && blen33 < clen33 gasnu
+                    ignored = .cstr .set_byte(bbuf33, blen33, message[idx33]).
+                    blen33 = blen33 + 1.
+                    idx33 = idx33 + 1.
+                fanmo cabna.
+                dl33 = time(null) + 5.
+                cabna blen33 < clen33 && time(null) < dl33 gasnu
+                    br33 = .socket .readable(watch, peer, 1000).
+                    ganai br33 <= 0 gi
+                        dl33 = 0.
+                    fanmo ganai.
+                    ganai br33 > 0 gi
+                        w33 = clen33 - blen33.
+                        ganai w33 > 1024 gi
+                            w33 = 1024.
+                        fanmo ganai.
+                        bg33 = recv(peer, chunk, w33, 0).
+                        ganai bg33 <= 0 gi
+                            dl33 = 0.
+                        fanmo ganai.
+                        ganai bg33 > 0 gi
+                            ignored = .cstr .copy_range(bbuf33, blen33, chunk, 0, bg33).
+                            blen33 = blen33 + bg33.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen33 == clen33 && blen33 > 0 && .cstr .byte_at(bbuf33, .cjson .skip_ws(bbuf33, 0, blen33)) == 123 gi
+                kb33 = ffi_alloc(32).
+                fmt33 = ffi_alloc(64).
+                seg33 = ffi_alloc(128).
+                is_sq33 = 0.
+                ignored = memcpy(kb33, "format", 6).
+                fp33 = .cjson .find_key(bbuf33, 0, blen33, kb33, 6).
+                ganai fp33 >= 0 && .cstr .byte_at(bbuf33, fp33) == 34 gi
+                    rf33 = .cjson .read_string_at(bbuf33, fp33, blen33, fmt33).
+                    ignored = memcpy(seg33, "sqlite", 6).
+                    ganai rf33 == 6 && .cstr .buf_eq_range(fmt33, 0, seg33, 0, 6) == 1 gi
+                        is_sq33 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai is_sq33 == 1 gi
+                    dbp33 = ffi_alloc(4096).
+                    dn33 = snprintf(dbp33, 4096, "%s/rag.sqlite", workspace_path).
+                    dlen33 = dn33.
+                    ignored = memcpy(kb33, "path", 4).
+                    pp33 = .cjson .find_key(bbuf33, 0, blen33, kb33, 4).
+                    ganai pp33 >= 0 && .cstr .byte_at(bbuf33, pp33) == 34 gi
+                        rp33 = .cjson .read_string_at(bbuf33, pp33, blen33, dbp33).
+                        ganai rp33 > 0 && rp33 < 4000 gi
+                            dlen33 = rp33.
+                            ignored = .cstr .set_byte(dbp33, dlen33, 0).
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai dlen33 > 0 && .cfs .exists(dbp33) == 0 gi
+                        out33 = ffi_alloc(4608).
+                        p33a = "{\"ok\": false, \"error\": \"SQLite file not found: ".
+                        ol33 = strlen(p33a).
+                        ignored = memcpy(out33, p33a, ol33).
+                        # Copy db path safely via JSON-escaped string body (skip surrounding quotes).
+                        esc33 = ffi_alloc(4200).
+                        el33 = .cjson .write_escaped_string(esc33, 0, dbp33, dlen33).
+                        ganai el33 >= 2 gi
+                            ol33 = ol33 + .cstr .copy_range(out33, ol33, esc33, 1, el33 - 2).
+                        fanmo ganai.
+                        ffi_free(esc33).
+                        p33b = "\"}".
+                        ignored = memcpy(seg33, p33b, 2).
+                        ol33 = ol33 + .cstr .copy_range(out33, ol33, seg33, 0, 2).
+                        hdr33 = ffi_alloc(256).
+                        hp33a = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ".
+                        hl33 = strlen(hp33a).
+                        ignored = memcpy(hdr33, hp33a, hl33).
+                        hl33 = hl33 + .cstr .write_uint(hdr33, hl33, ol33).
+                        hp33b = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg33, hp33b, strlen(hp33b)).
+                        hl33 = hl33 + .cstr .copy_range(hdr33, hl33, seg33, 0, strlen(hp33b)).
+                        sh33 = send(peer, hdr33, hl33, nosignal).
+                        sb33 = send(peer, out33, ol33, nosignal).
+                        ffi_free(hdr33).
+                        ffi_free(out33).
+                        handled_s33 = 1.
+                    fanmo ganai.
+                    ffi_free(dbp33).
+                fanmo ganai.
+                ganai is_sq33 == 0 gi
+                    ignored = memcpy(kb33, "data", 4).
+                    dp33 = .cjson .find_key(bbuf33, 0, blen33, kb33, 4).
+                    ganai dp33 >= 0 && .cstr .byte_at(bbuf33, dp33) != 123 gi
+                        body33 = "{\"ok\": false, \"error\": \"'data' object required\"}".
+                        hdr33 = ffi_alloc(256).
+                        hp33a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                        hl33 = strlen(hp33a).
+                        ignored = memcpy(hdr33, hp33a, hl33).
+                        hl33 = hl33 + .cstr .write_uint(hdr33, hl33, strlen(body33)).
+                        hp33b = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg33, hp33b, strlen(hp33b)).
+                        hl33 = hl33 + .cstr .copy_range(hdr33, hl33, seg33, 0, strlen(hp33b)).
+                        sh33 = send(peer, hdr33, hl33, nosignal).
+                        sb33 = send(peer, body33, strlen(body33), nosignal).
+                        ffi_free(hdr33).
+                        handled_s33 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(seg33).
+                ffi_free(fmt33).
+                ffi_free(kb33).
+            fanmo ganai.
+            ganai handled_s33 == 0 gi
+                native_route = 0.
+                ganai blen33 > 0 && blen33 == clen33 gi
+                    prefetched_buf = bbuf33.
+                    prefetched_len = blen33.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf33).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 34 gi
+            # Native pure-JBO 404 fast-path for GET /api/tickets?id=<missing>.
+            handled_s34 = 0.
+            rline34 = ffi_alloc(sp2 + 4).
+            ri34 = 0.
+            cabna ri34 < sp2 gasnu
+                ignored = .cstr .set_byte(rline34, ri34, message[ri34]).
+                ri34 = ri34 + 1.
+            fanmo cabna.
+            qpos34 = .cstr .find_byte(rline34, sp1 + 1, sp2, 63).
+            ganai qpos34 >= 0 gi
+                tid34 = ffi_alloc(256).
+                tid_len34 = 0.
+                has_fr34 = 0.
+                unsafe34 = 0.
+                qcur34 = qpos34 + 1.
+                k34a = ffi_alloc(16).
+                k34b = ffi_alloc(32).
+                ignored = memcpy(k34a, "id=", 3).
+                ignored = memcpy(k34b, "follow_rename=1", 15).
+                cabna qcur34 < sp2 gasnu
+                    amp34 = .cstr .find_byte(rline34, qcur34, sp2, 38).
+                    qend34 = sp2.
+                    ganai amp34 >= 0 gi
+                        qend34 = amp34.
+                    fanmo ganai.
+                    ganai (qend34 - qcur34) == 15 && .cstr .buf_eq_range(rline34, qcur34, k34b, 0, 15) == 1 gi
+                        has_fr34 = 1.
+                    fanmo ganai.
+                    ganai (qend34 - qcur34) > 3 && .cstr .buf_eq_range(rline34, qcur34, k34a, 0, 3) == 1 gi
+                        vs34 = qcur34 + 3.
+                        vl34 = qend34 - vs34.
+                        ganai vl34 > 200 || .cstr .find_byte(rline34, vs34, qend34, 37) >= 0 || .cstr .find_byte(rline34, vs34, qend34, 43) >= 0 || .cstr .find_byte(rline34, vs34, qend34, 47) >= 0 || .cstr .find_byte(rline34, vs34, qend34, 92) >= 0 gi
+                            unsafe34 = 1.
+                        fanmo ganai.
+                        ganai unsafe34 == 0 gi
+                            tid_len34 = .cstr .copy_range(tid34, 0, rline34, vs34, vl34).
+                            ignored = .cstr .set_byte(tid34, tid_len34, 0).
+                        fanmo ganai.
+                    fanmo ganai.
+                    qcur34 = qend34 + 1.
+                fanmo cabna.
+                ffi_free(k34b).
+                ffi_free(k34a).
+                ganai has_fr34 == 0 && unsafe34 == 0 && tid_len34 > 0 gi
+                    tp34 = ffi_alloc(4096).
+                    repo34 = getenv("COMMUNE_REPO_ROOT").
+                    ganai repo34 != 0 gi
+                        tn34 = snprintf(tp34, 4096, "%s/tickets/", repo34).
+                        ganai tn34 > 0 && tn34 + tid_len34 < 4090 gi
+                            ignored = .cstr .copy_range(tp34, tn34, tid34, 0, tid_len34).
+                            ignored = .cstr .set_byte(tp34, tn34 + tid_len34, 0).
+                            ganai .cfs .exists(tp34) == 0 gi
+                                body34 = "{\"ok\": false, \"error\": \"Ticket not found\"}".
+                                hdr34 = ffi_alloc(256).
+                                seg34 = ffi_alloc(64).
+                                hp34a = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ".
+                                hl34 = strlen(hp34a).
+                                ignored = memcpy(hdr34, hp34a, hl34).
+                                hl34 = hl34 + .cstr .write_uint(hdr34, hl34, strlen(body34)).
+                                hp34b = "\r\nConnection: close\r\n\r\n".
+                                ignored = memcpy(seg34, hp34b, strlen(hp34b)).
+                                hl34 = hl34 + .cstr .copy_range(hdr34, hl34, seg34, 0, strlen(hp34b)).
+                                sh34 = send(peer, hdr34, hl34, nosignal).
+                                sb34 = send(peer, body34, strlen(body34), nosignal).
+                                ffi_free(seg34).
+                                ffi_free(hdr34).
+                                handled_s34 = 1.
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo ganai.
+                    ffi_free(tp34).
+                fanmo ganai.
+                ffi_free(tid34).
+            fanmo ganai.
+            ffi_free(rline34).
+            ganai handled_s34 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 35 gi
+            # Native pure-JBO handler for POST /api/session local slash commands (/help and unknown /cmd -> 400).
+            handled_s35 = 0.
+            bbuf35 = ffi_alloc(4096).
+            blen35 = 0.
+            clen35 = 0.
+            hcur35 = lineend + 2.
+            cabna headerend > 0 && hcur35 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur35]) == 99 && .http .lower(message[hcur35 + 1]) == 111 && .http .lower(message[hcur35 + 2]) == 110 && .http .lower(message[hcur35 + 3]) == 116 && .http .lower(message[hcur35 + 4]) == 101 && .http .lower(message[hcur35 + 5]) == 110 && .http .lower(message[hcur35 + 6]) == 116 && message[hcur35 + 7] == 45 && .http .lower(message[hcur35 + 8]) == 108 && .http .lower(message[hcur35 + 9]) == 101 && .http .lower(message[hcur35 + 10]) == 110 && .http .lower(message[hcur35 + 11]) == 103 && .http .lower(message[hcur35 + 12]) == 116 && .http .lower(message[hcur35 + 13]) == 104 && message[hcur35 + 14] == 58 gi
+                    vc35 = hcur35 + 15.
+                    cabna vc35 < headerend && (message[vc35] == 32 || message[vc35] == 9) gasnu
+                        vc35 = vc35 + 1.
+                    fanmo cabna.
+                    clen35 = 0.
+                    cabna vc35 < headerend && message[vc35] >= 48 && message[vc35] <= 57 gasnu
+                        clen35 = clen35 * 10 + (message[vc35] - 48).
+                        vc35 = vc35 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur35 < headerend && message[hcur35] != 10 gasnu
+                    hcur35 = hcur35 + 1.
+                fanmo cabna.
+                hcur35 = hcur35 + 1.
+            fanmo cabna.
+            ganai headerend > 0 && clen35 <= 4000 gi
+                idx35 = headerend.
+                cabna idx35 < total && blen35 < clen35 gasnu
+                    ignored = .cstr .set_byte(bbuf35, blen35, message[idx35]).
+                    blen35 = blen35 + 1.
+                    idx35 = idx35 + 1.
+                fanmo cabna.
+                dl35 = time(null) + 5.
+                cabna blen35 < clen35 && time(null) < dl35 gasnu
+                    br35 = .socket .readable(watch, peer, 1000).
+                    ganai br35 <= 0 gi
+                        dl35 = 0.
+                    fanmo ganai.
+                    ganai br35 > 0 gi
+                        w35 = clen35 - blen35.
+                        ganai w35 > 1024 gi
+                            w35 = 1024.
+                        fanmo ganai.
+                        bg35 = recv(peer, chunk, w35, 0).
+                        ganai bg35 <= 0 gi
+                            dl35 = 0.
+                        fanmo ganai.
+                        ganai bg35 > 0 gi
+                            ignored = .cstr .copy_range(bbuf35, blen35, chunk, 0, bg35).
+                            blen35 = blen35 + bg35.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
+            ganai blen35 == clen35 && blen35 > 0 && .cstr .byte_at(bbuf35, .cjson .skip_ws(bbuf35, 0, blen35)) == 123 gi
+                kb35 = ffi_alloc(32).
+                msg35 = ffi_alloc(4096).
+                sid35 = ffi_alloc(256).
+                seg35 = ffi_alloc(256).
+                ignored = memcpy(sid35, "default", 7).
+                sid_len35 = 7.
+                mlen35 = 0.
+                ignored = memcpy(kb35, "session_id", 10).
+                sp35 = .cjson .find_key(bbuf35, 0, blen35, kb35, 10).
+                ganai sp35 >= 0 && .cstr .byte_at(bbuf35, sp35) == 34 gi
+                    rs35 = .cjson .read_string_at(bbuf35, sp35, blen35, sid35).
+                    ganai rs35 > 0 && rs35 < 240 gi
+                        sid_len35 = rs35.
+                    fanmo ganai.
+                fanmo ganai.
+                ignored = memcpy(kb35, "message", 7).
+                mp35 = .cjson .find_key(bbuf35, 0, blen35, kb35, 7).
+                ganai mp35 >= 0 && .cstr .byte_at(bbuf35, mp35) == 34 gi
+                    rm35 = .cjson .read_string_at(bbuf35, mp35, blen35, msg35).
+                    ganai rm35 > 0 gi
+                        ms35 = .cstr .trim_start(msg35, 0, rm35).
+                        me35 = .cstr .trim_end(msg35, ms35, rm35).
+                        mlen35 = me35 - ms35.
+                        ganai ms35 > 0 && mlen35 > 0 gi
+                            ignored = .cstr .copy_range(msg35, 0, msg35, ms35, mlen35).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                # Only fast-path when clear_history is not requested and message starts with '/'.
+                has_clr35 = 0.
+                ignored = memcpy(kb35, "clear_history", 13).
+                cp35 = .cjson .find_key(bbuf35, 0, blen35, kb35, 13).
+                ganai cp35 >= 0 && .cstr .byte_at(bbuf35, cp35) == 116 gi
+                    has_clr35 = 1.
+                fanmo ganai.
+                ganai has_clr35 == 1 && mlen35 == 0 gi
+                    ignored = memcpy(kb35, "mode", 4).
+                    has_mode35 = .cjson .find_key(bbuf35, 0, blen35, kb35, 4) >= 0.
+                    ignored = memcpy(kb35, "messages", 8).
+                    has_msgs35 = .cjson .find_key(bbuf35, 0, blen35, kb35, 8) >= 0.
+                    ganai has_mode35 == 0 && has_msgs35 == 0 gi
+                        handled_s35 = .cnative .handle_session_clear(peer, sid35, sid_len35, workspace_path, nosignal).
+                    fanmo ganai.
+                fanmo ganai.
+                ganai has_clr35 == 0 && mlen35 > 0 && .cstr .byte_at(msg35, 0) == 47 gi
+                    ignored = memcpy(seg35, "/help", 5).
+                    is_help35 = mlen35 == 5 && .cstr .buf_eq_range(msg35, 0, seg35, 0, 5) == 1.
+                    ignored = memcpy(seg35, "/status", 7).
+                    is_stat35 = mlen35 == 7 && .cstr .buf_eq_range(msg35, 0, seg35, 0, 7) == 1.
+                    ganai is_help35 == 1 gi
+                        # Read node_id from commune.json for instance field.
+                        nid35 = ffi_alloc(128).
+                        nlen35 = 0.
+                        cfgp35 = ffi_alloc(4096).
+                        cn35 = snprintf(cfgp35, 4096, "%s/commune.json", workspace_path).
+                        cfgb35 = ffi_alloc(16384).
+                        cl_f35 = .cfs .read_all(cfgp35, cfgb35, 16383).
+                        ganai cl_f35 > 0 gi
+                            ignored = memcpy(kb35, "node_id", 7).
+                            np35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 7).
+                            ganai np35 >= 0 && .cstr .byte_at(cfgb35, np35) == 34 gi
+                                nlen35 = .cjson .read_string_at(cfgb35, np35, cl_f35, nid35).
+                            fanmo ganai.
+                        fanmo ganai.
+                        ffi_free(cfgb35).
+                        ffi_free(cfgp35).
+                        ganai nlen35 > 0 gi
+                            out35 = ffi_alloc(1024).
+                            p35a = "{\"ok\": true, \"session_id\": ".
+                            ol35 = strlen(p35a).
+                            ignored = memcpy(out35, p35a, ol35).
+                            ol35 = ol35 + .cjson .write_escaped_string(out35, ol35, sid35, sid_len35).
+                            p35b = ", \"command\": \"/help\", \"instance\": ".
+                            ignored = memcpy(seg35, p35b, strlen(p35b)).
+                            ol35 = ol35 + .cstr .copy_range(out35, ol35, seg35, 0, strlen(p35b)).
+                            ol35 = ol35 + .cjson .write_escaped_string(out35, ol35, nid35, nlen35).
+                            p35c = ", \"reply\": \"**Local commands**\\n\\n- `/help` \\u2014 Show commands\\n- `/status` \\u2014 Show this node and its local agent\"}".
+                            ignored = memcpy(seg35, p35c, strlen(p35c)).
+                            ol35 = ol35 + .cstr .copy_range(out35, ol35, seg35, 0, strlen(p35c)).
+                            hdr35 = ffi_alloc(256).
+                            hp35a = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".
+                            hl35 = strlen(hp35a).
+                            ignored = memcpy(hdr35, hp35a, hl35).
+                            hl35 = hl35 + .cstr .write_uint(hdr35, hl35, ol35).
+                            hp35b = "\r\nConnection: close\r\n\r\n".
+                            ignored = memcpy(seg35, hp35b, strlen(hp35b)).
+                            hl35 = hl35 + .cstr .copy_range(hdr35, hl35, seg35, 0, strlen(hp35b)).
+                            sh35 = send(peer, hdr35, hl35, nosignal).
+                            sb35 = send(peer, out35, ol35, nosignal).
+                            ffi_free(hdr35).
+                            ffi_free(out35).
+                            handled_s35 = 1.
+                        fanmo ganai.
+                        ffi_free(nid35).
+                    fanmo ganai.
+                    ganai is_stat35 == 1 gi
+                        # Read node_id and local agent.name from commune.json (skip delegated nodes).
+                        nid35 = ffi_alloc(128).
+                        aname35 = ffi_alloc(128).
+                        ahnd35 = ffi_alloc(128).
+                        nlen35 = 0.
+                        alen35 = 0.
+                        has_del35 = 0.
+                        cfgp35 = ffi_alloc(4096).
+                        cn35 = snprintf(cfgp35, 4096, "%s/commune.json", workspace_path).
+                        cfgb35 = ffi_alloc(16384).
+                        cl_f35 = .cfs .read_all(cfgp35, cfgb35, 16383).
+                        ganai cl_f35 > 0 gi
+                            ignored = memcpy(kb35, "node_id", 7).
+                            np35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 7).
+                            ganai np35 >= 0 && .cstr .byte_at(cfgb35, np35) == 34 gi
+                                nlen35 = .cjson .read_string_at(cfgb35, np35, cl_f35, nid35).
+                            fanmo ganai.
+                            ignored = memcpy(kb35, "delegate", 8).
+                            dp35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 8).
+                            ganai dp35 >= 0 && .cstr .byte_at(cfgb35, dp35) == 34 gi
+                                dl_len35 = .cjson .read_string_at(cfgb35, dp35, cl_f35, ahnd35).
+                                ganai dl_len35 > 0 gi
+                                    has_del35 = 1.
+                                fanmo ganai.
+                            fanmo ganai.
+                            ignored = memcpy(kb35, "agent", 5).
+                            agp35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 5).
+                            ganai agp35 >= 0 && .cstr .byte_at(cfgb35, agp35) == 123 gi
+                                ignored = memcpy(kb35, "name", 4).
+                                anp35 = .cjson .find_key(cfgb35, agp35, cl_f35, kb35, 4).
+                                ganai anp35 >= 0 && .cstr .byte_at(cfgb35, anp35) == 34 gi
+                                    alen35 = .cjson .read_string_at(cfgb35, anp35, cl_f35, aname35).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo ganai.
+                        ffi_free(cfgb35).
+                        ffi_free(cfgp35).
+                        ganai nlen35 > 0 && has_del35 == 0 && alen35 > 0 gi
+                            hlen35 = .caddr .agent_handle(aname35, alen35, ahnd35).
+                            rtxt35 = ffi_alloc(512).
+                            r35a = "**Node** ".
+                            rl35 = strlen(r35a).
+                            ignored = memcpy(rtxt35, r35a, rl35).
+                            rl35 = rl35 + .cstr .copy_range(rtxt35, rl35, nid35, 0, nlen35).
+                            r35b = "\n\n**Local agent** ".
+                            ignored = memcpy(seg35, r35b, strlen(r35b)).
+                            rl35 = rl35 + .cstr .copy_range(rtxt35, rl35, seg35, 0, strlen(r35b)).
+                            rl35 = rl35 + .cstr .copy_range(rtxt35, rl35, ahnd35, 0, hlen35).
+                            ignored = .cstr .set_byte(rtxt35, rl35, 64).
+                            rl35 = rl35 + 1.
+                            rl35 = rl35 + .cstr .copy_range(rtxt35, rl35, nid35, 0, nlen35).
+                            out35 = ffi_alloc(1024).
+                            p35a = "{\"ok\": true, \"session_id\": ".
+                            ol35 = strlen(p35a).
+                            ignored = memcpy(out35, p35a, ol35).
+                            ol35 = ol35 + .cjson .write_escaped_string(out35, ol35, sid35, sid_len35).
+                            p35b = ", \"command\": \"/status\", \"instance\": ".
+                            ignored = memcpy(seg35, p35b, strlen(p35b)).
+                            ol35 = ol35 + .cstr .copy_range(out35, ol35, seg35, 0, strlen(p35b)).
+                            ol35 = ol35 + .cjson .write_escaped_string(out35, ol35, nid35, nlen35).
+                            p35c = ", \"reply\": ".
+                            ignored = memcpy(seg35, p35c, strlen(p35c)).
+                            ol35 = ol35 + .cstr .copy_range(out35, ol35, seg35, 0, strlen(p35c)).
+                            ol35 = ol35 + .cjson .write_escaped_string(out35, ol35, rtxt35, rl35).
+                            ignored = .cstr .set_byte(out35, ol35, 125).
+                            ol35 = ol35 + 1.
+                            hdr35 = ffi_alloc(256).
+                            hp35a = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".
+                            hl35 = strlen(hp35a).
+                            ignored = memcpy(hdr35, hp35a, hl35).
+                            hl35 = hl35 + .cstr .write_uint(hdr35, hl35, ol35).
+                            hp35b = "\r\nConnection: close\r\n\r\n".
+                            ignored = memcpy(seg35, hp35b, strlen(hp35b)).
+                            hl35 = hl35 + .cstr .copy_range(hdr35, hl35, seg35, 0, strlen(hp35b)).
+                            sh35 = send(peer, hdr35, hl35, nosignal).
+                            sb35 = send(peer, out35, ol35, nosignal).
+                            ffi_free(hdr35).
+                            ffi_free(out35).
+                            ffi_free(rtxt35).
+                            handled_s35 = 1.
+                        fanmo ganai.
+                        ffi_free(ahnd35).
+                        ffi_free(aname35).
+                        ffi_free(nid35).
+                    fanmo ganai.
+                    ganai is_help35 == 0 && is_stat35 == 0 gi
+                        cmd_end35 = .cstr .find_byte(msg35, 0, mlen35, 32).
+                        ganai cmd_end35 < 0 gi
+                            cmd_end35 = mlen35.
+                        fanmo ganai.
+                        ganai cmd_end35 > 64 gi
+                            cmd_end35 = 64.
+                        fanmo ganai.
+                        out35 = ffi_alloc(512).
+                        p35a = "{\"ok\": false, \"error\": \"Unknown command ".
+                        ol35 = strlen(p35a).
+                        ignored = memcpy(out35, p35a, ol35).
+                        esc35 = ffi_alloc(256).
+                        el35 = .cjson .write_escaped_string(esc35, 0, msg35, cmd_end35).
+                        ganai el35 >= 2 gi
+                            ol35 = ol35 + .cstr .copy_range(out35, ol35, esc35, 1, el35 - 2).
+                        fanmo ganai.
+                        ffi_free(esc35).
+                        p35b = ". Use /help to list local commands.\"}".
+                        ignored = memcpy(seg35, p35b, strlen(p35b)).
+                        ol35 = ol35 + .cstr .copy_range(out35, ol35, seg35, 0, strlen(p35b)).
+                        hdr35 = ffi_alloc(256).
+                        hp35a = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: ".
+                        hl35 = strlen(hp35a).
+                        ignored = memcpy(hdr35, hp35a, hl35).
+                        hl35 = hl35 + .cstr .write_uint(hdr35, hl35, ol35).
+                        hp35b = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg35, hp35b, strlen(hp35b)).
+                        hl35 = hl35 + .cstr .copy_range(hdr35, hl35, seg35, 0, strlen(hp35b)).
+                        sh35 = send(peer, hdr35, hl35, nosignal).
+                        sb35 = send(peer, out35, ol35, nosignal).
+                        ffi_free(hdr35).
+                        ffi_free(out35).
+                        handled_s35 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(seg35).
+                ffi_free(sid35).
+                ffi_free(msg35).
+                ffi_free(kb35).
+            fanmo ganai.
+            ganai handled_s35 == 0 gi
+                native_route = 0.
+                ganai blen35 > 0 && blen35 == clen35 gi
+                    prefetched_buf = bbuf35.
+                    prefetched_len = blen35.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf35).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 36 gi
+            # Native pure-JBO 404 fast-path for GET /api/rag?doc_id=<missing> when rag_store.json is missing/empty.
+            handled_s36 = 0.
+            rline36 = ffi_alloc(sp2 + 4).
+            ri36 = 0.
+            cabna ri36 < sp2 gasnu
+                ignored = .cstr .set_byte(rline36, ri36, message[ri36]).
+                ri36 = ri36 + 1.
+            fanmo cabna.
+            qpos36 = .cstr .find_byte(rline36, sp1 + 1, sp2, 63).
+            ganai qpos36 >= 0 gi
+                did36 = ffi_alloc(256).
+                did_len36 = 0.
+                qcur36 = qpos36 + 1.
+                k36 = ffi_alloc(16).
+                ignored = memcpy(k36, "doc_id=", 7).
+                cabna qcur36 < sp2 gasnu
+                    amp36 = .cstr .find_byte(rline36, qcur36, sp2, 38).
+                    qend36 = sp2.
+                    ganai amp36 >= 0 gi
+                        qend36 = amp36.
+                    fanmo ganai.
+                    ganai (qend36 - qcur36) > 7 && .cstr .buf_eq_range(rline36, qcur36, k36, 0, 7) == 1 gi
+                        vs36 = qcur36 + 7.
+                        vl36 = qend36 - vs36.
+                        ganai vl36 < 240 && .cstr .find_byte(rline36, vs36, qend36, 37) < 0 && .cstr .find_byte(rline36, vs36, qend36, 43) < 0 gi
+                            did_len36 = .cstr .copy_range(did36, 0, rline36, vs36, vl36).
+                        fanmo ganai.
+                    fanmo ganai.
+                    qcur36 = qend36 + 1.
+                fanmo cabna.
+                ffi_free(k36).
+                ganai did_len36 > 0 gi
+                    rp36 = ffi_alloc(4096).
+                    rn36 = snprintf(rp36, 4096, "%s/data/rag_store.json", workspace_path).
+                    no_doc36 = 0.
+                    ganai .cfs .exists(rp36) == 0 gi
+                        no_doc36 = 1.
+                    fanmo ganai.
+                    ffi_free(rp36).
+                    ganai no_doc36 == 1 gi
+                        body36 = "{\"ok\": false, \"error\": \"Knowledge document not found\"}".
+                        hdr36 = ffi_alloc(256).
+                        seg36 = ffi_alloc(64).
+                        hp36a = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ".
+                        hl36 = strlen(hp36a).
+                        ignored = memcpy(hdr36, hp36a, hl36).
+                        hl36 = hl36 + .cstr .write_uint(hdr36, hl36, strlen(body36)).
+                        hp36b = "\r\nConnection: close\r\n\r\n".
+                        ignored = memcpy(seg36, hp36b, strlen(hp36b)).
+                        hl36 = hl36 + .cstr .copy_range(hdr36, hl36, seg36, 0, strlen(hp36b)).
+                        sh36 = send(peer, hdr36, hl36, nosignal).
+                        sb36 = send(peer, body36, strlen(body36), nosignal).
+                        ffi_free(seg36).
+                        ffi_free(hdr36).
+                        handled_s36 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(did36).
+            fanmo ganai.
+            ffi_free(rline36).
+            ganai handled_s36 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 37 gi
+            # Native pure-JBO handler for DELETE /api/rag (no doc_id -> clears collections/documents/chunks).
+            handled_s37 = 0.
+            rline37 = ffi_alloc(sp2 + 4).
+            ri37 = 0.
+            cabna ri37 < sp2 gasnu
+                ignored = .cstr .set_byte(rline37, ri37, message[ri37]).
+                ri37 = ri37 + 1.
+            fanmo cabna.
+            has_q37 = .cstr .find_byte(rline37, sp1 + 1, sp2, 63).
+            ffi_free(rline37).
+            clen37 = 0.
+            hcur37 = lineend + 2.
+            cabna headerend > 0 && hcur37 + 15 < headerend gasnu
+                ganai .http .lower(message[hcur37]) == 99 && .http .lower(message[hcur37 + 1]) == 111 && .http .lower(message[hcur37 + 2]) == 110 && .http .lower(message[hcur37 + 3]) == 116 && .http .lower(message[hcur37 + 4]) == 101 && .http .lower(message[hcur37 + 5]) == 110 && .http .lower(message[hcur37 + 6]) == 116 && message[hcur37 + 7] == 45 && .http .lower(message[hcur37 + 8]) == 108 && .http .lower(message[hcur37 + 9]) == 101 && .http .lower(message[hcur37 + 10]) == 110 && .http .lower(message[hcur37 + 11]) == 103 && .http .lower(message[hcur37 + 12]) == 116 && .http .lower(message[hcur37 + 13]) == 104 && message[hcur37 + 14] == 58 gi
+                    vc37 = hcur37 + 15.
+                    cabna vc37 < headerend && (message[vc37] == 32 || message[vc37] == 9) gasnu
+                        vc37 = vc37 + 1.
+                    fanmo cabna.
+                    clen37 = 0.
+                    cabna vc37 < headerend && message[vc37] >= 48 && message[vc37] <= 57 gasnu
+                        clen37 = clen37 * 10 + (message[vc37] - 48).
+                        vc37 = vc37 + 1.
+                    fanmo cabna.
+                fanmo ganai.
+                cabna hcur37 < headerend && message[hcur37] != 10 gasnu
+                    hcur37 = hcur37 + 1.
+                fanmo cabna.
+                hcur37 = hcur37 + 1.
+            fanmo cabna.
+            ganai has_q37 < 0 && clen37 == 0 gi
+                rp37 = ffi_alloc(4096).
+                rn37 = snprintf(rp37, 4096, "%s/data/rag_store.json", workspace_path).
+                empty37 = "{\"backend\": \"commune_json_file_store\", \"collections\": [], \"documents\": [], \"chunks\": []}".
+                eb37 = ffi_alloc(128).
+                el37 = strlen(empty37).
+                ignored = memcpy(eb37, empty37, el37).
+                wr37 = .cfs .write_all(rp37, eb37, el37).
+                ffi_free(eb37).
+                ffi_free(rp37).
+                ganai wr37 == el37 gi
+                    body37 = "{\"ok\": true, \"chunks_count\": 0}".
+                    hdr37 = ffi_alloc(256).
+                    seg37 = ffi_alloc(64).
+                    hp37a = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ".
+                    hl37 = strlen(hp37a).
+                    ignored = memcpy(hdr37, hp37a, hl37).
+                    hl37 = hl37 + .cstr .write_uint(hdr37, hl37, strlen(body37)).
+                    hp37b = "\r\nConnection: close\r\n\r\n".
+                    ignored = memcpy(seg37, hp37b, strlen(hp37b)).
+                    hl37 = hl37 + .cstr .copy_range(hdr37, hl37, seg37, 0, strlen(hp37b)).
+                    sh37 = send(peer, hdr37, hl37, nosignal).
+                    sb37 = send(peer, body37, strlen(body37), nosignal).
+                    ffi_free(seg37).
+                    ffi_free(hdr37).
+                    handled_s37 = 1.
+                fanmo ganai.
+            fanmo ganai.
+            ganai handled_s37 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 38 gi
+            # Native pure-JBO handler for POST /api/tools/exec (delegated to .cnative fancu to keep loop compact).
+            mbuf38 = ffi_alloc(total + 4).
+            mi38 = 0.
+            cabna mi38 < total gasnu
+                ignored = .cstr .set_byte(mbuf38, mi38, message[mi38]).
+                mi38 = mi38 + 1.
+            fanmo cabna.
+            bbuf38 = ffi_alloc(4096).
+            blen38 = .cnative .read_body(mbuf38, total, headerend, lineend, peer, watch, chunk, bbuf38, 4000).
+            ffi_free(mbuf38).
+            handled_s38 = 0.
+            ganai blen38 > 0 gi
+                handled_s38 = .cnative .handle_tools_exec(peer, bbuf38, blen38, workspace_path, nosignal).
+            fanmo ganai.
+            ganai handled_s38 == 0 gi
+                native_route = 0.
+                ganai blen38 > 0 gi
+                    prefetched_buf = bbuf38.
+                    prefetched_len = blen38.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf38).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 39 gi
+            # Native pure-JBO handler for POST /api/tickets (delegated to .cnative fancu).
+            mbuf39 = ffi_alloc(total + 4).
+            mi39 = 0.
+            cabna mi39 < total gasnu
+                ignored = .cstr .set_byte(mbuf39, mi39, message[mi39]).
+                mi39 = mi39 + 1.
+            fanmo cabna.
+            bbuf39 = ffi_alloc(4096).
+            blen39 = .cnative .read_body(mbuf39, total, headerend, lineend, peer, watch, chunk, bbuf39, 4000).
+            ffi_free(mbuf39).
+            handled_s39 = 0.
+            ganai blen39 > 0 gi
+                handled_s39 = .cnative .handle_tickets_post(peer, bbuf39, blen39, workspace_path, nosignal).
+            fanmo ganai.
+            ganai handled_s39 == 0 gi
+                native_route = 0.
+                ganai blen39 > 0 gi
+                    prefetched_buf = bbuf39.
+                    prefetched_len = blen39.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf39).
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 40 gi
+            # Native pure-JBO handler for GET /api/rag/export (format=sqlite|json).
+            rline40 = ffi_alloc(sp2 + 4).
+            ri40 = 0.
+            cabna ri40 < sp2 gasnu
+                ignored = .cstr .set_byte(rline40, ri40, message[ri40]).
+                ri40 = ri40 + 1.
+            fanmo cabna.
+            handled_s40 = .cnative .handle_rag_export(peer, rline40, sp1, sp2, workspace_path, nosignal).
+            ffi_free(rline40).
+            ganai handled_s40 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 41 gi
+            # Fail-closed pure-JBO auth gate for POST /api/peer (401 on missing/reused/invalid COMMUNE_PEER_TOKEN).
+            hbuf41 = ffi_alloc(headerend + 4).
+            hi41 = 0.
+            cabna hi41 < headerend gasnu
+                ignored = .cstr .set_byte(hbuf41, hi41, message[hi41]).
+                hi41 = hi41 + 1.
+            fanmo cabna.
+            handled_s41 = .cnative .handle_peer_auth_gate(peer, hbuf41, lineend, headerend, nosignal).
+            ffi_free(hbuf41).
+            ganai handled_s41 == 0 gi
+                native_route = 0.
+            fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 42 gi
+            # Pure-JBO validation gate for POST /api/agent-setups (400/404 fast-path; valid writes fall through).
+            mbuf42 = ffi_alloc(total + 4).
+            mi42 = 0.
+            cabna mi42 < total gasnu
+                ignored = .cstr .set_byte(mbuf42, mi42, message[mi42]).
+                mi42 = mi42 + 1.
+            fanmo cabna.
+            bbuf42 = ffi_alloc(4096).
+            blen42 = .cnative .read_body(mbuf42, total, headerend, lineend, peer, watch, chunk, bbuf42, 4000).
+            ffi_free(mbuf42).
+            handled_s42 = 0.
+            ganai blen42 > 0 gi
+                handled_s42 = .cnative .handle_agent_setups_validate(peer, bbuf42, blen42, nosignal).
+            fanmo ganai.
+            ganai handled_s42 == 0 gi
+                native_route = 0.
+                ganai blen42 > 0 gi
+                    prefetched_buf = bbuf42.
+                    prefetched_len = blen42.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf42).
+            fanmo ganai.
+        fanmo ganai.
+
         ganai native_route == 0 gi
         # Parse Content-Length if present so large or multi-packet POST bodies are read completely.
         clen = 0.
@@ -2539,34 +4174,50 @@ ganai is_health == 0 gi
         # Write raw request + any remaining body bytes to workspace request file.
         req_f = fopen(req_path_buf, "w").
         ganai req_f != 0 gi
-            i = 0.
-            cabna i < total gasnu
-                ffi_write_i32(chunk, 0, message[i]).
-                w = fwrite(chunk, 1, 1, req_f).
-                i = i + 1.
-            fanmo cabna.
-            have_body = 0.
-            ganai headerend > 0 && total >= headerend gi
-                have_body = total - headerend.
+            used_prefetch = 0.
+            ganai prefetched_buf != 0 && prefetched_len > 0 && headerend > 0 gi
+                i = 0.
+                cabna i < headerend gasnu
+                    ffi_write_i32(chunk, 0, message[i]).
+                    w = fwrite(chunk, 1, 1, req_f).
+                    i = i + 1.
+                fanmo cabna.
+                bw = fwrite(prefetched_buf, 1, prefetched_len, req_f).
+                ffi_free(prefetched_buf).
+                prefetched_buf = 0.
+                prefetched_len = 0.
+                used_prefetch = 1.
             fanmo ganai.
-            reading_body = headerend > 0 && have_body < clen.
-            body_deadline = time(null) + 10.
-            cabna reading_body && have_body < clen gasnu
-                bready = .socket .readable(watch, peer, 1000).
-                reading_body = bready > 0 && time(null) < body_deadline.
-                ganai reading_body gi
-                    want = clen - have_body.
-                    ganai want > 4096 gi
-                        want = 4096.
-                    fanmo ganai.
-                    bgot = recv(peer, chunk, want, 0).
-                    reading_body = bgot > 0.
-                    ganai bgot > 0 gi
-                        bw = fwrite(chunk, 1, bgot, req_f).
-                        have_body = have_body + bgot.
-                    fanmo ganai.
+            ganai used_prefetch == 0 gi
+                i = 0.
+                cabna i < total gasnu
+                    ffi_write_i32(chunk, 0, message[i]).
+                    w = fwrite(chunk, 1, 1, req_f).
+                    i = i + 1.
+                fanmo cabna.
+                have_body = 0.
+                ganai headerend > 0 && total >= headerend gi
+                    have_body = total - headerend.
                 fanmo ganai.
-            fanmo cabna.
+                reading_body = headerend > 0 && have_body < clen.
+                body_deadline = time(null) + 10.
+                cabna reading_body && have_body < clen gasnu
+                    bready = .socket .readable(watch, peer, 1000).
+                    reading_body = bready > 0 && time(null) < body_deadline.
+                    ganai reading_body gi
+                        want = clen - have_body.
+                        ganai want > 4096 gi
+                            want = 4096.
+                        fanmo ganai.
+                        bgot = recv(peer, chunk, want, 0).
+                        reading_body = bgot > 0.
+                        ganai bgot > 0 gi
+                            bw = fwrite(chunk, 1, bgot, req_f).
+                            have_body = have_body + bgot.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+            fanmo ganai.
             rc = fclose(req_f).
         fanmo ganai.
         rc_sys = system("python3 -B \"${COMMUNE_REPO_ROOT:-.}/src/api_handler.py\" --http").

@@ -11,9 +11,56 @@ ok_open = rc_open == 0.
 db = .csqlite .read_ptr(db_ptr).
 ok_schema = .csqlite .init_rag_schema(db) == 1.
 ok_ins = .csqlite .exec(db, "INSERT INTO collections VALUES ('c1', 'docs');") == 0.
+
+# Parameterized inserts including single quotes and JSON embedding payload (injection-safe)
+cid = ffi_alloc(64).
+cname = ffi_alloc(64).
+did = ffi_alloc(64).
+dtitle = ffi_alloc(64).
+dbody = ffi_alloc(128).
+chid = ffi_alloc(64).
+chemb = ffi_alloc(64).
+stmt_ptr = ffi_alloc(16).
+
+s_cid = "c2".
+s_cname = "O'Reilly's \"notes\"; DROP TABLE collections;--".
+s_did = "d1".
+s_dtitle = "Doc '1'".
+s_dbody = "Line 1\nLine 2 'quoted'".
+s_chid = "ch1".
+s_chemb = "[0.1,-0.2,0.3]".
+
+ignored = memcpy(cid, s_cid, strlen(s_cid)).
+ignored = memcpy(cname, s_cname, strlen(s_cname)).
+ignored = memcpy(did, s_did, strlen(s_did)).
+ignored = memcpy(dtitle, s_dtitle, strlen(s_dtitle)).
+ignored = memcpy(dbody, s_dbody, strlen(s_dbody)).
+ignored = memcpy(chid, s_chid, strlen(s_chid)).
+ignored = memcpy(chemb, s_chemb, strlen(s_chemb)).
+
+ok_pcol = .csqlite .insert_collection(db, cid, strlen(s_cid), cname, strlen(s_cname)) == 1.
+ok_pdoc = .csqlite .insert_document(db, did, strlen(s_did), cid, strlen(s_cid), dtitle, strlen(s_dtitle), dbody, strlen(s_dbody)) == 1.
+ok_pchk = .csqlite .insert_chunk(db, chid, strlen(s_chid), did, strlen(s_did), cid, strlen(s_cid), dtitle, strlen(s_dtitle), dbody, strlen(s_dbody), chemb, strlen(s_chemb)) == 1.
+
+# Verify collections still has 2 rows (DROP TABLE payload was safely bound as text)
+ok_cnt_prep = .csqlite .prepare(db, "SELECT COUNT(*) FROM collections;", stmt_ptr) == 0.
+stmt = .csqlite .read_ptr(stmt_ptr).
+ok_cnt_step = .csqlite .step(stmt) == 100.
+col_count = .csqlite .column_int(stmt, 0).
+ok_cnt = ok_cnt_prep && ok_cnt_step && col_count == 2.
+ignored = .csqlite .finalize(stmt).
+
 ok_close = .csqlite .close(db) == 0.
 
+ffi_free(stmt_ptr).
+ffi_free(chemb).
+ffi_free(chid).
+ffi_free(dbody).
+ffi_free(dtitle).
+ffi_free(did).
+ffi_free(cname).
+ffi_free(cid).
 ffi_free(db_ptr).
 ffi_free(db_path).
 
-ok_open && ok_schema && ok_ins && ok_close.
+ok_open && ok_schema && ok_ins && ok_pcol && ok_pdoc && ok_pchk && ok_cnt && ok_close.

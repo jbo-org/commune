@@ -70,6 +70,74 @@ fancu .eval_perm_rule(rule, r_len, cap, c_len, tgt, t_len) namcu gasnu
     xruti 1.
 fanmo fancu.
 
+# Order-independent permission list evaluation over a JSON string array "[...]".
+# Returns: 1 = allowed, -1 = denied_by_explicit_rule, 0 = denied_by_default.
+fancu .eval_perm_list(jbuf, arr_pos, end_pos, cap, c_len, tgt, t_len) namcu gasnu
+    p = .cjson .skip_ws(jbuf, arr_pos, end_pos).
+    ganai p >= end_pos || .cstr .byte_at(jbuf, p) != 91 gi
+        xruti 0.
+    fanmo ganai.
+    p = p + 1.
+    has_allow = 0.
+    has_deny = 0.
+    rbuf = ffi_alloc(1024).
+    done = 0.
+    cabna p < end_pos && done == 0 gasnu
+        p = .cjson .skip_ws(jbuf, p, end_pos).
+        ganai p >= end_pos || .cstr .byte_at(jbuf, p) == 93 gi
+            done = 1.
+        fanmo ganai.
+        ganai done == 0 gi
+            ganai .cstr .byte_at(jbuf, p) == 44 gi
+                p = p + 1.
+            fanmo ganai.
+            p = .cjson .skip_ws(jbuf, p, end_pos).
+            ganai p >= end_pos || .cstr .byte_at(jbuf, p) == 93 gi
+                done = 1.
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(jbuf, p) == 34 gi
+                rlen = .cjson .read_string_at(jbuf, p, end_pos, rbuf).
+                ganai rlen > 0 && rlen < 1000 gi
+                    rstart = .cstr .trim_start(rbuf, 0, rlen).
+                    rend = .cstr .trim_end(rbuf, rstart, rlen).
+                    tl = rend - rstart.
+                    ganai rstart > 0 && tl > 0 gi
+                        ignored = .cstr .copy_range(rbuf, 0, rbuf, rstart, tl).
+                    fanmo ganai.
+                    ganai tl > 0 gi
+                        ev = .ccore .eval_perm_rule(rbuf, tl, cap, c_len, tgt, t_len).
+                        ganai ev == -1 gi
+                            has_deny = 1.
+                        fanmo ganai.
+                        ganai ev == 1 gi
+                            has_allow = 1.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                p = .cjson .scan_string(jbuf, p, end_pos).
+                ganai p < 0 gi
+                    done = 1.
+                fanmo ganai.
+            fanmo ganai.
+            ganai done == 0 && .cstr .byte_at(jbuf, p) != 34 && .cstr .byte_at(jbuf, p) != 44 && .cstr .byte_at(jbuf, p) != 93 gi
+                np = .cjson .skip_value(jbuf, p, end_pos).
+                ganai np <= p gi
+                    done = 1.
+                fanmo ganai.
+                p = np.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(rbuf).
+    ganai has_deny == 1 gi
+        xruti -1.
+    fanmo ganai.
+    ganai has_allow == 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
 # Extract value of a Markdown ticket title line ("# <title>") into out_buf.
 # Returns length (>= 0) or -1 if missing.
 fancu .ticket_title(md, md_len, out_buf) namcu gasnu

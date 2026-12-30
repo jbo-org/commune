@@ -1,3 +1,12 @@
+# Plain-HTTP daemon defaults (packages/http/receive.jbo guards TLS calls with `ganai encrypted`).
+session = 0.
+fancu SSL_pending(s) namcu gasnu
+    xruti 0.
+fanmo fancu.
+fancu SSL_read(s, b, n) namcu gasnu
+    xruti -1.
+fanmo fancu.
+
 # Bind the local IPv4 loopback interface on COMMUNE_PORT (default 8787).
 listen_port = 8787.
 port_env = getenv("COMMUNE_PORT").

@@ -46,7 +46,7 @@ Run all three checks before declaring work complete:
    ```bash
    for f in tests/commune/*.jbo; do
      cat $(cat commune.sources) "$f" > /tmp/run_test.jbo
-     ../compiler/build/jbocc --run /tmp/run_test.jbo
+     ../compiler/build/jbo --run /tmp/run_test.jbo
    done
    ```
 3. **Isolated multi-daemon E2E integration suite** (uses a temporary `COMMUNE_INSTANCES_DIR` and ports `18787`–`18789` so existing `~/.commune/instances` daemons on `8787` are untouched):

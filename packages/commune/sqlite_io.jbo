@@ -5,6 +5,12 @@ cpacu_sorcu sqlite3 "libsqlite3.so.0".
 bartu_fancu sqlite3 sqlite3_open ptr ptr -> i32.
 bartu_fancu sqlite3 sqlite3_exec i64 str i64 i64 i64 -> i32.
 bartu_fancu sqlite3 sqlite3_close i64 -> i32.
+bartu_fancu sqlite3 sqlite3_prepare_v2 i64 str i32 ptr i64 -> i32.
+bartu_fancu sqlite3 sqlite3_bind_text i64 i32 ptr i32 i64 -> i32.
+bartu_fancu sqlite3 sqlite3_step i64 -> i32.
+bartu_fancu sqlite3 sqlite3_reset i64 -> i32.
+bartu_fancu sqlite3 sqlite3_finalize i64 -> i32.
+bartu_fancu sqlite3 sqlite3_column_int i64 i32 -> i32.
 
 girzu .csqlite.
 
@@ -48,6 +54,113 @@ fancu .init_rag_schema(db_handle) namcu gasnu
         xruti 1.
     fanmo ganai.
     xruti 0.
+fanmo fancu.
+
+# Prepare a UTF-8 SQL statement; writes sqlite3_stmt* into stmt_out_ptr (8 bytes).
+# Returns SQLITE_OK (0) on success.
+fancu .prepare(db_handle, sql_str, stmt_out_ptr) namcu gasnu
+    xruti sqlite3_prepare_v2(db_handle, sql_str, -1, stmt_out_ptr, 0).
+fanmo fancu.
+
+# Bind a UTF-8 byte range to 1-based parameter idx using SQLITE_STATIC (0).
+# Caller must keep buf_ptr valid until step/reset/finalize completes.
+fancu .bind_text(stmt, idx, buf_ptr, len) namcu gasnu
+    xruti sqlite3_bind_text(stmt, idx, buf_ptr, len, 0).
+fanmo fancu.
+
+# Step a prepared statement (100 = SQLITE_ROW, 101 = SQLITE_DONE).
+fancu .step(stmt) namcu gasnu
+    xruti sqlite3_step(stmt).
+fanmo fancu.
+
+# Reset a prepared statement for reuse.
+fancu .reset(stmt) namcu gasnu
+    xruti sqlite3_reset(stmt).
+fanmo fancu.
+
+# Finalize (free) a prepared statement.
+fancu .finalize(stmt) namcu gasnu
+    xruti sqlite3_finalize(stmt).
+fanmo fancu.
+
+# Read 32-bit integer column (0-based) from current SQLITE_ROW.
+fancu .column_int(stmt, col) namcu gasnu
+    xruti sqlite3_column_int(stmt, col).
+fanmo fancu.
+
+# Parameterized insert/replace into collections(id, name). Returns 1 on SQLITE_DONE.
+fancu .insert_collection(db_handle, id_ptr, id_len, name_ptr, name_len) namcu gasnu
+    sp = ffi_alloc(16).
+    rc = .csqlite .prepare(db_handle, "INSERT OR REPLACE INTO collections (id, name) VALUES (?, ?);", sp).
+    ganai rc != 0 gi
+        ffi_free(sp).
+        xruti 0.
+    fanmo ganai.
+    stmt = .csqlite .read_ptr(sp).
+    b1 = .csqlite .bind_text(stmt, 1, id_ptr, id_len).
+    b2 = .csqlite .bind_text(stmt, 2, name_ptr, name_len).
+    ok = 0.
+    ganai b1 == 0 && b2 == 0 gi
+        sr = .csqlite .step(stmt).
+        ganai sr == 101 gi
+            ok = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = .csqlite .finalize(stmt).
+    ffi_free(sp).
+    xruti ok.
+fanmo fancu.
+
+# Parameterized insert/replace into documents(id, collection_id, title, content). Returns 1 on SQLITE_DONE.
+fancu .insert_document(db_handle, id_ptr, id_len, col_ptr, col_len, title_ptr, title_len, content_ptr, content_len) namcu gasnu
+    sp = ffi_alloc(16).
+    rc = .csqlite .prepare(db_handle, "INSERT OR REPLACE INTO documents (id, collection_id, title, content) VALUES (?, ?, ?, ?);", sp).
+    ganai rc != 0 gi
+        ffi_free(sp).
+        xruti 0.
+    fanmo ganai.
+    stmt = .csqlite .read_ptr(sp).
+    b1 = .csqlite .bind_text(stmt, 1, id_ptr, id_len).
+    b2 = .csqlite .bind_text(stmt, 2, col_ptr, col_len).
+    b3 = .csqlite .bind_text(stmt, 3, title_ptr, title_len).
+    b4 = .csqlite .bind_text(stmt, 4, content_ptr, content_len).
+    ok = 0.
+    ganai b1 == 0 && b2 == 0 && b3 == 0 && b4 == 0 gi
+        sr = .csqlite .step(stmt).
+        ganai sr == 101 gi
+            ok = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = .csqlite .finalize(stmt).
+    ffi_free(sp).
+    xruti ok.
+fanmo fancu.
+
+# Parameterized insert/replace into chunks(id, doc_id, collection_id, title, text, embedding). Returns 1 on SQLITE_DONE.
+fancu .insert_chunk(db_handle, id_ptr, id_len, doc_ptr, doc_len, col_ptr, col_len, title_ptr, title_len, text_ptr, text_len, emb_ptr, emb_len) namcu gasnu
+    sp = ffi_alloc(16).
+    rc = .csqlite .prepare(db_handle, "INSERT OR REPLACE INTO chunks (id, doc_id, collection_id, title, text, embedding) VALUES (?, ?, ?, ?, ?, ?);", sp).
+    ganai rc != 0 gi
+        ffi_free(sp).
+        xruti 0.
+    fanmo ganai.
+    stmt = .csqlite .read_ptr(sp).
+    b1 = .csqlite .bind_text(stmt, 1, id_ptr, id_len).
+    b2 = .csqlite .bind_text(stmt, 2, doc_ptr, doc_len).
+    b3 = .csqlite .bind_text(stmt, 3, col_ptr, col_len).
+    b4 = .csqlite .bind_text(stmt, 4, title_ptr, title_len).
+    b5 = .csqlite .bind_text(stmt, 5, text_ptr, text_len).
+    b6 = .csqlite .bind_text(stmt, 6, emb_ptr, emb_len).
+    ok = 0.
+    ganai b1 == 0 && b2 == 0 && b3 == 0 && b4 == 0 && b5 == 0 && b6 == 0 gi
+        sr = .csqlite .step(stmt).
+        ganai sr == 101 gi
+            ok = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = .csqlite .finalize(stmt).
+    ffi_free(sp).
+    xruti ok.
 fanmo fancu.
 
 girzu .

@@ -73,4 +73,129 @@ fancu .post_json_to_buf(url_ptr, body_ptr, auth_hdr_ptr, tmp_path_ptr, out_buf, 
     xruti got.
 fanmo fancu.
 
+# Perform HTTP/HTTPS GET of url_ptr with optional Bearer auth header (pass 0 to omit).
+# Enforces no redirects and ignores ambient proxies.
+# Returns bytes read (>= 0) on CURLE_OK, or negative curl error code.
+fancu .get_auth_to_buf(url_ptr, auth_hdr_ptr, tmp_path_ptr, out_buf, max_len) namcu gasnu
+    c = curl_easy_init().
+    ganai c == 0 gi
+        xruti -1.
+    fanmo ganai.
+    f = fopen(tmp_path_ptr, "w").
+    ganai f == 0 gi
+        ignored = curl_easy_cleanup(c).
+        xruti -2.
+    fanmo ganai.
+    hdrs = 0.
+    ganai auth_hdr_ptr != 0 gi
+        hdrs = curl_slist_append(hdrs, auth_hdr_ptr).
+        ignored = curl_easy_setopt(c, 10023, hdrs).
+    fanmo ganai.
+    ignored = curl_easy_setopt(c, 10002, url_ptr).
+    ignored = curl_easy_setopt(c, 10001, f).
+    ignored = curl_easy_setopt(c, 10177, "*").
+    rc = curl_easy_perform(c).
+    ignored = fclose(f).
+    ganai hdrs != 0 gi
+        ignored = curl_slist_free_all(hdrs).
+    fanmo ganai.
+    ignored = curl_easy_cleanup(c).
+    ganai rc != 0 gi
+        ignored = unlink(tmp_path_ptr).
+        xruti 0 - rc.
+    fanmo ganai.
+    got = .cfs .read_all(tmp_path_ptr, out_buf, max_len).
+    ignored = unlink(tmp_path_ptr).
+    xruti got.
+fanmo fancu.
+
+# Pure-JBO equivalent of src/commune_peer.py request_node.
+# Enforces HTTPS-only for non-loopback endpoints, dedicated non-empty peer token distinct from
+# admin token, no redirects, and no ambient proxies.
+# Returns response byte length (>= 0) on HTTP JSON {"ok": true, ...}, or negative error:
+#   -10 invalid endpoint, -11 missing/reused peer token on HTTPS, -12 unexpected response.
+fancu .request_node(ep_buf, ep_len, admin_tok_ptr, peer_tok_ptr, body_ptr, is_dir, tmp_path_ptr, out_buf, max_len) namcu gasnu
+    norm = ffi_alloc(300).
+    nlen = .cpeer .normalize_endpoint(ep_buf, ep_len, norm).
+    ganai nlen <= 0 gi
+        ffi_free(norm).
+        xruti -10.
+    fanmo ganai.
+    is_local = .cpeer .is_loopback_http(norm, 0, nlen).
+    tok_ptr = peer_tok_ptr.
+    ganai is_local == 1 gi
+        tok_ptr = admin_tok_ptr.
+    fanmo ganai.
+    # Non-loopback HTTPS requires non-empty COMMUNE_PEER_TOKEN distinct from COMMUNE_ADMIN_TOKEN.
+    ganai is_local == 0 gi
+        ganai peer_tok_ptr == 0 gi
+            ffi_free(norm).
+            xruti -11.
+        fanmo ganai.
+        ptl = strlen(peer_tok_ptr).
+        ganai ptl <= 0 gi
+            ffi_free(norm).
+            xruti -11.
+        fanmo ganai.
+        ganai admin_tok_ptr != 0 gi
+            atl = strlen(admin_tok_ptr).
+            ganai atl == ptl && .cstr .buf_eq_range(peer_tok_ptr, 0, admin_tok_ptr, 0, ptl) == 1 gi
+                ffi_free(norm).
+                xruti -11.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    url = ffi_alloc(384).
+    seg = ffi_alloc(32).
+    ul = .cstr .copy_range(url, 0, norm, 0, nlen).
+    ffi_free(norm).
+    pth = "/api/peer".
+    ganai is_local == 1 gi
+        pth = "/api/node".
+    fanmo ganai.
+    ignored = memcpy(seg, pth, strlen(pth)).
+    ul = ul + .cstr .copy_range(url, ul, seg, 0, strlen(pth)).
+    ganai is_dir == 1 gi
+        qs = "?directory=1".
+        ignored = memcpy(seg, qs, strlen(qs)).
+        ul = ul + .cstr .copy_range(url, ul, seg, 0, strlen(qs)).
+    fanmo ganai.
+    ignored = .cstr .set_byte(url, ul, 0).
+    ffi_free(seg).
+
+    auth = 0.
+    ganai tok_ptr != 0 && strlen(tok_ptr) > 0 gi
+        auth = ffi_alloc(600).
+        ap = "Authorization: Bearer ".
+        al = strlen(ap).
+        ignored = memcpy(auth, ap, al).
+        al = al + .cstr .copy_range(auth, al, tok_ptr, 0, strlen(tok_ptr)).
+        ignored = .cstr .set_byte(auth, al, 0).
+    fanmo ganai.
+
+    got = -1.
+    ganai body_ptr == 0 gi
+        got = .chttpc .get_auth_to_buf(url, auth, tmp_path_ptr, out_buf, max_len).
+    fanmo ganai.
+    ganai body_ptr != 0 gi
+        got = .chttpc .post_json_to_buf(url, body_ptr, auth, tmp_path_ptr, out_buf, max_len).
+    fanmo ganai.
+    ganai auth != 0 gi
+        ffi_free(auth).
+    fanmo ganai.
+    ffi_free(url).
+    ganai got <= 0 gi
+        xruti got.
+    fanmo ganai.
+    kb = ffi_alloc(16).
+    ignored = memcpy(kb, "ok", 2).
+    okp = .cjson .find_key(out_buf, 0, got, kb, 2).
+    ffi_free(kb).
+    ganai okp < 0 || .cstr .byte_at(out_buf, okp) != 116 gi
+        xruti -12.
+    fanmo ganai.
+    xruti got.
+fanmo fancu.
+
 girzu .

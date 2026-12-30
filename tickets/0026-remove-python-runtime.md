@@ -7,9 +7,10 @@
 Eliminate all runtime `python3` invocations from `bin/commune` and `src/commune_http.jbo`, replacing the remaining 5,246 lines in `src/*.py` with native JBO compiled into `communed.bin` (`--ffi-shared`).
 
 ## Baseline Audit (`v0.0.8`+)
-- `bin/commune`: 4 of 5 `python3` helpers replaced with `jq` + bash (`next_available_port`, `find_root_endpoint`, `get_instance_port`, `register_with_local_parent`), and `publish_agent_definition` now handles root and agentless nodes directly with `jq` + `flock` (falling back to Python only for linked child peer-relay publishing).
-- `packages/commune/address.jbo`: added `.caddr .valid_route` (enforces `< 8` valid node IDs in JSON route arrays).
-- `src/commune_http.jbo:4277`: single remaining `system("python3 -B ... src/api_handler.py --http")` fallback for routes/operations not yet handled natively.
+- `bin/commune`: **100% Python-free** (`grep -rn python3 bin/` returns empty). Uses `jq` + bash + `flock` + `curl --noproxy '*' --max-redirs 0` for all instance lifecycle and root/child agent-definition publishing.
+- `packages/commune/address.jbo`: `.caddr .is_valid_node_id`, `.agent_handle`, `.address_prefix`, `.user_prefix`, `.valid_route`.
+- `packages/commune/http_client.jbo` + `peer.jbo`: `.cpeer .normalize_endpoint`, `.is_loopback_http`, `.is_https`, `.chttpc .get_auth_to_buf`, `.chttpc .request_node` (HTTPS-only non-loopback, dedicated non-empty `COMMUNE_PEER_TOKEN` distinct from `COMMUNE_ADMIN_TOKEN`, no redirects/proxies, `"ok": true` check).
+- `src/commune_http.jbo:4277`: **single** remaining runtime `python3` call (`system("python3 -B ... src/api_handler.py --http")`).
 - `packages/commune/http_dispatch.jbo`: classifies **33/33** `/api/*` paths (`routes 1..44`).
 - `src/*.py` line counts:
   - `src/api_handler.py`: 3,827

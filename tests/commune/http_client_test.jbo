@@ -25,9 +25,19 @@ ignored = memcpy(url, bad_u, strlen(bad_u)).
 ignored = .cstr .set_byte(url, strlen(bad_u), 0).
 ok_err = .chttpc .get_to_buf(url, tmp, out, 1023) < 0.
 
+# Test .chttpc .request_node fail-closed guards (offline)
+bad_ep = "http://example.com:8787".
+ignored = memcpy(url, bad_ep, strlen(bad_ep)).
+ok_rn_bad_ep = .chttpc .request_node(url, strlen(bad_ep), 0, 0, 0, 0, tmp, out, 1023) == -10.
+
+sec_ep = "https://node.example.com:8443".
+ignored = memcpy(url, sec_ep, strlen(sec_ep)).
+ok_rn_no_ptok = .chttpc .request_node(url, strlen(sec_ep), "adm-tok", 0, 0, 0, tmp, out, 1023) == -11.
+ok_rn_same_tok = .chttpc .request_node(url, strlen(sec_ep), "same-tok", "same-tok", 0, 0, tmp, out, 1023) == -11.
+
 ffi_free(exp).
 ffi_free(out).
 ffi_free(tmp).
 ffi_free(url).
 
-ok_res && ok_err.
+ok_res && ok_err && ok_rn_bad_ep && ok_rn_no_ptok && ok_rn_same_tok.

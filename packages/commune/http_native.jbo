@@ -219,7 +219,142 @@ fancu .append_audit(workspace_path, actor, a_len, action, act_len, target, t_len
     xruti il.
 fanmo fancu.
 
-# Route 38: POST /api/tools/exec (fs.read with .ccore .eval_perm_list).
+# Pure-JBO handler for POST /api/tools/exec {"tool":"fs.list","args":{"path":"<abs_dir>"}}.
+# Checks agent.permissions with .ccore .eval_perm_list; falls back on relative/tilde paths,
+# approval_required, or oversized directory listings.
+# Returns 1 if handled, 0 to fall back to api_handler.py.
+fancu .handle_fs_list(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    kb = ffi_alloc(32).
+    raw_p = ffi_alloc(1024).
+    plen = 0.
+    ignored = memcpy(kb, "args", 4).
+    ap = .cjson .find_key(bbuf, 0, blen, kb, 4).
+    ganai ap >= 0 && .cstr .byte_at(bbuf, ap) == 123 gi
+        ignored = memcpy(kb, "path", 4).
+        pp = .cjson .find_key(bbuf, ap, blen, kb, 4).
+        ganai pp >= 0 && .cstr .byte_at(bbuf, pp) == 34 gi
+            rp = .cjson .read_string_at(bbuf, pp, blen, raw_p).
+            ganai rp > 0 && rp < 1000 gi
+                ps = .cstr .trim_start(raw_p, 0, rp).
+                pe = .cstr .trim_end(raw_p, ps, rp).
+                plen = pe - ps.
+                ganai ps > 0 && plen > 0 gi
+                    ignored = .cstr .copy_range(raw_p, 0, raw_p, ps, plen).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    # Require explicit absolute path (fall back for ".", relative, or "~" paths).
+    ganai plen <= 0 || .cstr .byte_at(raw_p, 0) != 47 gi
+        ffi_free(raw_p).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+    ignored = .cstr .set_byte(raw_p, plen, 0).
+
+    # Load commune.json and evaluate fs.list permission + approval_required.
+    cp = ffi_alloc(4096).
+    ignored = snprintf(cp, 4096, "%s/commune.json", workspace_path).
+    cb = ffi_alloc(16384).
+    cl = .cfs .read_all(cp, cb, 16383).
+    ffi_free(cp).
+    ganai cl <= 0 || cl >= 16383 gi
+        ffi_free(cb).
+        ffi_free(raw_p).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+    ignored = memcpy(kb, "agent", 5).
+    agp = .cjson .find_key(cb, 0, cl, kb, 5).
+    ganai agp < 0 || .cstr .byte_at(cb, agp) != 123 gi
+        ffi_free(cb).
+        ffi_free(raw_p).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+    # Bail out if approval_required lists fs.list (let approval broker handle it).
+    ignored = memcpy(kb, "approval_required", 17).
+    arp = .cjson .find_key(cb, agp, cl, kb, 17).
+    ganai arp >= 0 && .cstr .byte_at(cb, arp) == 91 gi
+        are = .cjson .skip_value(cb, arp, cl).
+        cap_chk = ffi_alloc(16).
+        ignored = memcpy(cap_chk, "fs.list", 7).
+        # Conservative: if approval_required array is non-empty and contains "fs.list", fall back.
+        need_apr = .cstr .find_byte(cb, arp, are, 34) >= 0.
+        ffi_free(cap_chk).
+        ganai need_apr == 1 gi
+            ffi_free(cb).
+            ffi_free(raw_p).
+            ffi_free(kb).
+            xruti 0.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = memcpy(kb, "permissions", 11).
+    pmp = .cjson .find_key(cb, agp, cl, kb, 11).
+    cap_b = ffi_alloc(16).
+    ignored = memcpy(cap_b, "fs.list", 7).
+    allowed = 0.
+    ganai pmp >= 0 && .cstr .byte_at(cb, pmp) == 91 gi
+        pme = .cjson .skip_value(cb, pmp, cl).
+        allowed = .ccore .eval_perm_list(cb, pmp, pme, cap_b, 7, raw_p, plen).
+    fanmo ganai.
+    ffi_free(cap_b).
+    ffi_free(cb).
+    ffi_free(kb).
+
+    ganai allowed != 1 gi
+        out_e = ffi_alloc(2048).
+        seg_e = ffi_alloc(64).
+        pe1 = "{\"ok\": false, \"error\": \"Permission denied for fs.list\"}".
+        ignored = memcpy(out_e, pe1, strlen(pe1)).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 403 Forbidden", out_e, strlen(pe1), nosignal).
+        ffi_free(seg_e).
+        ffi_free(out_e).
+        ffi_free(raw_p).
+        xruti 1.
+    fanmo ganai.
+
+    entries = ffi_alloc(32768).
+    elen = .cfs .list_dir_names_json(raw_p, entries, 32767).
+    ganai elen < 0 gi
+        ffi_free(entries).
+        out_n = ffi_alloc(2048).
+        seg_n = ffi_alloc(64).
+        pn1 = "{\"ok\": false, \"error\": \"Directory not found: ".
+        ol = strlen(pn1).
+        ignored = memcpy(out_n, pn1, ol).
+        ol = ol + .cstr .copy_range(out_n, ol, raw_p, 0, plen).
+        pn2 = "\"}".
+        ignored = memcpy(seg_n, pn2, 2).
+        ol = ol + .cstr .copy_range(out_n, ol, seg_n, 0, 2).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 404 Not Found", out_n, ol, nosignal).
+        ffi_free(seg_n).
+        ffi_free(out_n).
+        ffi_free(raw_p).
+        xruti 1.
+    fanmo ganai.
+
+    out = ffi_alloc(elen + plen + 512).
+    seg = ffi_alloc(64).
+    p1 = "{\"ok\": true, \"path\": ".
+    ol = strlen(p1).
+    ignored = memcpy(out, p1, ol).
+    ol = ol + .cjson .write_escaped_string(out, ol, raw_p, plen).
+    p2 = ", \"entries\": ".
+    ignored = memcpy(seg, p2, strlen(p2)).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p2)).
+    ol = ol + .cstr .copy_range(out, ol, entries, 0, elen).
+    ignored = .cstr .set_byte(out, ol, 125).
+    ol = ol + 1.
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+    ffi_free(seg).
+    ffi_free(out).
+    ffi_free(entries).
+    ffi_free(raw_p).
+    xruti 1.
+fanmo fancu.
+
+# Route 38: POST /api/tools/exec (fs.read, fs.list with .ccore .eval_perm_list).
 # Returns 1 if handled, 0 to fall back.
 fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     ganai blen <= 0 || .cstr .byte_at(bbuf, .cjson .skip_ws(bbuf, 0, blen)) != 123 gi
@@ -243,6 +378,7 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     fanmo ganai.
 
     is_fsr = 0.
+    is_fsl = 0.
     is_fsw = 0.
     is_jrun = 0.
     is_spr = 0.
@@ -253,6 +389,10 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
         ignored = memcpy(seg, "fs.read", 7).
         ganai tl == 7 && .cstr .buf_eq_range(tb, 0, seg, 0, 7) == 1 gi
             is_fsr = 1.
+        fanmo ganai.
+        ignored = memcpy(seg, "fs.list", 7).
+        ganai tl == 7 && .cstr .buf_eq_range(tb, 0, seg, 0, 7) == 1 gi
+            is_fsl = 1.
         fanmo ganai.
         ignored = memcpy(seg, "fs.write", 8).
         ganai tl == 8 && .cstr .buf_eq_range(tb, 0, seg, 0, 8) == 1 gi
@@ -266,6 +406,13 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
         ganai tl == 15 && .cstr .buf_eq_range(tb, 0, seg, 0, 15) == 1 gi
             is_spr = 1.
         fanmo ganai.
+    fanmo ganai.
+    ganai is_fsl == 1 gi
+        handled = .cnative .handle_fs_list(peer, bbuf, blen, workspace_path, nosignal).
+        ffi_free(seg).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti handled.
     fanmo ganai.
     ganai is_fsw == 1 || is_jrun == 1 gi
         # Handle fs.write / jbo.run permission deny (403 + audit_id) directly in pure JBO.

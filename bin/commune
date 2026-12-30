@@ -21,52 +21,42 @@ mkdir -p "$INSTANCES_DIR"
 INSTANCES_DIR="$(cd "$INSTANCES_DIR" && pwd)"
 
 next_available_port() {
-    python3 - "$INSTANCES_DIR" "$DEFAULT_PORT" <<'PY'
-import json, pathlib, socket, sys
-inst_dir = pathlib.Path(sys.argv[1])
-base = int(sys.argv[2])
-used = set()
-if inst_dir.exists():
-    for p in inst_dir.glob("*/commune.json"):
-        try:
-            used.add(int(json.loads(p.read_text()).get("port", 0)))
-        except Exception:
-            pass
-port = base
-while True:
-    if port not in used:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            if s.connect_ex(("127.0.0.1", port)) != 0:
-                print(port)
+    local used=" "
+    local p port
+    for p in "$INSTANCES_DIR"/*/commune.json; do
+        [ -f "$p" ] || continue
+        port=$(jq -r '.port // 0' "$p" 2>/dev/null || echo 0)
+        used+="$port "
+    done
+    port="$DEFAULT_PORT"
+    while true; do
+        if [[ "$used" != *" $port "* ]]; then
+            if ! (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1; then
+                echo "$port"
                 break
-    port += 1
-PY
+            fi
+        fi
+        port=$((port + 1))
+    done
 }
 
 find_root_endpoint() {
     local exclude_slug="${1:-}"
-    python3 - "$INSTANCES_DIR" "$exclude_slug" <<'PY'
-import json, pathlib, sys
-inst_dir = pathlib.Path(sys.argv[1])
-exclude = sys.argv[2]
-candidates = []
-if inst_dir.exists():
-    for p in sorted(inst_dir.glob("*/commune.json")):
-        if p.parent.name == exclude:
-            continue
-        try:
-            cfg = json.loads(p.read_text())
-            port = int(cfg.get("port", 8787))
-            is_self = cfg.get("parent", "self") == "self"
-            candidates.append((0 if is_self else 1, port))
-        except Exception:
-            pass
-if not candidates:
-    print("")
-else:
-    candidates.sort()
-    print(f"127.0.0.1:{candidates[0][1]}")
-PY
+    local best_prio=9 best_port="" p slug port parent prio
+    for p in "$INSTANCES_DIR"/*/commune.json; do
+        [ -f "$p" ] || continue
+        slug=$(basename "$(dirname "$p")")
+        [ "$slug" = "$exclude_slug" ] && continue
+        port=$(jq -r '.port // 8787' "$p" 2>/dev/null || continue)
+        parent=$(jq -r '.parent // "self"' "$p" 2>/dev/null || echo "self")
+        prio=1
+        [ "$parent" = "self" ] && prio=0
+        if [ -z "$best_port" ] || [ "$prio" -lt "$best_prio" ] || { [ "$prio" -eq "$best_prio" ] && [ "$port" -lt "$best_port" ]; }; then
+            best_prio="$prio"
+            best_port="$port"
+        fi
+    done
+    [ -n "$best_port" ] && echo "127.0.0.1:$best_port" || echo ""
 }
 
 init_workspace() {
@@ -175,7 +165,7 @@ EOF
 get_instance_port() {
     local dir="$1"
     if [ -f "$dir/commune.json" ]; then
-        python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("port", sys.argv[2]))' "$dir/commune.json" "$DEFAULT_PORT" 2>/dev/null || echo "$DEFAULT_PORT"
+        jq -r --arg d "$DEFAULT_PORT" '.port // $d' "$dir/commune.json" 2>/dev/null || echo "$DEFAULT_PORT"
     else
         echo "$DEFAULT_PORT"
     fi
@@ -244,7 +234,7 @@ start_daemon() {
 register_with_local_parent() {
     local dir="$1" slug="$2" port="$3"
     local parent
-    parent=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("parent", "self"))' "$dir/commune.json")
+    parent=$(jq -r '.parent // "self"' "$dir/commune.json" 2>/dev/null || echo "self")
     if [[ "$parent" =~ ^(http://)?(127\.0\.0\.1|localhost):([0-9]+)$ ]]; then
         local parent_port="${BASH_REMATCH[3]}"
         local headers=(-H "Content-Type: application/json")

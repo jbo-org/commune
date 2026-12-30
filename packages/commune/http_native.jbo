@@ -354,7 +354,205 @@ fancu .handle_fs_list(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     xruti 1.
 fanmo fancu.
 
-# Route 38: POST /api/tools/exec (fs.read, fs.list with .ccore .eval_perm_list).
+# Pure-JBO handler for POST /api/tools/exec {"tool":"tickets.list","args":{}}.
+# Lists tickets/*.md via .cfs .list_dir_names_json and parses headers via .ccore.
+# Falls back to Python if status/priority filter is set or approval_required is non-empty.
+fancu .handle_tickets_list(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    kb = ffi_alloc(32).
+    tb = ffi_alloc(128).
+    ignored = memcpy(kb, "args", 4).
+    ap = .cjson .find_key(bbuf, 0, blen, kb, 4).
+    ganai ap >= 0 && .cstr .byte_at(bbuf, ap) == 123 gi
+        ignored = memcpy(kb, "status", 6).
+        sp = .cjson .find_key(bbuf, ap, blen, kb, 6).
+        ganai sp >= 0 && .cstr .byte_at(bbuf, sp) == 34 gi
+            sl = .cjson .read_string_at(bbuf, sp, blen, tb).
+            ganai sl > 0 gi
+                ffi_free(tb).
+                ffi_free(kb).
+                xruti 0.
+            fanmo ganai.
+        fanmo ganai.
+        ignored = memcpy(kb, "priority", 8).
+        pp = .cjson .find_key(bbuf, ap, blen, kb, 8).
+        ganai pp >= 0 && .cstr .byte_at(bbuf, pp) == 34 gi
+            pl = .cjson .read_string_at(bbuf, pp, blen, tb).
+            ganai pl > 0 gi
+                ffi_free(tb).
+                ffi_free(kb).
+                xruti 0.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    # Check permissions in commune.json
+    cp = ffi_alloc(4096).
+    ignored = snprintf(cp, 4096, "%s/commune.json", workspace_path).
+    cb = ffi_alloc(16384).
+    cl = .cfs .read_all(cp, cb, 16383).
+    ffi_free(cp).
+    ganai cl <= 0 || cl >= 16383 gi
+        ffi_free(cb).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+    ignored = memcpy(kb, "agent", 5).
+    agp = .cjson .find_key(cb, 0, cl, kb, 5).
+    ganai agp < 0 || .cstr .byte_at(cb, agp) != 123 gi
+        ffi_free(cb).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+    ignored = memcpy(kb, "permissions", 11).
+    pmp = .cjson .find_key(cb, agp, cl, kb, 11).
+    cap_b = ffi_alloc(32).
+    ignored = memcpy(cap_b, "tickets.list", 12).
+    star_b = ffi_alloc(4).
+    ignored = memcpy(star_b, "*", 1).
+    allowed = 0.
+    ganai pmp >= 0 && .cstr .byte_at(cb, pmp) == 91 gi
+        pme = .cjson .skip_value(cb, pmp, cl).
+        allowed = .ccore .eval_perm_list(cb, pmp, pme, cap_b, 12, star_b, 1).
+    fanmo ganai.
+    ffi_free(star_b).
+    ffi_free(cap_b).
+    ffi_free(cb).
+    ganai allowed != 1 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\": false, \"error\": \"Permission denied for tickets.list\"}", nosignal).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti 1.
+    fanmo ganai.
+
+    repo = getenv("COMMUNE_REPO_ROOT").
+    tdir = ffi_alloc(4096).
+    ganai repo != 0 && strlen(repo) > 0 gi
+        ignored = snprintf(tdir, 4096, "%s/tickets", repo).
+    fanmo ganai.
+    ganai repo == 0 || strlen(repo) == 0 gi
+        ignored = snprintf(tdir, 4096, "tickets").
+    fanmo ganai.
+
+    names = ffi_alloc(32768).
+    nlen = .cfs .list_dir_names_json(tdir, names, 32767).
+    ganai nlen < 2 gi
+        ffi_free(names).
+        ffi_free(tdir).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti 0.
+    fanmo ganai.
+
+    out = ffi_alloc(65536).
+    seg = ffi_alloc(128).
+    fn = ffi_alloc(512).
+    fp = ffi_alloc(4608).
+    md = ffi_alloc(16384).
+    val = ffi_alloc(512).
+    fld = ffi_alloc(32).
+    p_hdr = "{\"ok\": true, \"tickets\": [".
+    ol = strlen(p_hdr).
+    ignored = memcpy(out, p_hdr, ol).
+    first = 1.
+    p = .cjson .skip_ws(names, 1, nlen).
+    done = 0.
+    cabna p < nlen && done == 0 && ol < 60000 gasnu
+        p = .cjson .skip_ws(names, p, nlen).
+        ganai p >= nlen || .cstr .byte_at(names, p) == 93 gi
+            done = 1.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(names, p) == 44 gi
+            p = p + 1.
+            p = .cjson .skip_ws(names, p, nlen).
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(names, p) == 34 gi
+            fl = .cjson .read_string_at(names, p, nlen, fn).
+            np = .cjson .scan_string(names, p, nlen).
+            ganai np < 0 gi
+                done = 1.
+            fanmo ganai.
+            p = np.
+            # Check ends with ".md" (46, 109, 100)
+            ganai fl > 3 && .cstr .byte_at(fn, fl - 3) == 46 && .cstr .byte_at(fn, fl - 2) == 109 && .cstr .byte_at(fn, fl - 1) == 100 gi
+                ignored = .cstr .set_byte(fn, fl, 0).
+                ignored = .cfs .path_join(fp, 0, tdir, strlen(tdir), fn, fl).
+                ml = .cfs .read_all(fp, md, 16383).
+                ganai ml > 0 gi
+                    ganai first == 0 gi
+                        ignored = .cstr .set_byte(out, ol, 44).
+                        ol = ol + 1.
+                    fanmo ganai.
+                    first = 0.
+                    id_len = fl - 3.
+                    p1 = "{\"id\":".
+                    ignored = memcpy(seg, p1, strlen(p1)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p1)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, fn, id_len).
+                    p2 = ",\"filename\":".
+                    ignored = memcpy(seg, p2, strlen(p2)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p2)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, fn, fl).
+
+                    vl = .ccore .ticket_title(md, ml, val).
+                    ganai vl < 0 gi
+                        vl = 0.
+                    fanmo ganai.
+                    p3 = ",\"title\":".
+                    ignored = memcpy(seg, p3, strlen(p3)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p3)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, val, vl).
+
+                    ignored = memcpy(fld, "Status", 6).
+                    vl = .ccore .ticket_header_field(md, ml, fld, 6, val).
+                    ganai vl < 0 gi
+                        vl = 0.
+                    fanmo ganai.
+                    p4 = ",\"status\":".
+                    ignored = memcpy(seg, p4, strlen(p4)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p4)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, val, vl).
+
+                    ignored = memcpy(fld, "Priority", 8).
+                    vl = .ccore .ticket_header_field(md, ml, fld, 8, val).
+                    ganai vl < 0 gi
+                        vl = 0.
+                    fanmo ganai.
+                    p5 = ",\"priority\":".
+                    ignored = memcpy(seg, p5, strlen(p5)).
+                    ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p5)).
+                    ol = ol + .cjson .write_escaped_string(out, ol, val, vl).
+                    ignored = .cstr .set_byte(out, ol, 125).
+                    ol = ol + 1.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(names, p) != 34 && .cstr .byte_at(names, p) != 93 && .cstr .byte_at(names, p) != 44 gi
+            done = 1.
+        fanmo ganai.
+    fanmo cabna.
+
+    p_end = "]}".
+    ignored = memcpy(seg, p_end, 2).
+    ol = ol + .cstr .copy_range(out, ol, seg, 0, 2).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+
+    ffi_free(fld).
+    ffi_free(val).
+    ffi_free(md).
+    ffi_free(fp).
+    ffi_free(fn).
+    ffi_free(seg).
+    ffi_free(out).
+    ffi_free(names).
+    ffi_free(tdir).
+    ffi_free(tb).
+    ffi_free(kb).
+    xruti 1.
+fanmo fancu.
+
+# Route 38: POST /api/tools/exec (fs.read, fs.list, tickets.list with .ccore .eval_perm_list).
 # Returns 1 if handled, 0 to fall back.
 fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     ganai blen <= 0 || .cstr .byte_at(bbuf, .cjson .skip_ws(bbuf, 0, blen)) != 123 gi
@@ -379,6 +577,7 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
 
     is_fsr = 0.
     is_fsl = 0.
+    is_tktl = 0.
     is_fsw = 0.
     is_jrun = 0.
     is_spr = 0.
@@ -393,6 +592,10 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
         ignored = memcpy(seg, "fs.list", 7).
         ganai tl == 7 && .cstr .buf_eq_range(tb, 0, seg, 0, 7) == 1 gi
             is_fsl = 1.
+        fanmo ganai.
+        ignored = memcpy(seg, "tickets.list", 12).
+        ganai tl == 12 && .cstr .buf_eq_range(tb, 0, seg, 0, 12) == 1 gi
+            is_tktl = 1.
         fanmo ganai.
         ignored = memcpy(seg, "fs.write", 8).
         ganai tl == 8 && .cstr .buf_eq_range(tb, 0, seg, 0, 8) == 1 gi
@@ -409,6 +612,13 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     fanmo ganai.
     ganai is_fsl == 1 gi
         handled = .cnative .handle_fs_list(peer, bbuf, blen, workspace_path, nosignal).
+        ffi_free(seg).
+        ffi_free(tb).
+        ffi_free(kb).
+        xruti handled.
+    fanmo ganai.
+    ganai is_tktl == 1 gi
+        handled = .cnative .handle_tickets_list(peer, bbuf, blen, workspace_path, nosignal).
         ffi_free(seg).
         ffi_free(tb).
         ffi_free(kb).

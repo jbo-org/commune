@@ -4176,6 +4176,33 @@ ganai is_health == 0 gi
             fanmo ganai.
         fanmo ganai.
 
+        ganai native_route == 44 gi
+            # Fail-closed pure-JBO validation gate for POST /api/markdown (400/404 fast-path).
+            mbuf44 = ffi_alloc(total + 4).
+            mi44 = 0.
+            cabna mi44 < total gasnu
+                ignored = .cstr .set_byte(mbuf44, mi44, message[mi44]).
+                mi44 = mi44 + 1.
+            fanmo cabna.
+            bbuf44 = ffi_alloc(4096).
+            blen44 = .cnative .read_body(mbuf44, total, headerend, lineend, peer, watch, chunk, bbuf44, 4000).
+            ffi_free(mbuf44).
+            handled_s44 = 0.
+            ganai blen44 > 0 gi
+                handled_s44 = .cnative .handle_markdown_post_validate(peer, bbuf44, blen44, nosignal).
+            fanmo ganai.
+            ganai handled_s44 == 0 gi
+                native_route = 0.
+                ganai blen44 > 0 gi
+                    prefetched_buf = bbuf44.
+                    prefetched_len = blen44.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf44).
+            fanmo ganai.
+        fanmo ganai.
+
         ganai native_route == 0 gi
         # Parse Content-Length if present so large or multi-packet POST bodies are read completely.
         clen = 0.

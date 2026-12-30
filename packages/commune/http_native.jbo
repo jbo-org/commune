@@ -1603,4 +1603,61 @@ fancu .handle_files_post_validate(peer, bbuf, blen, nosignal) namcu gasnu
     xruti 0.
 fanmo fancu.
 
+# Fail-closed pure-JBO validation gate for POST /api/markdown.
+# Returns 1 if rejected with 400/404, or 0 to fall through to api_handler.py.
+fancu .handle_markdown_post_validate(peer, bbuf, blen, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        xruti 0.
+    fanmo ganai.
+    act = ffi_alloc(64).
+    cmp = ffi_alloc(32).
+    al = .cnative .json_str_field(bbuf, 0, blen, "action", act).
+    valid = 0.
+    is_apply = 0.
+
+    ignored = memcpy(cmp, "save", 4).
+    ganai al == 4 && .cstr .buf_eq_range(act, 0, cmp, 0, 4) == 1 gi
+        valid = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "apply", 5).
+    ganai al == 5 && .cstr .buf_eq_range(act, 0, cmp, 0, 5) == 1 gi
+        valid = 1.
+        is_apply = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "write_file", 10).
+    ganai al == 10 && .cstr .buf_eq_range(act, 0, cmp, 0, 10) == 1 gi
+        valid = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "write_current", 13).
+    ganai al == 13 && .cstr .buf_eq_range(act, 0, cmp, 0, 13) == 1 gi
+        valid = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "create_file", 11).
+    ganai al == 11 && .cstr .buf_eq_range(act, 0, cmp, 0, 11) == 1 gi
+        valid = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "create_folder", 13).
+    ganai al == 13 && .cstr .buf_eq_range(act, 0, cmp, 0, 13) == 1 gi
+        valid = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(act).
+
+    ganai valid == 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"Choose save, apply, write_file, or write_current\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ganai is_apply == 1 gi
+        ib = ffi_alloc(256).
+        il = .cnative .json_str_field(bbuf, 0, blen, "id", ib).
+        ffi_free(ib).
+        ganai il <= 0 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\": false, \"error\": \"Markdown version not found\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
 girzu .

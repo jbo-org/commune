@@ -212,4 +212,167 @@ fancu .valid_route(jbuf, arr_pos, end_pos) namcu gasnu
     xruti ok.
 fanmo fancu.
 
+# Count '@' separators in an address string (equals number of handle segments before node_id).
+fancu .count_handles(addr_buf, addr_len) namcu gasnu
+    cnt = 0.
+    i = 0.
+    cabna i < addr_len gasnu
+        ganai .cstr .byte_at(addr_buf, i) == 64 gi
+            cnt = cnt + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti cnt.
+fanmo fancu.
+
+# Extract the last element of a JSON string array "[...]" into out_buf.
+# Returns length (>= 0) or -1 if empty/malformed.
+fancu .last_array_str(jbuf, arr_pos, end_pos, out_buf, max_out) namcu gasnu
+    p = .cjson .skip_ws(jbuf, arr_pos, end_pos).
+    ganai p >= end_pos || .cstr .byte_at(jbuf, p) != 91 gi
+        xruti -1.
+    fanmo ganai.
+    p = p + 1.
+    last_len = -1.
+    tmp = ffi_alloc(max_out + 4).
+    done = 0.
+    cabna p < end_pos && done == 0 gasnu
+        p = .cjson .skip_ws(jbuf, p, end_pos).
+        ganai p >= end_pos || .cstr .byte_at(jbuf, p) == 93 gi
+            done = 1.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(jbuf, p) == 44 gi
+            p = p + 1.
+            p = .cjson .skip_ws(jbuf, p, end_pos).
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(jbuf, p) == 34 gi
+            rl = .cjson .read_string_at(jbuf, p, end_pos, tmp).
+            ganai rl >= 0 && rl < max_out gi
+                last_len = .cstr .copy_range(out_buf, 0, tmp, 0, rl).
+            fanmo ganai.
+            np = .cjson .scan_string(jbuf, p, end_pos).
+            ganai np < 0 gi
+                done = 1.
+            fanmo ganai.
+            p = np.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(jbuf, p) != 34 && .cstr .byte_at(jbuf, p) != 93 && .cstr .byte_at(jbuf, p) != 44 gi
+            done = 1.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(tmp).
+    xruti last_len.
+fanmo fancu.
+
+# Case-insensitive equality check for ASCII buffers a[0..len) and b[0..len).
+fancu .eq_ci(a, b, len) namcu gasnu
+    i = 0.
+    cabna i < len gasnu
+        ganai .cstr .to_lower(.cstr .byte_at(a, i)) != .cstr .to_lower(.cstr .byte_at(b, i)) gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Resolve owner entry for an address "<h1@...@>h_last@node_id" against a JSON directory array.
+# Copies matching entry's "route" JSON array slice into out_route_buf.
+# Returns: route JSON length (> 0) on unique match, -1 if unknown/unreachable, -2 if ambiguous.
+fancu .resolve_address_owner(addr_buf, addr_len, dir_buf, dir_len, out_route_buf, max_out) namcu gasnu
+    last_at = -1.
+    prev_at = -1.
+    i = 0.
+    cabna i < addr_len gasnu
+        ganai .cstr .byte_at(addr_buf, i) == 64 gi
+            prev_at = last_at.
+            last_at = i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai last_at <= 0 || last_at + 1 >= addr_len gi
+        xruti -1.
+    fanmo ganai.
+    h_start = prev_at + 1.
+    h_len = last_at - h_start.
+    n_start = last_at + 1.
+    n_len = addr_len - n_start.
+    ganai h_len <= 0 || n_len <= 0 gi
+        xruti -1.
+    fanmo ganai.
+
+    p = .cjson .skip_ws(dir_buf, 0, dir_len).
+    ganai p >= dir_len || .cstr .byte_at(dir_buf, p) != 91 gi
+        xruti -1.
+    fanmo ganai.
+    p = p + 1.
+
+    kh = ffi_alloc(16).
+    kr = ffi_alloc(16).
+    ignored = memcpy(kh, "handle", 6).
+    ignored = memcpy(kr, "route", 5).
+    hb = ffi_alloc(256).
+    nb = ffi_alloc(256).
+    h_exp = ffi_alloc(256).
+    n_exp = ffi_alloc(256).
+    ignored = .cstr .copy_range(h_exp, 0, addr_buf, h_start, h_len).
+    ignored = .cstr .copy_range(n_exp, 0, addr_buf, n_start, n_len).
+
+    matches = 0.
+    out_len = -1.
+    done = 0.
+    cabna p < dir_len && done == 0 gasnu
+        p = .cjson .skip_ws(dir_buf, p, dir_len).
+        ganai p >= dir_len || .cstr .byte_at(dir_buf, p) == 93 gi
+            done = 1.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(dir_buf, p) == 44 gi
+            p = p + 1.
+            p = .cjson .skip_ws(dir_buf, p, dir_len).
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(dir_buf, p) == 123 gi
+            oe = .cjson .skip_value(dir_buf, p, dir_len).
+            ganai oe <= p gi
+                done = 1.
+            fanmo ganai.
+            ganai done == 0 gi
+                hp = .cjson .find_key(dir_buf, p, oe, kh, 6).
+                rp = .cjson .find_key(dir_buf, p, oe, kr, 5).
+                ganai hp >= 0 && rp >= 0 && .cstr .byte_at(dir_buf, hp) == 34 && .cstr .byte_at(dir_buf, rp) == 91 gi
+                    ehl = .cjson .read_string_at(dir_buf, hp, oe, hb).
+                    re_pos = .cjson .skip_value(dir_buf, rp, oe).
+                    enl = .caddr .last_array_str(dir_buf, rp, re_pos, nb, 255).
+                    ganai ehl == h_len && enl == n_len && .caddr .eq_ci(hb, h_exp, h_len) == 1 && .caddr .eq_ci(nb, n_exp, n_len) == 1 gi
+                        matches = matches + 1.
+                        rl = re_pos - rp.
+                        ganai matches == 1 && rl > 0 && rl < max_out gi
+                            out_len = .cstr .copy_range(out_route_buf, 0, dir_buf, rp, rl).
+                            ignored = .cstr .set_byte(out_route_buf, out_len, 0).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
+                p = oe.
+            fanmo ganai.
+        fanmo ganai.
+        ganai done == 0 && .cstr .byte_at(dir_buf, p) != 123 && .cstr .byte_at(dir_buf, p) != 93 && .cstr .byte_at(dir_buf, p) != 44 gi
+            done = 1.
+        fanmo ganai.
+    fanmo cabna.
+
+    ffi_free(n_exp).
+    ffi_free(h_exp).
+    ffi_free(nb).
+    ffi_free(hb).
+    ffi_free(kr).
+    ffi_free(kh).
+
+    ganai matches == 1 && out_len > 0 gi
+        xruti out_len.
+    fanmo ganai.
+    ganai matches > 1 gi
+        xruti -2.
+    fanmo ganai.
+    xruti -1.
+fanmo fancu.
+
 girzu .

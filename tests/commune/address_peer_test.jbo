@@ -74,10 +74,29 @@ r_too_long = "[\"n1\",\"n2\",\"n3\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\"]".
 ignored = memcpy(in, r_too_long, strlen(r_too_long)).
 assert_rt_bad2 = .caddr .valid_route(in, 0, strlen(r_too_long)) == 0.
 
+# Test .caddr .resolve_address_owner and .count_handles
+dir_json = "[{\"handle\":\"child-mock\",\"route\":[\"e2e-root\",\"e2e-child\"],\"has_children\":true},{\"handle\":\"leaf\",\"route\":[\"e2e-root\",\"e2e-child\",\"e2e-leaf\"],\"has_children\":false}]".
+dbuf = ffi_alloc(512).
+ignored = memcpy(dbuf, dir_json, strlen(dir_json)).
+a_ok = "leaf@e2e-leaf".
+ignored = memcpy(in, a_ok, strlen(a_ok)).
+rl_ok = .caddr .resolve_address_owner(in, strlen(a_ok), dbuf, strlen(dir_json), out, 255).
+exp_rt = "[\"e2e-root\",\"e2e-child\",\"e2e-leaf\"]".
+ignored = memcpy(exp, exp_rt, strlen(exp_rt)).
+assert_res_ok = rl_ok == strlen(exp_rt) && .cstr .buf_eq_range(out, 0, exp, 0, rl_ok) == 1.
+a_hier = "leaf@child-mock@e2e-child".
+ignored = memcpy(in, a_hier, strlen(a_hier)).
+rl_hier = .caddr .resolve_address_owner(in, strlen(a_hier), dbuf, strlen(dir_json), out, 255).
+assert_res_hier = .caddr .count_handles(in, strlen(a_hier)) == 2 && rl_hier > 0.
+a_miss = "ghost@e2e-child".
+ignored = memcpy(in, a_miss, strlen(a_miss)).
+assert_res_miss = .caddr .resolve_address_owner(in, strlen(a_miss), dbuf, strlen(dir_json), out, 255) == -1.
+ffi_free(dbuf).
+
 ffi_free(lenp).
 ffi_free(out).
 ffi_free(exp).
 ffi_free(in).
 
-all_ok = assert_eq_1 && assert_eq_2 && assert_eq_3 && assert_eq_4 && assert_nid_ok && assert_nid_bad && assert_handle && assert_addr_ok && assert_addr_none && assert_user_ok && assert_ep_local && assert_ep_https && assert_ep_bad1 && assert_ep_bad2 && assert_ep_bad3 && assert_ep_bad4 && assert_rt_ok && assert_rt_bad1 && assert_rt_bad2.
+all_ok = assert_eq_1 && assert_eq_2 && assert_eq_3 && assert_eq_4 && assert_nid_ok && assert_nid_bad && assert_handle && assert_addr_ok && assert_addr_none && assert_user_ok && assert_ep_local && assert_ep_https && assert_ep_bad1 && assert_ep_bad2 && assert_ep_bad3 && assert_ep_bad4 && assert_rt_ok && assert_rt_bad1 && assert_rt_bad2 && assert_res_ok && assert_res_hier && assert_res_miss.
 all_ok.

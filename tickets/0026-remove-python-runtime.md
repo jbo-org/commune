@@ -8,7 +8,7 @@ Eliminate all runtime `python3` invocations from `bin/commune` and `src/commune_
 
 ## Baseline Audit (`v0.0.8`+)
 - `bin/commune`: **100% Python-free** (`grep -rn python3 bin/` returns empty). Uses `jq` + bash + `flock` + `curl --noproxy '*' --max-redirs 0` for all instance lifecycle and root/child agent-definition publishing.
-- `packages/commune/address.jbo`: `.caddr .is_valid_node_id`, `.agent_handle`, `.address_prefix`, `.user_prefix`, `.valid_route`.
+- `packages/commune/address.jbo`: `.caddr .is_valid_node_id`, `.agent_handle`, `.address_prefix`, `.user_prefix`, `.valid_route`, `.count_handles`, `.resolve_address_owner` (`src/commune_address.py` fully covered in pure JBO).
 - `packages/commune/http_client.jbo` + `peer.jbo`: `.cpeer .normalize_endpoint`, `.is_loopback_http`, `.is_https`, `.chttpc .get_auth_to_buf`, `.chttpc .request_node` (HTTPS-only non-loopback, dedicated non-empty `COMMUNE_PEER_TOKEN` distinct from `COMMUNE_ADMIN_TOKEN`, no redirects/proxies, `"ok": true` check).
 - `src/commune_http.jbo:4277`: **single** remaining runtime `python3` call (`system("python3 -B ... src/api_handler.py --http")`).
 - `packages/commune/http_dispatch.jbo`: classifies **33/33** `/api/*` paths (`routes 1..44`).

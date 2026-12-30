@@ -2,6 +2,7 @@
 # Requires packages/unix/linux-glibc.jbo, packages/commune/sys.jbo, and packages/commune/str.jbo.
 
 bartu_fancu libc opendir ptr -> ptr.
+bartu_fancu libc readdir ptr -> ptr.
 bartu_fancu libc closedir ptr -> i32.
 
 girzu .cfs.
@@ -97,6 +98,85 @@ fancu .basename(path_buf, p_len, is_directory, out_buf) namcu gasnu
     fanmo ganai.
     ignored = .cstr .set_byte(out_buf, name_len, 0).
     xruti name_len.
+fanmo fancu.
+
+# List immediate entries of dir_path_ptr into out_buf as a JSON array:
+#   [{"name":"...","folder":true|false},...]
+# Skips "." and "..". Uses Linux glibc dirent offsets (d_type=18, d_name=19, DT_DIR=4)
+# with opendir fallback when d_type == 0 (DT_UNKNOWN).
+# Returns bytes written (>= 2) or -1 if opendir failed / buffer overflow.
+fancu .list_dir_json(dir_path_ptr, out_buf, max_out) namcu gasnu
+    d = opendir(dir_path_ptr).
+    ganai d == 0 || max_out < 4 gi
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, 0, 91).
+    ol = 1.
+    first = 1.
+    name_buf = ffi_alloc(512).
+    full_buf = ffi_alloc(4096).
+    seg = ffi_alloc(64).
+    dlen = strlen(dir_path_ptr).
+    ok = 1.
+    ent = readdir(d).
+    cabna ent != 0 && ok == 1 gasnu
+        dtype = ffi_read_u8(ent, 18).
+        nlen = 0.
+        cabna nlen < 255 && ffi_read_u8(ent, 19 + nlen) != 0 gasnu
+            ignored = .cstr .set_byte(name_buf, nlen, ffi_read_u8(ent, 19 + nlen)).
+            nlen = nlen + 1.
+        fanmo cabna.
+        ignored = .cstr .set_byte(name_buf, nlen, 0).
+        skip = 0.
+        ganai nlen == 1 && .cstr .byte_at(name_buf, 0) == 46 gi
+            skip = 1.
+        fanmo ganai.
+        ganai nlen == 2 && .cstr .byte_at(name_buf, 0) == 46 && .cstr .byte_at(name_buf, 1) == 46 gi
+            skip = 1.
+        fanmo ganai.
+        ganai skip == 0 gi
+            is_f = 0.
+            ganai dtype == 4 gi
+                is_f = 1.
+            fanmo ganai.
+            ganai dtype == 0 gi
+                ignored = .cfs .path_join(full_buf, 0, dir_path_ptr, dlen, name_buf, nlen).
+                is_f = .cfs .is_dir(full_buf).
+            fanmo ganai.
+            ganai ol + nlen * 2 + 48 >= max_out gi
+                ok = 0.
+            fanmo ganai.
+            ganai ok == 1 gi
+                ganai first == 0 gi
+                    ignored = .cstr .set_byte(out_buf, ol, 44).
+                    ol = ol + 1.
+                fanmo ganai.
+                first = 0.
+                p_pre = "{\"name\":".
+                ignored = memcpy(seg, p_pre, strlen(p_pre)).
+                ol = ol + .cstr .copy_range(out_buf, ol, seg, 0, strlen(p_pre)).
+                ol = ol + .cjson .write_escaped_string(out_buf, ol, name_buf, nlen).
+                p_mid = ",\"folder\":false}".
+                ganai is_f == 1 gi
+                    p_mid = ",\"folder\":true}".
+                fanmo ganai.
+                ignored = memcpy(seg, p_mid, strlen(p_mid)).
+                ol = ol + .cstr .copy_range(out_buf, ol, seg, 0, strlen(p_mid)).
+            fanmo ganai.
+        fanmo ganai.
+        ent = readdir(d).
+    fanmo cabna.
+    ignored = closedir(d).
+    ffi_free(seg).
+    ffi_free(full_buf).
+    ffi_free(name_buf).
+    ganai ok == 0 || ol + 2 >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, ol, 93).
+    ol = ol + 1.
+    ignored = .cstr .set_byte(out_buf, ol, 0).
+    xruti ol.
 fanmo fancu.
 
 girzu .

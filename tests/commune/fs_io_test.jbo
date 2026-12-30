@@ -52,9 +52,18 @@ ok_bdir = blen2 == strlen(exp_d) && .cstr .buf_eq_range(buf, 0, p2, 0, blen2) ==
 ignored = unlink(p1).
 ok_deleted = .cfs .exists(p1) == 0.
 
+# Test list_dir_json on /tmp (must return valid JSON array starting with '[')
+dir_s2 = "/tmp".
+ignored = memcpy(p2, dir_s2, strlen(dir_s2)).
+ignored = .cstr .set_byte(p2, strlen(dir_s2), 0).
+list_buf = ffi_alloc(16384).
+llen = .cfs .list_dir_json(p2, list_buf, 16383).
+ok_list = llen >= 2 && .cstr .byte_at(list_buf, 0) == 91 && .cstr .byte_at(list_buf, llen - 1) == 93.
+ffi_free(list_buf).
+
 ffi_free(out).
 ffi_free(buf).
 ffi_free(p2).
 ffi_free(p1).
 
-ok_write && ok_exists && ok_not_dir && ok_read && ok_dir && ok_join && ok_bfile && ok_bdir && ok_deleted.
+ok_write && ok_exists && ok_not_dir && ok_read && ok_dir && ok_join && ok_bfile && ok_bdir && ok_deleted && ok_list.

@@ -407,6 +407,14 @@ fancu .classify_route(req, m_end, p_start, p_end) namcu gasnu
         xruti 42.
     fanmo ganai.
 
+    p_files_p = "/api/files".
+    ignored = memcpy(pb, p_files_p, strlen(p_files_p)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_post), pb, strlen(p_files_p)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 43.
+    fanmo ganai.
+
     ignored = memcpy(mb, m_get, strlen(m_get)).
     p_tkt = "/api/tickets".
     ignored = memcpy(pb, p_tkt, strlen(p_tkt)).

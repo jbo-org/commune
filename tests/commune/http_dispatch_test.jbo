@@ -91,10 +91,14 @@ s = "POST /api/agent-setups HTTP/1.1".
 ignored = memcpy(req, s, strlen(s)).
 r42 = .chttp .classify_route(req, 4, 5, 22).
 
+s = "POST /api/files HTTP/1.1".
+ignored = memcpy(req, s, strlen(s)).
+r43 = .chttp .classify_route(req, 4, 5, 15).
+
 s = "GET /api/does-not-exist HTTP/1.1".
 ignored = memcpy(req, s, strlen(s)).
 r0 = .chttp .classify_route(req, 3, 4, 23).
 
 ffi_free(req).
 
-r1 == 1 && r2 == 2 && r3 == 3 && r4 == 4 && r26 == 26 && r27 == 27 && r28 == 28 && r29 == 29 && r30 == 30 && r31 == 31 && r32a == 32 && r32b == 32 && r33 == 33 && r34 == 34 && r35 == 35 && r36 == 36 && r37 == 37 && r38 == 38 && r39 == 39 && r40 == 40 && r41 == 41 && r42 == 42 && r0 == 0.
+r1 == 1 && r2 == 2 && r3 == 3 && r4 == 4 && r26 == 26 && r27 == 27 && r28 == 28 && r29 == 29 && r30 == 30 && r31 == 31 && r32a == 32 && r32b == 32 && r33 == 33 && r34 == 34 && r35 == 35 && r36 == 36 && r37 == 37 && r38 == 38 && r39 == 39 && r40 == 40 && r41 == 41 && r42 == 42 && r43 == 43 && r0 == 0.

@@ -4149,6 +4149,33 @@ ganai is_health == 0 gi
             fanmo ganai.
         fanmo ganai.
 
+        ganai native_route == 43 gi
+            # Fail-closed pure-JBO validation gate for POST /api/files (blocks shared seed_agent).
+            mbuf43 = ffi_alloc(total + 4).
+            mi43 = 0.
+            cabna mi43 < total gasnu
+                ignored = .cstr .set_byte(mbuf43, mi43, message[mi43]).
+                mi43 = mi43 + 1.
+            fanmo cabna.
+            bbuf43 = ffi_alloc(4096).
+            blen43 = .cnative .read_body(mbuf43, total, headerend, lineend, peer, watch, chunk, bbuf43, 4000).
+            ffi_free(mbuf43).
+            handled_s43 = 0.
+            ganai blen43 > 0 gi
+                handled_s43 = .cnative .handle_files_post_validate(peer, bbuf43, blen43, nosignal).
+            fanmo ganai.
+            ganai handled_s43 == 0 gi
+                native_route = 0.
+                ganai blen43 > 0 gi
+                    prefetched_buf = bbuf43.
+                    prefetched_len = blen43.
+                fanmo ganai.
+            fanmo ganai.
+            ganai prefetched_buf == 0 gi
+                ffi_free(bbuf43).
+            fanmo ganai.
+        fanmo ganai.
+
         ganai native_route == 0 gi
         # Parse Content-Length if present so large or multi-packet POST bodies are read completely.
         clen = 0.

@@ -1570,4 +1570,37 @@ fancu .handle_agent_setups_validate(peer, bbuf, blen, nosignal) namcu gasnu
     xruti 0.
 fanmo fancu.
 
+# Fail-closed pure-JBO validation gate for POST /api/files.
+# Rejects shared seed_agent writes (agent definitions are published only by their owning node).
+# Returns 1 if rejected with 400, or 0 to fall through to api_handler.py.
+fancu .handle_files_post_validate(peer, bbuf, blen, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        xruti 0.
+    fanmo ganai.
+    sc = ffi_alloc(64).
+    act = ffi_alloc(64).
+    cmp = ffi_alloc(32).
+    sl = .cnative .json_str_field(bbuf, 0, blen, "scope", sc).
+    al = .cnative .json_str_field(bbuf, 0, blen, "action", act).
+    is_shared = 0.
+    is_seed = 0.
+    ignored = memcpy(cmp, "shared", 6).
+    ganai sl == 6 && .cstr .buf_eq_range(sc, 0, cmp, 0, 6) == 1 gi
+        is_shared = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "seed_agent", 10).
+    ganai al == 10 && .cstr .buf_eq_range(act, 0, cmp, 0, 10) == 1 gi
+        is_seed = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(act).
+    ffi_free(sc).
+    ganai is_shared == 1 && is_seed == 1 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"Agent definitions are published by their node\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
 girzu .

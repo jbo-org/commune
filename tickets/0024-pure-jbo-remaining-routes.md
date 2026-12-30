@@ -8,10 +8,11 @@
 Complete the migration of the remaining Python-fallback routes in `src/api_handler.py` into pure JBO (`packages/commune/http_dispatch.jbo`, `packages/commune/http_native.jbo`, `src/commune_http.jbo`) and wire `packages/commune/deepinfra_jbo.jbo` into the native `/api/session` handler.
 
 ## Current Baseline (verified)
-- `packages/commune/http_dispatch.jbo` classifies routes `1..42`:
+- `packages/commune/http_dispatch.jbo` classifies routes `1..43`:
   - Route `40`: `GET /api/rag/export` complete in pure JBO (`sqlite` and `json`, `embedded` and `raw`).
   - Route `41`: `POST /api/peer` fail-closed pure-JBO auth gate (constant-time `COMMUNE_PEER_TOKEN` check, rejects missing/empty/reused-admin/mismatched tokens with `401`, hands authorized peer requests to `api_handler.py`).
   - Route `42`: `POST /api/agent-setups` fail-closed pure-JBO validation gate (`400`/`404` fast-path; valid writes fall through to `api_handler.py` for shared-doc sync and RAG indexing).
+  - Route `43`: `POST /api/files` fail-closed pure-JBO validation gate (rejects `scope: "shared"` + `action: "seed_agent"` with `400`; other operations preserve `prefetched_buf` and fall through to `api_handler.py`).
 - `packages/commune/core.jbo` implements order-independent `eval_perm_list` (`!` explicit deny override).
 - `packages/commune/deepinfra_jbo.jbo` implements host-only API key loading, OpenAI payload construction, response extraction, `is_bare_done_or_empty`, `find_substr`, `split_think` (`<think>...</think>` and un-opened `...</think>` extraction), `chat_completion`, and `chat_completion_clean` (single proactive non-empty retry without mutating stored history).
 - `packages/commune/sqlite_io.jbo` provides `libsqlite3.so.0` open/exec/close/schema + parameterized prepared statements (`insert_collection`, `insert_document`, `insert_chunk`).

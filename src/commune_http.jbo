@@ -4157,12 +4157,9 @@ ganai is_health == 0 gi
                     handled_s35 = .cnative .handle_session_chat(peer, sid35, sid_len35, msg35, mlen35, workspace_path, nosignal).
                 fanmo ganai.
                 ganai handled_s35 == 0 && has_clr35 == 0 && mlen35 == 0 gi
-                    ignored = memcpy(kb35, "messages", 8).
-                    ganai .cjson .find_key(bbuf35, 0, blen35, kb35, 8) >= 0 gi
-                        cont_lit35 = "Continue the conversation naturally by suggesting a concrete next step or following up on any unanswered question. Output ONLY your direct in-character response.".
-                        cont_len35 = strlen(cont_lit35).
-                        ignored = memcpy(msg35, cont_lit35, cont_len35).
-                        handled_s35 = .cnative .handle_session_chat(peer, sid35, sid_len35, msg35, cont_len35, workspace_path, nosignal).
+                    pl35 = .cnative .extract_messages_prompt(bbuf35, blen35, msg35, 4000).
+                    ganai pl35 > 0 gi
+                        handled_s35 = .cnative .handle_session_chat(peer, sid35, sid_len35, msg35, pl35, workspace_path, nosignal).
                     fanmo ganai.
                 fanmo ganai.
                 ffi_free(seg35).

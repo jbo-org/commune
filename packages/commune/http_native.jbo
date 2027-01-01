@@ -3823,4 +3823,69 @@ fancu .handle_rag_delete_doc(peer, did_buf, did_len, workspace_path, nosignal) n
     xruti 1.
 fanmo fancu.
 
+# Build a compact conversation prompt from a JSON "messages" array for Next / Re-run / Continue / Resend.
+# Skips system messages (system prompt is loaded from commune.json). Returns bytes written.
+fancu .extract_messages_prompt(bbuf, blen, out_buf, max_out) namcu gasnu
+    mp = .cwiki .find_key_lit(bbuf, 0, blen, "messages").
+    ganai mp < 0 || .cstr .byte_at(bbuf, mp) != 91 gi
+        xruti 0.
+    fanmo ganai.
+    me = .cjson .skip_value(bbuf, mp, blen).
+    ganai me <= mp gi
+        xruti 0.
+    fanmo ganai.
+    role_b = ffi_alloc(64).
+    cnt_b = ffi_alloc(8192).
+    ol = 0.
+    last_role = 0.
+    cur = .cjson .skip_ws(bbuf, mp + 1, me).
+    cabna cur < me && .cstr .byte_at(bbuf, cur) != 93 && ol < max_out - 512 gasnu
+        ev = .cjson .skip_value(bbuf, cur, me).
+        ganai ev <= cur gi
+            cur = me.
+        fanmo ganai.
+        ganai ev > cur && cur < me gi
+            rl = .cnative .json_str_field(bbuf, cur, ev, "role", role_b).
+            cl = .cwiki .read_str_field(bbuf, cur, ev, "content", cnt_b).
+            ganai cl > 0 && rl > 0 gi
+                # 1=user, 2=assistant, 0=system/other
+                is_sys = rl == 6 && .cstr .byte_at(role_b, 0) == 115.
+                is_usr = rl == 4 && .cstr .byte_at(role_b, 0) == 117.
+                is_ast = rl == 9 && .cstr .byte_at(role_b, 0) == 97.
+                ganai is_sys == 0 && (is_usr == 1 || is_ast == 1) gi
+                    take = cl.
+                    ganai take > 2000 gi
+                        take = 2000.
+                    fanmo ganai.
+                    ganai ol > 0 gi
+                        ol = .cwiki .append_lit(out_buf, ol, max_out, "\n\n").
+                    fanmo ganai.
+                    ganai is_usr == 1 gi
+                        ol = .cwiki .append_lit(out_buf, ol, max_out, "User: ").
+                        last_role = 1.
+                    fanmo ganai.
+                    ganai is_ast == 1 gi
+                        ol = .cwiki .append_lit(out_buf, ol, max_out, "Assistant: ").
+                        last_role = 2.
+                    fanmo ganai.
+                    ol = .cwiki .append_slice(out_buf, ol, max_out, cnt_b, 0, take).
+                fanmo ganai.
+            fanmo ganai.
+            cur = .cjson .skip_ws(bbuf, ev, me).
+            ganai cur < me && .cstr .byte_at(bbuf, cur) == 44 gi
+                cur = .cjson .skip_ws(bbuf, cur + 1, me).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(cnt_b).
+    ffi_free(role_b).
+    ganai ol > 0 && last_role == 2 gi
+        ol = .cwiki .append_lit(out_buf, ol, max_out, "\n\nContinue the conversation naturally by suggesting a concrete next step or following up on any unanswered question. Output ONLY your direct in-character response.").
+    fanmo ganai.
+    ganai ol == 0 gi
+        ol = .cwiki .append_lit(out_buf, 0, max_out, "Continue the conversation naturally by suggesting a concrete next step or following up on any unanswered question. Output ONLY your direct in-character response.").
+    fanmo ganai.
+    xruti ol.
+fanmo fancu.
+
 girzu .

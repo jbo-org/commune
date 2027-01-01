@@ -4324,26 +4324,10 @@ ganai is_health == 0 gi
                 handled_s36 = 1.
             fanmo ganai.
             ganai qpos36 >= 0 gi
-                did36 = ffi_alloc(256).
-                did_len36 = 0.
-                qcur36 = qpos36 + 1.
+                did36 = ffi_alloc(512).
                 k36 = ffi_alloc(16).
-                ignored = memcpy(k36, "doc_id=", 7).
-                cabna qcur36 < sp2 gasnu
-                    amp36 = .cstr .find_byte(rline36, qcur36, sp2, 38).
-                    qend36 = sp2.
-                    ganai amp36 >= 0 gi
-                        qend36 = amp36.
-                    fanmo ganai.
-                    ganai (qend36 - qcur36) > 7 && .cstr .buf_eq_range(rline36, qcur36, k36, 0, 7) == 1 gi
-                        vs36 = qcur36 + 7.
-                        vl36 = qend36 - vs36.
-                        ganai vl36 < 240 && .cstr .find_byte(rline36, vs36, qend36, 37) < 0 && .cstr .find_byte(rline36, vs36, qend36, 43) < 0 gi
-                            did_len36 = .cstr .copy_range(did36, 0, rline36, vs36, vl36).
-                        fanmo ganai.
-                    fanmo ganai.
-                    qcur36 = qend36 + 1.
-                fanmo cabna.
+                ignored = memcpy(k36, "doc_id", 6).
+                did_len36 = .cnative .read_query_param(rline36, sp1, sp2, k36, 6, did36, 500).
                 ffi_free(k36).
                 ganai did_len36 > 0 gi
                     handled_s36 = .cnative .handle_rag_get_doc(peer, did36, did_len36, workspace_path, nosignal).
@@ -4366,27 +4350,12 @@ ganai is_health == 0 gi
                 ri37 = ri37 + 1.
             fanmo cabna.
             has_q37 = .cstr .find_byte(rline37, sp1 + 1, sp2, 63).
-            did37 = ffi_alloc(256).
+            did37 = ffi_alloc(512).
             did_len37 = 0.
             ganai has_q37 >= 0 gi
                 k37 = ffi_alloc(16).
-                ignored = memcpy(k37, "doc_id=", 7).
-                qc37 = has_q37 + 1.
-                cabna qc37 < sp2 gasnu
-                    am37 = .cstr .find_byte(rline37, qc37, sp2, 38).
-                    qe37 = sp2.
-                    ganai am37 >= 0 gi
-                        qe37 = am37.
-                    fanmo ganai.
-                    ganai (qe37 - qc37) > 7 && .cstr .buf_eq_range(rline37, qc37, k37, 0, 7) == 1 gi
-                        vs37 = qc37 + 7.
-                        vl37 = qe37 - vs37.
-                        ganai vl37 < 240 gi
-                            did_len37 = .cstr .copy_range(did37, 0, rline37, vs37, vl37).
-                        fanmo ganai.
-                    fanmo ganai.
-                    qc37 = qe37 + 1.
-                fanmo cabna.
+                ignored = memcpy(k37, "doc_id", 6).
+                did_len37 = .cnative .read_query_param(rline37, sp1, sp2, k37, 6, did37, 500).
                 ffi_free(k37).
             fanmo ganai.
             ffi_free(rline37).

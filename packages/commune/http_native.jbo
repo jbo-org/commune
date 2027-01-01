@@ -1262,6 +1262,19 @@ fanmo fancu.
 
 # Extract a simple unencoded query parameter value from rline[sp1+1 .. sp2] into out_buf.
 # Returns value length (>= 0) or -1 if absent/encoded/too long.
+fancu .hex_val(ch) namcu gasnu
+    ganai ch >= 48 && ch <= 57 gi
+        xruti ch - 48.
+    fanmo ganai.
+    ganai ch >= 65 && ch <= 70 gi
+        xruti ch - 55.
+    fanmo ganai.
+    ganai ch >= 97 && ch <= 102 gi
+        xruti ch - 87.
+    fanmo ganai.
+    xruti -1.
+fanmo fancu.
+
 fancu .read_query_param(rline, sp1, sp2, key_ptr, key_len, out_buf, max_out) namcu gasnu
     qpos = .cstr .find_byte(rline, sp1 + 1, sp2, 63).
     ganai qpos < 0 gi
@@ -1276,13 +1289,35 @@ fancu .read_query_param(rline, sp1, sp2, key_ptr, key_len, out_buf, max_out) nam
         fanmo ganai.
         ganai (qend - qcur) > key_len + 1 && .cstr .buf_eq_range(rline, qcur, key_ptr, 0, key_len) == 1 && .cstr .byte_at(rline, qcur + key_len) == 61 gi
             vs = qcur + key_len + 1.
-            vl = qend - vs.
-            ganai vl >= 0 && vl < max_out && .cstr .find_byte(rline, vs, qend, 37) < 0 && .cstr .find_byte(rline, vs, qend, 43) < 0 gi
-                cl = .cstr .copy_range(out_buf, 0, rline, vs, vl).
-                ignored = .cstr .set_byte(out_buf, cl, 0).
-                xruti cl.
-            fanmo ganai.
-            xruti -1.
+            i = vs.
+            ol = 0.
+            cabna i < qend && ol < max_out - 1 gasnu
+                c = .cstr .byte_at(rline, i).
+                did = 0.
+                ganai c == 43 gi
+                    ignored = .cstr .set_byte(out_buf, ol, 32).
+                    ol = ol + 1.
+                    i = i + 1.
+                    did = 1.
+                fanmo ganai.
+                ganai did == 0 && c == 37 && i + 2 < qend gi
+                    h1 = .cnative .hex_val(.cstr .byte_at(rline, i + 1)).
+                    h2 = .cnative .hex_val(.cstr .byte_at(rline, i + 2)).
+                    ganai h1 >= 0 && h2 >= 0 gi
+                        ignored = .cstr .set_byte(out_buf, ol, h1 * 16 + h2).
+                        ol = ol + 1.
+                        i = i + 3.
+                        did = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai did == 0 gi
+                    ignored = .cstr .set_byte(out_buf, ol, c).
+                    ol = ol + 1.
+                    i = i + 1.
+                fanmo ganai.
+            fanmo cabna.
+            ignored = .cstr .set_byte(out_buf, ol, 0).
+            xruti ol.
         fanmo ganai.
         qcur = qend + 1.
     fanmo cabna.

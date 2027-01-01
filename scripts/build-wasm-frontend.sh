@@ -13,7 +13,9 @@ cat \
   "$ROOT/packages/web/events.jbo" \
   "$ROOT/packages/web/api.jbo" \
   "$ROOT/packages/web/state.jbo" \
+  "$ROOT/packages/web/router.jbo" \
   "$ROOT/packages/web/render.jbo" \
+  "$ROOT/packages/web/json_fmt.jbo" \
   "$ROOT/packages/web/wiki_reactive.jbo" \
   "$ROOT/packages/web/ui_kit.jbo" \
   "$ROOT/packages/web/view_chat.jbo" \

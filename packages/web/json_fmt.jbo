@@ -1,0 +1,69 @@
+# W-12: JSON validation offset & file-type sniffers for WASM JBO (packages/web/json_fmt.jbo).
+# File type codes: 0=TEXT, 1=JSON, 2=MD, 3=HTML, 4=BASH, 5=JS
+
+fancu wjson_first_error_offset(src_ptr, s_len) namcu gasnu
+    depth = 0.
+    in_str = 0.
+    esc = 0.
+    i = 0.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src_ptr, i).
+        ganai in_str == 1 gi
+            ganai esc == 1 gi
+                esc = 0.
+            fanmo ganai.
+            ganai esc == 0 && c == 92 gi
+                esc = 1.
+            fanmo ganai.
+            ganai esc == 0 && c == 34 gi
+                in_str = 0.
+            fanmo ganai.
+        fanmo ganai.
+        ganai in_str == 0 gi
+            ganai c == 34 gi
+                in_str = 1.
+            fanmo ganai.
+            ganai c == 123 || c == 91 gi
+                depth = depth + 1.
+            fanmo ganai.
+            ganai c == 125 || c == 93 gi
+                depth = depth - 1.
+                ganai depth < 0 gi
+                    xruti i.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai in_str == 1 || depth != 0 gi
+        xruti s_len.
+    fanmo ganai.
+    xruti -1.
+fanmo fancu.
+
+fancu wjson_sniff_type(src_ptr, s_len) namcu gasnu
+    i = 0.
+    cabna i < s_len && (ffi_read_u8(src_ptr, i) == 32 || ffi_read_u8(src_ptr, i) == 9 || ffi_read_u8(src_ptr, i) == 10 || ffi_read_u8(src_ptr, i) == 13) gasnu
+        i = i + 1.
+    fanmo cabna.
+    ganai i >= s_len gi
+        xruti 0.
+    fanmo ganai.
+    c0 = ffi_read_u8(src_ptr, i).
+    # '{' or '[' -> JSON (1)
+    ganai c0 == 123 || c0 == 91 gi
+        xruti 1.
+    fanmo ganai.
+    # '#' -> MD (2) or shebang '#!' -> BASH (4)
+    ganai c0 == 35 gi
+        ganai i + 1 < s_len && ffi_read_u8(src_ptr, i + 1) == 33 gi
+            xruti 4.
+        fanmo ganai.
+        xruti 2.
+    fanmo ganai.
+    # '<' -> HTML (3)
+    ganai c0 == 60 gi
+        xruti 3.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

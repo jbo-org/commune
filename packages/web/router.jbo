@@ -1,0 +1,47 @@
+# W-11: Hash router for all 8 Commune WebUI views (packages/web/router.jbo).
+# Maps "#chat"->1, "#tickets"->2, "#hierarchy"->3, "#rag"->4,
+#      "#wiki..."->5, "#agents"->6, "#files"->7, "#settings"->8 (default 1).
+
+fancu wrouter_view_id(hash_ptr, h_len) namcu gasnu
+    i = 0.
+    ganai h_len > 0 && ffi_read_u8(hash_ptr, 0) == 35 gi
+        i = 1.
+    fanmo ganai.
+    ganai i >= h_len gi
+        xruti 1.
+    fanmo ganai.
+    c0 = ffi_read_u8(hash_ptr, i).
+    # 'c' -> chat (1)
+    ganai c0 == 99 gi
+        xruti 1.
+    fanmo ganai.
+    # 't' -> tickets (2)
+    ganai c0 == 116 gi
+        xruti 2.
+    fanmo ganai.
+    # 'h' -> hierarchy/network (3)
+    ganai c0 == 104 gi
+        xruti 3.
+    fanmo ganai.
+    # 'r' -> rag/knowledge (4)
+    ganai c0 == 114 gi
+        xruti 4.
+    fanmo ganai.
+    # 'w' -> wiki (5)
+    ganai c0 == 119 gi
+        xruti 5.
+    fanmo ganai.
+    # 'a' -> agents (6)
+    ganai c0 == 97 gi
+        xruti 6.
+    fanmo ganai.
+    # 'f' -> files (7)
+    ganai c0 == 102 gi
+        xruti 7.
+    fanmo ganai.
+    # 's' -> settings (8)
+    ganai c0 == 115 gi
+        xruti 8.
+    fanmo ganai.
+    xruti 1.
+fanmo fancu.

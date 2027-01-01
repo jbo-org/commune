@@ -24,7 +24,13 @@ new Uint8Array(ex1.memory.buffer, p1, jbvmBytes.length).set(jbvmBytes);
 assert.equal(ex1.jbo_wasm_load_image(p1, jbvmBytes.length), 0, "load_image failed for commune_web.jbvm");
 ex1.jbo_wasm_free(p1);
 assert.equal(ex1.jbo_wasm_run(), 0, "jbo_wasm_run failed for commune_web.jbvm");
-console.log("PASS: web/commune_web.jbvm (all 15 JBO modules) executed in jbo_vm.wasm");
+console.log("PASS: web/commune_web.jbvm (all 17 JBO modules) executed in jbo_vm.wasm");
+
+// 2b. Verify extracted stylesheet exists and includes mobile A16 rules
+const cssText = fs.readFileSync(new URL("../web/commune.css", import.meta.url), "utf8");
+assert.equal(cssText.includes("@media (max-width: 640px)"), true, "missing mobile A16 @media rule");
+assert.equal(cssText.includes(".wiki-columns"), true, "missing .wiki-columns rule");
+console.log("PASS: web/commune.css verified (incl. mobile A16 rules)");
 
 // 3. Verify browser host FFI call + async event callback re-entry
 function u32(n) { const b = Buffer.alloc(4); b.writeUInt32LE(n, 0); return b; }

@@ -52,8 +52,79 @@ ganai minde .commune_instance_chat_usable be daemon_cfg.has_agent_end fanmo mind
     daemon_agent.state = 1.
 fanmo ganai.
 
+# Resolve bind host: COMMUNE_HOST env -> commune.json "host" -> commune.json "server"."host" -> "127.0.0.1".
+bind_host = ffi_alloc(256).
+bind_host_len = 9.
+ignored = memcpy(bind_host, "127.0.0.1", 9).
+ignored = .cstr .set_byte(bind_host, 9, 0).
+host_env = getenv("COMMUNE_HOST").
+host_from_env = 0.
+ganai host_env != 0 gi
+    he_len = strlen(host_env).
+    ganai he_len > 0 && he_len < 250 gi
+        ignored = memcpy(bind_host, host_env, he_len).
+        bind_host_len = he_len.
+        ignored = .cstr .set_byte(bind_host, bind_host_len, 0).
+        host_from_env = 1.
+    fanmo ganai.
+fanmo ganai.
+ganai host_from_env == 0 && workspace_path != 0 gi
+    cfg_host_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_host_p, 4096, "%s/commune.json", workspace_path).
+    cfg_host_b = ffi_alloc(16384).
+    cfg_host_l = .cfs .read_all(cfg_host_p, cfg_host_b, 16383).
+    ffi_free(cfg_host_p).
+    ganai cfg_host_l > 0 && cfg_host_l < 16383 gi
+        kh = ffi_alloc(32).
+        ignored = memcpy(kh, "host", 4).
+        hp = .cjson .find_key(cfg_host_b, 0, cfg_host_l, kh, 4).
+        got_cfg_host = 0.
+        ganai hp >= 0 && .cstr .byte_at(cfg_host_b, hp) == 34 gi
+            hl = .cjson .read_string_at(cfg_host_b, hp, cfg_host_l, bind_host).
+            ganai hl > 0 && hl < 250 gi
+                bind_host_len = hl.
+                ignored = .cstr .set_byte(bind_host, bind_host_len, 0).
+                got_cfg_host = 1.
+            fanmo ganai.
+        fanmo ganai.
+        ganai got_cfg_host == 0 gi
+            ignored = memcpy(kh, "server", 6).
+            sp = .cjson .find_key(cfg_host_b, 0, cfg_host_l, kh, 6).
+            ganai sp >= 0 && .cstr .byte_at(cfg_host_b, sp) == 123 gi
+                se = .cjson .skip_value(cfg_host_b, sp, cfg_host_l).
+                ignored = memcpy(kh, "host", 4).
+                shp = .cjson .find_key(cfg_host_b, sp, se, kh, 4).
+                ganai shp >= 0 && .cstr .byte_at(cfg_host_b, shp) == 34 gi
+                    hl = .cjson .read_string_at(cfg_host_b, shp, se, bind_host).
+                    ganai hl > 0 && hl < 250 gi
+                        bind_host_len = hl.
+                        ignored = .cstr .set_byte(bind_host, bind_host_len, 0).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(kh).
+    fanmo ganai.
+    ffi_free(cfg_host_b).
+fanmo ganai.
+
+bind_any_lit = "0.0.0.0".
+bind_any_b = ffi_alloc(16).
+ignored = memcpy(bind_any_b, bind_any_lit, 7).
+bind_is_any = bind_host_len == 7 && .cstr .buf_eq_range(bind_host, 0, bind_any_b, 0, 7) == 1.
+ffi_free(bind_any_b).
+
+bind_ip = .net .resolve_ipv4(bind_host).
+ganai bind_ip < 0 gi
+    err_msg_b = ffi_alloc(512).
+    ignored = snprintf(err_msg_b, 512, "communed: failed to resolve bind host '%s'\n", bind_host).
+    ignored = puts(err_msg_b).
+    ffi_free(err_msg_b).
+    ignored = exit(1).
+fanmo ganai.
+
 address = ffi_alloc(16).
-addrlen = .net .endpoint(address, inet_addr("127.0.0.1"), listen_port).
+addrlen = .net .endpoint(address, bind_ip, listen_port).
 stura .health
     ckaji .status klesi du u32.
 fanmo stura.

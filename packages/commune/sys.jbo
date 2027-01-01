@@ -11,3 +11,5 @@ bartu_fancu libc fclose ptr -> i32.
 bartu_fancu libc unlink ptr -> i32.
 bartu_fancu libc usleep u32 -> i32.
 bartu_fancu libc send i32 ptr u64 i32 -> i64.
+bartu_fancu libc puts ptr -> i32.
+bartu_fancu libc exit i32 -> i32.

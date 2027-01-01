@@ -88,7 +88,21 @@ ganai is_health == 0 gi
                 fanmo cabna.
                 is_127 = hv + 9 <= headerend && message[hv] == 49 && message[hv + 1] == 50 && message[hv + 2] == 55 && message[hv + 3] == 46 && message[hv + 4] == 48 && message[hv + 5] == 46 && message[hv + 6] == 48 && message[hv + 7] == 46 && message[hv + 8] == 49 && (message[hv + 9] == 58 || message[hv + 9] == 13 || message[hv + 9] == 10).
                 is_lh = hv + 9 <= headerend && .http .lower(message[hv]) == 108 && .http .lower(message[hv + 1]) == 111 && .http .lower(message[hv + 2]) == 99 && .http .lower(message[hv + 3]) == 97 && .http .lower(message[hv + 4]) == 108 && .http .lower(message[hv + 5]) == 104 && .http .lower(message[hv + 6]) == 111 && .http .lower(message[hv + 7]) == 115 && .http .lower(message[hv + 8]) == 116 && (message[hv + 9] == 58 || message[hv + 9] == 13 || message[hv + 9] == 10).
-                ganai is_127 == 0 && is_lh == 0 gi
+                is_cfg_host = bind_is_any == 1.
+                ganai is_cfg_host == 0 && bind_host_len > 0 && hv + bind_host_len <= headerend gi
+                    hm_ok = 1.
+                    hm_i = 0.
+                    cabna hm_i < bind_host_len && hm_ok == 1 gasnu
+                        ganai .http .lower(message[hv + hm_i]) != .cstr .to_lower(.cstr .byte_at(bind_host, hm_i)) gi
+                            hm_ok = 0.
+                        fanmo ganai.
+                        hm_i = hm_i + 1.
+                    fanmo cabna.
+                    ganai hm_ok == 1 && (message[hv + bind_host_len] == 58 || message[hv + bind_host_len] == 13 || message[hv + bind_host_len] == 10) gi
+                        is_cfg_host = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai is_127 == 0 && is_lh == 0 && is_cfg_host == 0 gi
                     host_ok = 0.
                 fanmo ganai.
             fanmo ganai.

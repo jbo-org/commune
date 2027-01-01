@@ -2,7 +2,60 @@
 bartu_fancu libc htons u16 -> u16.
 bartu_fancu libc ntohs u16 -> u16.
 bartu_fancu libc inet_addr str -> u32.
+bartu_fancu libc getaddrinfo str i64 ptr ptr -> i32.
+bartu_fancu libc freeaddrinfo i64 -> i32.
 girzu .net.
+fancu .read_ptr_at(buf, off) namcu gasnu
+    lo = ffi_read_i32(buf, off).
+    ganai lo < 0 gi
+        lo = lo + 4294967296.
+    fanmo ganai.
+    hi = ffi_read_i32(buf, off + 4).
+    ganai hi < 0 gi
+        hi = hi + 4294967296.
+    fanmo ganai.
+    xruti lo + hi * 4294967296.
+fanmo fancu.
+# Resolve an IPv4 literal ("127.0.0.1", "0.0.0.0", ...) or hostname ("localhost", DNS name)
+# into a network-byte-order u32 IPv4 address. Returns -1 on failure.
+fancu .resolve_ipv4(host_ptr) namcu gasnu
+    ip = inet_addr(host_ptr).
+    ganai ip != 4294967295 && ip != -1 gi
+        xruti ip.
+    fanmo ganai.
+    hints = ffi_alloc(64).
+    ffi_write_i32(hints, 0, 0).
+    ffi_write_i32(hints, 4, 2).
+    ffi_write_i32(hints, 8, 1).
+    ffi_write_i32(hints, 12, 0).
+    ffi_write_i32(hints, 16, 0).
+    ffi_write_i32(hints, 20, 0).
+    res_out = ffi_alloc(16).
+    ffi_write_i32(res_out, 0, 0).
+    ffi_write_i32(res_out, 4, 0).
+    rc = getaddrinfo(host_ptr, 0, hints, res_out).
+    ffi_free(hints).
+    ganai rc != 0 gi
+        ffi_free(res_out).
+        xruti -1.
+    fanmo ganai.
+    ai = .net .read_ptr_at(res_out, 0).
+    ffi_free(res_out).
+    ganai ai == 0 gi
+        xruti -1.
+    fanmo ganai.
+    sa = .net .read_ptr_at(ai, 24).
+    ganai sa == 0 gi
+        ignored = freeaddrinfo(ai).
+        xruti -1.
+    fanmo ganai.
+    raw_ip = ffi_read_i32(sa, 4).
+    ganai raw_ip < 0 gi
+        raw_ip = raw_ip + 4294967296.
+    fanmo ganai.
+    ignored = freeaddrinfo(ai).
+    xruti raw_ip.
+fanmo fancu.
 fancu .endpoint(address, ip, port) namcu gasnu
     first = inetfamily + htons(port) * 65536.
     ffi_write_i32(address, 0, first - 4294967296 * (first >= 2147483648)).

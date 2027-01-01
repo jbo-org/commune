@@ -171,6 +171,17 @@ get_instance_port() {
     fi
 }
 
+get_instance_host() {
+    local dir="$1"
+    if [ -n "${COMMUNE_HOST:-}" ]; then
+        echo "$COMMUNE_HOST"
+    elif [ -f "$dir/commune.json" ]; then
+        jq -r 'if (.host | type == "string" and length > 0) then .host elif (.server.host | type == "string" and length > 0) then .server.host else "127.0.0.1" end' "$dir/commune.json" 2>/dev/null || echo "127.0.0.1"
+    else
+        echo "127.0.0.1"
+    fi
+}
+
 start_daemon() {
     local slug="$1"
     local dir="$INSTANCES_DIR/$slug"
@@ -182,9 +193,14 @@ start_daemon() {
         return 0
     fi
 
-    local port
+    local port host probe_host
     port=$(get_instance_port "$dir")
-    if curl --noproxy '*' -s --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+    host=$(get_instance_host "$dir")
+    probe_host="$host"
+    if [ "$host" = "0.0.0.0" ]; then
+        probe_host="127.0.0.1"
+    fi
+    if curl --noproxy '*' -s --max-time 1 "http://$probe_host:$port/health" >/dev/null 2>&1; then
         echo "Port $port already has an HTTP listener." >&2
         return 1
     fi
@@ -193,7 +209,7 @@ start_daemon() {
     (
         cd "$REPO_ROOT"
         cat $(cat communed.sources) > "$dir/communed.jbo"
-        export COMMUNE_INSTANCE="$slug" COMMUNE_INSTANCE_DIR="$dir" COMMUNE_PORT="$port"
+        export COMMUNE_INSTANCE="$slug" COMMUNE_INSTANCE_DIR="$dir" COMMUNE_PORT="$port" COMMUNE_HOST="$host"
         export COMMUNE_REPO_ROOT="$REPO_ROOT" COMMUNE_INSTANCES_DIR="$INSTANCES_DIR"
         umask 077
         if [ "${COMMUNE_MODE:-native}" = "native" ]; then
@@ -213,8 +229,8 @@ start_daemon() {
         if ! kill -0 "$pid" 2>/dev/null; then
             break
         fi
-        if curl --noproxy '*' -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
-            echo "Started communed for '$slug' (PID $pid) on http://127.0.0.1:$port"
+        if curl --noproxy '*' -fsS --max-time 1 "http://$probe_host:$port/health" >/dev/null 2>&1; then
+            echo "Started communed for '$slug' (PID $pid) on http://$host:$port"
             register_with_local_parent "$dir" "$slug" "$port"
             publish_agent_definition "$dir" "$slug"
             return 0

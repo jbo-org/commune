@@ -2170,13 +2170,16 @@
       try {
         const result = await libraryRequest("/api/files", { ...payload, content });
         const nextRev = result.revision || ((file.revision || 0) + 1);
+        const nextHash = result.git_rev || file.git_rev || "";
         if (markdownSelection === file) {
           markdownSelection.content = content;
           markdownSelection.revision = nextRev;
+          markdownSelection.git_rev = nextHash;
           const wsName = markdownLibrary.workspace || "local";
+          const vLabel = "v" + nextRev + (nextHash ? " (" + nextHash + ")" : "");
           document.getElementById("markdown-workspace-path").textContent =
             (file.path?.startsWith("shared/") ? "Shared · " + (markdownLibrary.shared?.owner || wsName) : "Local · " + wsName)
-            + " / " + (file.path || "New Markdown draft") + " · v" + nextRev;
+            + " / " + (file.path || "New Markdown draft") + " · " + vLabel;
         }
         await window.loadMarkdownLibrary();
         if (file.current) await fetchAndHydrateSettings();

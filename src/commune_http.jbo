@@ -4720,11 +4720,20 @@ ganai is_health == 0 gi
                         ffi_free(rb43).
                     fanmo ganai.
                     ganai handled_s43 == 0 gi
-                        ver43 = .cnative .git_file_version(workspace_path, in_rel43, in_rl43).
+                        gh43 = ffi_alloc(32).
+                        ver43 = .cnative .git_file_rev_info(workspace_path, rel43, rl43, gh43, 31).
+                        ganai ver43 <= 0 gi
+                            ver43 = .cnative .git_file_version(workspace_path, in_rel43, in_rl43).
+                        fanmo ganai.
                         ffi_free(in_rel43).
                         out43 = ffi_alloc(2048).
                         ol43 = .cwiki .append_lit(out43, 0, 2048, "{\"ok\":true,\"kind\":\"file\",\"revision\":").
                         ol43 = .cwiki .append_uint(out43, ol43, 2048, ver43).
+                        ganai strlen(gh43) > 0 gi
+                            ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"git_rev\":").
+                            ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, gh43, strlen(gh43)).
+                        fanmo ganai.
+                        ffi_free(gh43).
                         ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"path\":").
                         ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, rel43, rl43).
                         ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"branch\":").

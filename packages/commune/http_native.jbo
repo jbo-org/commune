@@ -5304,6 +5304,10 @@ fancu .git_file_rev_info(workspace_path, rel_b, rel_l, out_hash, max_hash) namcu
         fanmo ganai.
     fanmo ganai.
     ffi_free(buf).
+    ganai rev <= 0 && strlen(out_hash) == 0 gi
+        ul = .cwiki .append_lit(out_hash, 0, max_hash, "uncommitted").
+        ignored = .cstr .set_byte(out_hash, ul, 0).
+    fanmo ganai.
     xruti rev.
 fanmo fancu.
 
@@ -5689,10 +5693,11 @@ fancu .append_tree_entries(workspace_path, rel_prefix, rel_len, out_buf, ol, max
                     ol = .cwiki .append_byte(out_buf, ol, max_out, 125).
                 fanmo ganai.
             fanmo ganai.
-            ganai np > p gi
+            prev_p = p.
+            ganai np > prev_p gi
                 p = np.
             fanmo ganai.
-            ganai np <= p gi
+            ganai np <= prev_p gi
                 p = nl.
             fanmo ganai.
         fanmo ganai.

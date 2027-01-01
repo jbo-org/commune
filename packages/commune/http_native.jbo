@@ -5137,4 +5137,259 @@ fancu .handle_scratchpad_ops(peer, bbuf, blen, workspace_path, enforce_perms, ve
     xruti 1.
 fanmo fancu.
 
+# Validate a workspace-relative path: rejects empty, leading '/', '\\', '..', control chars.
+fancu .is_safe_rel_path(pb, plen) namcu gasnu
+    ganai plen <= 0 || plen > 512 gi
+        xruti 0.
+    fanmo ganai.
+    ganai .cstr .byte_at(pb, 0) == 47 gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    cabna i < plen gasnu
+        c = .cstr .byte_at(pb, i).
+        ganai c < 32 || c == 127 || c == 92 gi
+            xruti 0.
+        fanmo ganai.
+        ganai c == 46 && i + 1 < plen && .cstr .byte_at(pb, i + 1) == 46 gi
+            prev_ok = i == 0 || .cstr .byte_at(pb, i - 1) == 47.
+            next_ok = (i + 2 == plen) || .cstr .byte_at(pb, i + 2) == 47.
+            ganai prev_ok == 1 && next_ok == 1 gi
+                xruti 0.
+            fanmo ganai.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Create all directory segments in abs_path (excluding final segment when skip_last==1).
+fancu .ensure_dir_segments(abs_path, plen, skip_last) namcu gasnu
+    tmp = ffi_alloc(4200).
+    ignored = .cstr .copy_range(tmp, 0, abs_path, 0, plen).
+    ignored = .cstr .set_byte(tmp, plen, 0).
+    i = 1.
+    cabna i < plen gasnu
+        ganai .cstr .byte_at(tmp, i) == 47 gi
+            ignored = .cstr .set_byte(tmp, i, 0).
+            ignored = mkdir(tmp, 493).
+            ignored = .cstr .set_byte(tmp, i, 47).
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai skip_last == 0 gi
+        ignored = mkdir(tmp, 493).
+    fanmo ganai.
+    ffi_free(tmp).
+    xruti 1.
+fanmo fancu.
+
+# Map role kind ("soul", "instructions", "persona", "system_prompt") to current file relative path.
+fancu .role_kind_to_path(kb, kl, out_b, max_out) namcu gasnu
+    cmp = ffi_alloc(32).
+    ignored = memcpy(cmp, "soul", 4).
+    ganai kl == 4 && .cstr .buf_eq_range(kb, 0, cmp, 0, 4) == 1 gi
+        ffi_free(cmp).
+        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/SOUL.md").
+    fanmo ganai.
+    ignored = memcpy(cmp, "instructions", 12).
+    ganai kl == 12 && .cstr .buf_eq_range(kb, 0, cmp, 0, 12) == 1 gi
+        ffi_free(cmp).
+        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/INSTRUCTIONS.md").
+    fanmo ganai.
+    ignored = memcpy(cmp, "persona", 7).
+    ganai kl == 7 && .cstr .buf_eq_range(kb, 0, cmp, 0, 7) == 1 gi
+        ffi_free(cmp).
+        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/PERSONA.md").
+    fanmo ganai.
+    ignored = memcpy(cmp, "system_prompt", 13).
+    ganai kl == 13 && .cstr .buf_eq_range(kb, 0, cmp, 0, 13) == 1 gi
+        ffi_free(cmp).
+        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/SYSTEM_PROMPT.md").
+    fanmo ganai.
+    ffi_free(cmp).
+    xruti 0.
+fanmo fancu.
+
+# Pure-JBO handler for GET /api/files?path=<relpath>.
+fancu .handle_files_get_path(peer, rel_b, rel_l, workspace_path, nosignal) namcu gasnu
+    ganai .cnative .is_safe_rel_path(rel_b, rel_l) != 1 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid file path\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    abs_p = ffi_alloc(4200).
+    al = .cwiki .append_slice(abs_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    al = .cwiki .append_byte(abs_p, al, 4200, 47).
+    al = .cwiki .append_slice(abs_p, al, 4200, rel_b, 0, rel_l).
+    ignored = .cstr .set_byte(abs_p, al, 0).
+
+    buf = ffi_alloc(131072).
+    fl = .cfs .read_all(abs_p, buf, 131071).
+    ffi_free(abs_p).
+    ganai fl < 0 gi
+        ffi_free(buf).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"File not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    out = ffi_alloc(140000).
+    ol = .cwiki .append_lit(out, 0, 140000, "{\"ok\":true,\"path\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, rel_b, rel_l).
+    ol = .cwiki .append_lit(out, ol, 140000, ",\"content\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, buf, fl).
+    ol = .cwiki .append_lit(out, ol, 140000, ",\"plain\":true,\"revision\":1}").
+    ffi_free(buf).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+    ffi_free(out).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/files (create_folder, create_file, write_file, write, write_current, save).
+fancu .handle_files_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    act = ffi_alloc(64).
+    act_l = .cnative .json_str_field(bbuf, s, blen, "action", act).
+    cmp = ffi_alloc(32).
+    is_mkdir = 0.
+    is_mkfile = 0.
+    is_write = 0.
+    is_wcur = 0.
+    is_save = 0.
+    ignored = memcpy(cmp, "create_folder", 13).
+    ganai act_l == 13 && .cstr .buf_eq_range(act, 0, cmp, 0, 13) == 1 gi
+        is_mkdir = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "create_file", 11).
+    ganai act_l == 11 && .cstr .buf_eq_range(act, 0, cmp, 0, 11) == 1 gi
+        is_mkfile = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "write_file", 10).
+    ganai act_l == 10 && .cstr .buf_eq_range(act, 0, cmp, 0, 10) == 1 gi
+        is_write = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "write", 5).
+    ganai act_l == 5 && .cstr .buf_eq_range(act, 0, cmp, 0, 5) == 1 gi
+        is_write = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "write_current", 13).
+    ganai act_l == 13 && .cstr .buf_eq_range(act, 0, cmp, 0, 13) == 1 gi
+        is_wcur = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "save", 4).
+    ganai act_l == 4 && .cstr .buf_eq_range(act, 0, cmp, 0, 4) == 1 gi
+        is_save = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(act).
+
+    ganai is_mkdir == 0 && is_mkfile == 0 && is_write == 0 && is_wcur == 0 && is_save == 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Unsupported files action\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    rel_p = ffi_alloc(600).
+    rel_l = 0.
+    ganai is_wcur == 1 gi
+        kb = ffi_alloc(64).
+        kl = .cnative .json_str_field(bbuf, s, blen, "kind", kb).
+        rel_l = .cnative .role_kind_to_path(kb, kl, rel_p, 590).
+        ffi_free(kb).
+    fanmo ganai.
+    ganai is_save == 1 gi
+        kb = ffi_alloc(64).
+        kl = .cnative .json_str_field(bbuf, s, blen, "kind", kb).
+        ganai kl <= 0 gi
+            kl = .cwiki .append_lit(kb, 0, 64, "other").
+        fanmo ganai.
+        nb = ffi_alloc(128).
+        nl = .cnative .json_str_field(bbuf, s, blen, "name", nb).
+        slug_b = ffi_alloc(128).
+        slug_l = .cnative .slugify_name(nb, nl, slug_b, 128).
+        ffi_free(nb).
+        rel_l = .cwiki .append_lit(rel_p, 0, 590, "markdown/versions/").
+        rel_l = .cwiki .append_slice(rel_p, rel_l, 590, kb, 0, kl).
+        rel_l = .cwiki .append_byte(rel_p, rel_l, 590, 45).
+        rel_l = .cwiki .append_slice(rel_p, rel_l, 590, slug_b, 0, slug_l).
+        rel_l = .cwiki .append_lit(rel_p, rel_l, 590, ".md").
+        ffi_free(slug_b).
+        ffi_free(kb).
+    fanmo ganai.
+    ganai is_mkdir == 1 || is_mkfile == 1 || is_write == 1 gi
+        rel_l = .cnative .json_str_field(bbuf, s, blen, "path", rel_p).
+    fanmo ganai.
+
+    # Trim leading/trailing slashes safely, reject '..' / leading '/' / '\\'
+    ganai rel_l > 0 && .cstr .byte_at(rel_p, 0) == 47 gi
+        ffi_free(rel_p).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid relative path\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ganai .cnative .is_safe_rel_path(rel_p, rel_l) != 1 gi
+        ffi_free(rel_p).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid or unsafe file path\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    abs_p = ffi_alloc(4200).
+    al = .cwiki .append_slice(abs_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    al = .cwiki .append_byte(abs_p, al, 4200, 47).
+    al = .cwiki .append_slice(abs_p, al, 4200, rel_p, 0, rel_l).
+    ignored = .cstr .set_byte(abs_p, al, 0).
+
+    ganai is_mkdir == 1 gi
+        ignored = .cnative .ensure_dir_segments(abs_p, al, 0).
+        ffi_free(abs_p).
+        resp = ffi_alloc(1024).
+        rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"kind\":\"dir\",\"path\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
+        rl = .cwiki .append_byte(resp, rl, 1024, 125).
+        ffi_free(rel_p).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+        ffi_free(resp).
+        xruti 1.
+    fanmo ganai.
+
+    # File write / create / save version
+    cnt_b = ffi_alloc(65536).
+    cnt_l = .cwiki .read_str_field(bbuf, s, blen, "content", cnt_b).
+    ganai cnt_l < 0 gi
+        cnt_l = 0.
+    fanmo ganai.
+    ignored = .cnative .ensure_dir_segments(abs_p, al, 1).
+    wrote = .cfs .write_all(abs_p, cnt_b, cnt_l).
+    ffi_free(cnt_b).
+    ffi_free(abs_p).
+    ganai wrote != cnt_l gi
+        ffi_free(rel_p).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to write file\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    ganai is_save == 1 gi
+        resp = ffi_alloc(2048).
+        rl = .cwiki .append_lit(resp, 0, 2048, "{\"ok\":true,\"version\":{\"id\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
+        rl = .cwiki .append_lit(resp, rl, 2048, ",\"path\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
+        rl = .cwiki .append_lit(resp, rl, 2048, "}}").
+        ffi_free(rel_p).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+        ffi_free(resp).
+        xruti 1.
+    fanmo ganai.
+
+    resp = ffi_alloc(1024).
+    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"kind\":\"file\",\"revision\":1,\"path\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
+    rl = .cwiki .append_byte(resp, rl, 1024, 125).
+    ffi_free(rel_p).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
 girzu .

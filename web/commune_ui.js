@@ -1917,8 +1917,9 @@
         for (let i = 1; i < parts.length; i++) markdownOpenFolders.add(parts.slice(0, i).join("/"));
         openMarkdownFile(selected, false);
       } else if (!markdownSelection) {
+        const soulPath = markdownLibrary.current_paths?.soul || "markdown/current/SOUL.md";
         openMarkdownFile({
-          kind: "soul", current: true, path: markdownLibrary.current_paths.soul
+          kind: "soul", current: true, path: soulPath
         }, false);
       } else {
         const editor = document.getElementById("markdown-content");

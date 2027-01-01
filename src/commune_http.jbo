@@ -4613,19 +4613,22 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 43 gi
-            # Fail-closed pure-JBO validation gate for POST /api/files (blocks shared seed_agent).
+            # Pure-JBO handler for POST /api/files (validation gate + create_folder/create_file/write/write_current/save).
             mbuf43 = ffi_alloc(total + 4).
             mi43 = 0.
             cabna mi43 < total gasnu
                 ignored = .cstr .set_byte(mbuf43, mi43, message[mi43]).
                 mi43 = mi43 + 1.
             fanmo cabna.
-            bbuf43 = ffi_alloc(4096).
-            blen43 = .cnative .read_body(mbuf43, total, headerend, lineend, peer, watch, chunk, bbuf43, 4000).
+            bbuf43 = ffi_alloc(65536).
+            blen43 = .cnative .read_body(mbuf43, total, headerend, lineend, peer, watch, chunk, bbuf43, 65000).
             ffi_free(mbuf43).
             handled_s43 = 0.
             ganai blen43 > 0 gi
                 handled_s43 = .cnative .handle_files_post_validate(peer, bbuf43, blen43, nosignal).
+            fanmo ganai.
+            ganai handled_s43 == 0 && blen43 > 0 gi
+                handled_s43 = .cnative .handle_files_post(peer, bbuf43, blen43, workspace_path, nosignal).
             fanmo ganai.
             ganai handled_s43 == 0 gi
                 native_route = 0.
@@ -4713,27 +4716,46 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 48 gi
-            # Pure-JBO handler for GET /api/files and GET /api/markdown (lists workspace root entries).
-            fl_b48 = ffi_alloc(65536).
-            fl_l48 = .cfs .list_dir_json(workspace_path, fl_b48, 65536).
-            ganai fl_l48 < 2 gi
-                ignored = memcpy(fl_b48, "[]", 2).
-                fl_l48 = 2.
+            # Pure-JBO handler for GET /api/files and GET /api/markdown (supports ?path=<relpath> + current_paths).
+            handled_f48 = 0.
+            rline48 = ffi_alloc(lineend + 4).
+            ri48 = 0.
+            cabna ri48 < lineend gasnu
+                ignored = .cstr .set_byte(rline48, ri48, message[ri48]).
+                ri48 = ri48 + 1.
+            fanmo cabna.
+            pk48 = ffi_alloc(16).
+            ignored = memcpy(pk48, "path", 4).
+            pv48 = ffi_alloc(600).
+            pl48 = .cnative .read_query_param(rline48, sp1, sp2, pk48, 4, pv48, 590).
+            ffi_free(pk48).
+            ffi_free(rline48).
+            ganai pl48 > 0 gi
+                handled_f48 = .cnative .handle_files_get_path(peer, pv48, pl48, workspace_path, nosignal).
             fanmo ganai.
-            out48 = ffi_alloc(70000).
-            seg48 = ffi_alloc(256).
-            p48a = "{\"ok\":true,\"entries\":".
-            ol48 = strlen(p48a).
-            ignored = memcpy(out48, p48a, ol48).
-            ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
-            p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"indexed_files\":0,\"versions\":[]}".
-            bl48 = strlen(p48b).
-            ignored = memcpy(seg48, p48b, bl48).
-            ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).
-            ffi_free(seg48).
-            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out48, ol48, nosignal).
-            ffi_free(out48).
-            ffi_free(fl_b48).
+            ffi_free(pv48).
+            ganai handled_f48 == 0 gi
+                fl_b48 = ffi_alloc(65536).
+                fl_l48 = .cfs .list_dir_json(workspace_path, fl_b48, 65536).
+                ganai fl_l48 < 2 gi
+                    ignored = memcpy(fl_b48, "[]", 2).
+                    fl_l48 = 2.
+                fanmo ganai.
+                out48 = ffi_alloc(70000).
+                seg48 = ffi_alloc(512).
+                p48a = "{\"ok\":true,\"entries\":".
+                ol48 = strlen(p48a).
+                ignored = memcpy(out48, p48a, ol48).
+                ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
+                p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"current_paths\":{\"soul\":\"markdown/current/SOUL.md\",\"instructions\":\"markdown/current/INSTRUCTIONS.md\",\"persona\":\"markdown/current/PERSONA.md\",\"system_prompt\":\"markdown/current/SYSTEM_PROMPT.md\"},\"indexed_files\":0,\"versions\":[]}".
+                bl48 = strlen(p48b).
+                ignored = memcpy(seg48, p48b, bl48).
+                ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).
+                ffi_free(seg48).
+                ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out48, ol48, nosignal).
+                ffi_free(out48).
+                ffi_free(fl_b48).
+            fanmo ganai.
         fanmo ganai.
 
         ganai native_route == 0 gi

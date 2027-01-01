@@ -1,0 +1,1598 @@
+# Pure-JBO JSON-Composed Wiki Module.
+# Pages are stored strictly as JSON under <workspace>/wiki/pages/<slug>.json
+# and rendered deterministically to Markdown and XSS-safe HTML.
+# Requires: linux-glibc.jbo, sys.jbo, str.jbo (.cstr), json_io.jbo (.cjson), fs_io.jbo (.cfs).
+
+bartu_fancu libc mkdir str u32 -> i32.
+bartu_fancu libc rename str str -> i32.
+bartu_fancu libc unlink str -> i32.
+
+girzu .cwiki.
+
+# Append raw byte slice src[s_off..s_off+s_len) to dst[d_off..max_out).
+fancu .append_slice(dst, d_off, max_out, src, s_off, s_len) namcu gasnu
+    ganai d_off < 0 || d_off + s_len >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .copy_range(dst, d_off, src, s_off, s_len).
+    xruti d_off + s_len.
+fanmo fancu.
+
+# Append string literal lit to dst[d_off..max_out).
+fancu .append_lit(dst, d_off, max_out, lit) namcu gasnu
+    llen = strlen(lit).
+    ganai d_off < 0 || d_off + llen >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    lb = ffi_alloc(llen + 4).
+    ignored = memcpy(lb, lit, llen).
+    ignored = .cstr .copy_range(dst, d_off, lb, 0, llen).
+    ffi_free(lb).
+    xruti d_off + llen.
+fanmo fancu.
+
+# Append a single byte b to dst[d_off..max_out).
+fancu .append_byte(dst, d_off, max_out, b) namcu gasnu
+    ganai d_off < 0 || d_off + 1 >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .set_byte(dst, d_off, b).
+    xruti d_off + 1.
+fanmo fancu.
+
+# Append non-negative integer val as decimal ASCII to dst[d_off..max_out).
+fancu .append_uint(dst, d_off, max_out, val) namcu gasnu
+    ganai d_off < 0 || d_off + 24 >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ganai val == 0 gi
+        xruti .cwiki .append_byte(dst, d_off, max_out, 48).
+    fanmo ganai.
+    tmp = ffi_alloc(32).
+    n = val.
+    tlen = 0.
+    cabna n > 0 && tlen < 24 gasnu
+        digit = n % 10.
+        ignored = .cstr .set_byte(tmp, tlen, 48 + digit).
+        tlen = tlen + 1.
+        n = (n - digit) / 10.
+    fanmo cabna.
+    pos = d_off.
+    cabna tlen > 0 gasnu
+        tlen = tlen - 1.
+        pos = .cwiki .append_byte(dst, pos, max_out, .cstr .byte_at(tmp, tlen)).
+    fanmo cabna.
+    ffi_free(tmp).
+    xruti pos.
+fanmo fancu.
+
+# Append JSON-escaped string (with quotes) to dst[d_off..max_out).
+fancu .append_json_str(dst, d_off, max_out, src, s_len) namcu gasnu
+    ganai d_off < 0 || d_off + s_len * 2 + 4 >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    xruti d_off + .cjson .write_escaped_string(dst, d_off, src, s_len).
+fanmo fancu.
+
+# Check whether buf[0..len) equals string literal lit.
+fancu .eq_lit(buf, b_len, lit) namcu gasnu
+    llen = strlen(lit).
+    ganai b_len != llen gi
+        xruti 0.
+    fanmo ganai.
+    lb = ffi_alloc(llen + 4).
+    ignored = memcpy(lb, lit, llen).
+    res = .cstr .buf_eq_range(buf, 0, lb, 0, llen).
+    ffi_free(lb).
+    xruti res.
+fanmo fancu.
+
+# Check whether buf[0..len) starts with string literal lit.
+fancu .starts_lit(buf, b_len, lit) namcu gasnu
+    llen = strlen(lit).
+    ganai b_len < llen gi
+        xruti 0.
+    fanmo ganai.
+    lb = ffi_alloc(llen + 4).
+    ignored = memcpy(lb, lit, llen).
+    res = .cstr .buf_eq_range(buf, 0, lb, 0, llen).
+    ffi_free(lb).
+    xruti res.
+fanmo fancu.
+
+# Validate wiki slug: ^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$
+fancu .is_valid_slug(buf, s_off, s_len) namcu gasnu
+    ganai s_len < 1 || s_len > 80 gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    cabna i < s_len gasnu
+        c = .cstr .byte_at(buf, s_off + i).
+        is_lo = (c >= 97 && c <= 122) || (c >= 48 && c <= 57).
+        is_hy = c == 45.
+        ganai is_lo == 0 && is_hy == 0 gi
+            xruti 0.
+        fanmo ganai.
+        ganai is_hy == 1 && (i == 0 || i == s_len - 1) gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Validate safe link URL: http://, https://, wiki:<slug>, /, or #
+fancu .is_safe_url(buf, u_off, u_len) namcu gasnu
+    ganai u_len < 1 gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    cabna i < u_len gasnu
+        c = .cstr .byte_at(buf, u_off + i).
+        ganai c == 0 || c == 10 || c == 13 gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    c0 = .cstr .byte_at(buf, u_off).
+    ganai c0 == 47 || c0 == 35 gi
+        xruti 1.
+    fanmo ganai.
+    tmp = ffi_alloc(u_len + 2).
+    ignored = .cstr .copy_range(tmp, 0, buf, u_off, u_len).
+    ok = 0.
+    ganai .cwiki .starts_lit(tmp, u_len, "http://") == 1 && u_len > 7 gi
+        ok = 1.
+    fanmo ganai.
+    ganai .cwiki .starts_lit(tmp, u_len, "https://") == 1 && u_len > 8 gi
+        ok = 1.
+    fanmo ganai.
+    ganai .cwiki .starts_lit(tmp, u_len, "wiki:") == 1 gi
+        ok = .cwiki .is_valid_slug(tmp, 5, u_len - 5).
+    fanmo ganai.
+    ffi_free(tmp).
+    xruti ok.
+fanmo fancu.
+
+# Append HTML-escaped text (optionally turning \n into <br />).
+fancu .append_html_escaped(dst, d_off, max_out, src, s_off, s_len, nl_br) namcu gasnu
+    pos = d_off.
+    i = 0.
+    cabna i < s_len && pos >= 0 gasnu
+        c = .cstr .byte_at(src, s_off + i).
+        ganai c == 38 gi
+            pos = .cwiki .append_lit(dst, pos, max_out, "&amp;").
+        fanmo ganai.
+        ganai c == 60 gi
+            pos = .cwiki .append_lit(dst, pos, max_out, "&lt;").
+        fanmo ganai.
+        ganai c == 62 gi
+            pos = .cwiki .append_lit(dst, pos, max_out, "&gt;").
+        fanmo ganai.
+        ganai c == 34 gi
+            pos = .cwiki .append_lit(dst, pos, max_out, "&quot;").
+        fanmo ganai.
+        ganai c == 39 gi
+            pos = .cwiki .append_lit(dst, pos, max_out, "&#39;").
+        fanmo ganai.
+        ganai c == 10 && nl_br == 1 gi
+            pos = .cwiki .append_lit(dst, pos, max_out, "<br />").
+        fanmo ganai.
+        ganai c != 38 && c != 60 && c != 62 && c != 34 && c != 39 && (c != 10 || nl_br == 0) gi
+            pos = .cwiki .append_byte(dst, pos, max_out, c).
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti pos.
+fanmo fancu.
+
+# Escape table cell for Markdown (escape \ and |, replace \r/\n with space).
+fancu .append_md_cell(dst, d_off, max_out, src, s_off, s_len) namcu gasnu
+    pos = d_off.
+    i = 0.
+    cabna i < s_len && pos >= 0 gasnu
+        c = .cstr .byte_at(src, s_off + i).
+        ganai c == 92 || c == 124 gi
+            pos = .cwiki .append_byte(dst, pos, max_out, 92).
+            pos = .cwiki .append_byte(dst, pos, max_out, c).
+        fanmo ganai.
+        ganai c == 10 || c == 13 gi
+            pos = .cwiki .append_byte(dst, pos, max_out, 32).
+        fanmo ganai.
+        ganai c != 92 && c != 124 && c != 10 && c != 13 gi
+            pos = .cwiki .append_byte(dst, pos, max_out, c).
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti pos.
+fanmo fancu.
+
+# Try to parse [[slug]] or [[slug|label]] at src[pos..s_len).
+# Returns closing index (after ']]') or -1 if not a valid wiki link.
+fancu .match_wiki_link(src, pos, s_len, slug_out, label_out, out_lens) namcu gasnu
+    ganai pos + 4 >= s_len gi
+        xruti -1.
+    fanmo ganai.
+    ganai .cstr .byte_at(src, pos) != 91 || .cstr .byte_at(src, pos + 1) != 91 gi
+        xruti -1.
+    fanmo ganai.
+    i = pos + 2.
+    bar = -1.
+    close_pos = -1.
+    cabna i + 1 < s_len && close_pos < 0 gasnu
+        c = .cstr .byte_at(src, i).
+        ganai c == 10 || c == 13 gi
+            xruti -1.
+        fanmo ganai.
+        ganai c == 124 && bar < 0 gi
+            bar = i.
+        fanmo ganai.
+        ganai c == 93 && .cstr .byte_at(src, i + 1) == 93 gi
+            close_pos = i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai close_pos < 0 gi
+        xruti -1.
+    fanmo ganai.
+    slug_end = close_pos.
+    ganai bar >= 0 gi
+        slug_end = bar.
+    fanmo ganai.
+    sl = slug_end - (pos + 2).
+    ganai .cwiki .is_valid_slug(src, pos + 2, sl) == 0 gi
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .copy_range(slug_out, 0, src, pos + 2, sl).
+    ignored = .cstr .set_byte(slug_out, sl, 0).
+    ll = sl.
+    ganai bar >= 0 gi
+        ls = .cstr .trim_start(src, bar + 1, close_pos).
+        le = .cstr .trim_end(src, ls, close_pos).
+        ll = le - ls.
+        ganai ll > 0 && ll <= 120 gi
+            ignored = .cstr .copy_range(label_out, 0, src, ls, ll).
+        fanmo ganai.
+        ganai ll <= 0 || ll > 120 gi
+            ignored = .cstr .copy_range(label_out, 0, slug_out, 0, sl).
+            ll = sl.
+        fanmo ganai.
+    fanmo ganai.
+    ganai bar < 0 gi
+        ignored = .cstr .copy_range(label_out, 0, slug_out, 0, sl).
+    fanmo ganai.
+    ignored = .cstr .set_byte(label_out, ll, 0).
+    ffi_write_i32(out_lens, 0, sl).
+    ffi_write_i32(out_lens, 4, ll).
+    xruti close_pos + 2.
+fanmo fancu.
+
+# Append inline text to HTML, turning [[slug|label]] into safe wiki <a> links.
+fancu .append_inline_html(dst, d_off, max_out, src, s_off, s_len) namcu gasnu
+    pos = d_off.
+    i = 0.
+    slug_b = ffi_alloc(128).
+    label_b = ffi_alloc(256).
+    lens = ffi_alloc(16).
+    cabna i < s_len && pos >= 0 gasnu
+        c = .cstr .byte_at(src, s_off + i).
+        matched = -1.
+        ganai c == 91 gi
+            matched = .cwiki .match_wiki_link(src, s_off + i, s_off + s_len, slug_b, label_b, lens).
+        fanmo ganai.
+        ganai matched >= 0 gi
+            sl = ffi_read_i32(lens, 0).
+            ll = ffi_read_i32(lens, 4).
+            pos = .cwiki .append_lit(dst, pos, max_out, "<a class=\"wiki-link\" href=\"#wiki:").
+            pos = .cwiki .append_slice(dst, pos, max_out, slug_b, 0, sl).
+            pos = .cwiki .append_lit(dst, pos, max_out, "\" data-wiki-slug=\"").
+            pos = .cwiki .append_slice(dst, pos, max_out, slug_b, 0, sl).
+            pos = .cwiki .append_lit(dst, pos, max_out, "\">").
+            pos = .cwiki .append_html_escaped(dst, pos, max_out, label_b, 0, ll, 0).
+            pos = .cwiki .append_lit(dst, pos, max_out, "</a>").
+            i = matched - s_off.
+        fanmo ganai.
+        ganai matched < 0 gi
+            pos = .cwiki .append_html_escaped(dst, pos, max_out, src, s_off + i, 1, 1).
+            i = i + 1.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(lens).
+    ffi_free(label_b).
+    ffi_free(slug_b).
+    xruti pos.
+fanmo fancu.
+
+# Append inline text to Markdown, converting [[slug|label]] into [label](#wiki:slug).
+fancu .append_inline_md(dst, d_off, max_out, src, s_off, s_len) namcu gasnu
+    pos = d_off.
+    i = 0.
+    slug_b = ffi_alloc(128).
+    label_b = ffi_alloc(256).
+    lens = ffi_alloc(16).
+    cabna i < s_len && pos >= 0 gasnu
+        c = .cstr .byte_at(src, s_off + i).
+        matched = -1.
+        ganai c == 91 gi
+            matched = .cwiki .match_wiki_link(src, s_off + i, s_off + s_len, slug_b, label_b, lens).
+        fanmo ganai.
+        ganai matched >= 0 gi
+            sl = ffi_read_i32(lens, 0).
+            ll = ffi_read_i32(lens, 4).
+            pos = .cwiki .append_byte(dst, pos, max_out, 91).
+            pos = .cwiki .append_slice(dst, pos, max_out, label_b, 0, ll).
+            pos = .cwiki .append_lit(dst, pos, max_out, "](#wiki:").
+            pos = .cwiki .append_slice(dst, pos, max_out, slug_b, 0, sl).
+            pos = .cwiki .append_byte(dst, pos, max_out, 41).
+            i = matched - s_off.
+        fanmo ganai.
+        ganai matched < 0 gi
+            pos = .cwiki .append_byte(dst, pos, max_out, c).
+            i = i + 1.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(lens).
+    ffi_free(label_b).
+    ffi_free(slug_b).
+    xruti pos.
+fanmo fancu.
+
+# Read a string field by literal key from JSON object buf[obj_start..end_pos).
+# Returns decoded byte length (>= 0) or -1 if missing/non-string.
+fancu .read_str_field(buf, obj_start, end_pos, key_lit, out_buf) namcu gasnu
+    klen = strlen(key_lit).
+    kb = ffi_alloc(klen + 4).
+    ignored = memcpy(kb, key_lit, klen).
+    vpos = .cjson .find_key(buf, obj_start, end_pos, kb, klen).
+    ffi_free(kb).
+    ganai vpos < 0 || .cstr .byte_at(buf, vpos) != 34 gi
+        xruti -1.
+    fanmo ganai.
+    xruti .cjson .read_string_at(buf, vpos, end_pos, out_buf).
+fanmo fancu.
+
+# Find key by literal name in JSON object buf[obj_start..end_pos).
+fancu .find_key_lit(buf, obj_start, end_pos, key_lit) namcu gasnu
+    klen = strlen(key_lit).
+    kb = ffi_alloc(klen + 4).
+    ignored = memcpy(kb, key_lit, klen).
+    vpos = .cjson .find_key(buf, obj_start, end_pos, kb, klen).
+    ffi_free(kb).
+    xruti vpos.
+fanmo fancu.
+
+# Resolve dotted path (e.g. "app.name") inside JSON object buf[d_start..d_end).
+# Writes string representation into out_buf (max out_max). Returns byte length or -1 if not found.
+fancu .resolve_data_path(buf, d_start, d_end, path_buf, p_off, p_len, out_buf, out_max) namcu gasnu
+    ganai d_start < 0 || d_end <= d_start || p_len <= 0 gi
+        xruti -1.
+    fanmo ganai.
+    cur_s = .cjson .skip_ws(buf, d_start, d_end).
+    cur_e = d_end.
+    pos = 0.
+    seg_b = ffi_alloc(256).
+    cabna pos < p_len gasnu
+        dot = .cstr .find_byte(path_buf, p_off + pos, p_off + p_len, 46).
+        seg_end = p_off + p_len.
+        ganai dot >= 0 gi
+            seg_end = dot.
+        fanmo ganai.
+        slen = seg_end - (p_off + pos).
+        ganai slen <= 0 || slen >= 250 gi
+            ffi_free(seg_b).
+            xruti -1.
+        fanmo ganai.
+        ganai cur_s >= cur_e || .cstr .byte_at(buf, cur_s) != 123 gi
+            ffi_free(seg_b).
+            xruti -1.
+        fanmo ganai.
+        ignored = .cstr .copy_range(seg_b, 0, path_buf, p_off + pos, slen).
+        vpos = .cjson .find_key(buf, cur_s, cur_e, seg_b, slen).
+        ganai vpos < 0 gi
+            ffi_free(seg_b).
+            xruti -1.
+        fanmo ganai.
+        vend = .cjson .skip_value(buf, vpos, cur_e).
+        ganai vend < 0 gi
+            ffi_free(seg_b).
+            xruti -1.
+        fanmo ganai.
+        cur_s = .cjson .skip_ws(buf, vpos, vend).
+        cur_e = vend.
+        ganai dot < 0 gi
+            pos = p_len.
+        fanmo ganai.
+        ganai dot >= 0 gi
+            pos = (dot - p_off) + 1.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(seg_b).
+    ganai cur_s >= cur_e gi
+        xruti -1.
+    fanmo ganai.
+    ganai .cstr .byte_at(buf, cur_s) == 34 gi
+        xruti .cjson .read_string_at(buf, cur_s, cur_e, out_buf).
+    fanmo ganai.
+    rlen = cur_e - cur_s.
+    cabna rlen > 0 && .cstr .is_space(.cstr .byte_at(buf, cur_s + rlen - 1)) == 1 gasnu
+        rlen = rlen - 1.
+    fanmo cabna.
+    ganai rlen >= out_max gi
+        rlen = out_max - 1.
+    fanmo ganai.
+    ignored = .cstr .copy_range(out_buf, 0, buf, cur_s, rlen).
+    ignored = .cstr .set_byte(out_buf, rlen, 0).
+    xruti rlen.
+fanmo fancu.
+
+# Expand {{key}} and {{a.b.c}} placeholders in src[0..s_len) using JSON object buf[d_start..d_end).
+# Unresolved placeholders remain literal. Returns expanded length in out_buf.
+fancu .expand_vars(buf, d_start, d_end, src, s_len, out_buf, out_max) namcu gasnu
+    ganai d_start < 0 || d_end <= d_start || s_len <= 0 gi
+        clen = s_len.
+        ganai clen >= out_max gi
+            clen = out_max - 1.
+        fanmo ganai.
+        ganai clen > 0 gi
+            ignored = .cstr .copy_range(out_buf, 0, src, 0, clen).
+        fanmo ganai.
+        ignored = .cstr .set_byte(out_buf, clen, 0).
+        xruti clen.
+    fanmo ganai.
+    i = 0.
+    pos = 0.
+    val_b = ffi_alloc(4096).
+    cabna i < s_len && pos >= 0 gasnu
+        c = .cstr .byte_at(src, i).
+        matched = 0.
+        ganai c == 123 && i + 3 < s_len && .cstr .byte_at(src, i + 1) == 123 gi
+            j = i + 2.
+            close_p = -1.
+            cabna j + 1 < s_len && close_p < 0 gasnu
+                cj = .cstr .byte_at(src, j).
+                ganai cj == 10 || cj == 13 || cj == 123 gi
+                    j = s_len.
+                fanmo ganai.
+                ganai j + 1 < s_len && cj == 125 && .cstr .byte_at(src, j + 1) == 125 gi
+                    close_p = j.
+                fanmo ganai.
+                j = j + 1.
+            fanmo cabna.
+            ganai close_p > i + 2 gi
+                ps = .cstr .trim_start(src, i + 2, close_p).
+                pe = .cstr .trim_end(src, ps, close_p).
+                ganai pe > ps gi
+                    vlen = .cwiki .resolve_data_path(buf, d_start, d_end, src, ps, pe - ps, val_b, 4096).
+                    ganai vlen >= 0 gi
+                        pos = .cwiki .append_slice(out_buf, pos, out_max, val_b, 0, vlen).
+                        i = close_p + 2.
+                        matched = 1.
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ganai matched == 0 gi
+            pos = .cwiki .append_byte(out_buf, pos, out_max, c).
+            i = i + 1.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(val_b).
+    ganai pos >= 0 && pos < out_max gi
+        ignored = .cstr .set_byte(out_buf, pos, 0).
+    fanmo ganai.
+    xruti pos.
+fanmo fancu.
+
+# Read string field and expand {{var}} placeholders against page data object buf[d_start..d_end).
+fancu .read_str_expanded(buf, obj_start, end_pos, key_lit, d_start, d_end, out_buf, out_max) namcu gasnu
+    raw_b = ffi_alloc(65536).
+    rlen = .cwiki .read_str_field(buf, obj_start, end_pos, key_lit, raw_b).
+    ganai rlen < 0 gi
+        ffi_free(raw_b).
+        xruti -1.
+    fanmo ganai.
+    elen = .cwiki .expand_vars(buf, d_start, d_end, raw_b, rlen, out_buf, out_max).
+    ffi_free(raw_b).
+    xruti elen.
+fanmo fancu.
+
+# Set err_buf to literal message and return 0.
+fancu .fail(err_buf, err_max, lit) namcu gasnu
+    llen = strlen(lit).
+    ganai llen >= err_max gi
+        llen = err_max - 1.
+    fanmo ganai.
+    lb = ffi_alloc(llen + 4).
+    ignored = memcpy(lb, lit, llen).
+    ignored = .cstr .copy_range(err_buf, 0, lb, 0, llen).
+    ffi_free(lb).
+    ignored = .cstr .set_byte(err_buf, llen, 0).
+    xruti 0.
+fanmo fancu.
+
+# Validate a single wiki block object buf[b_start..b_end).
+# Returns 1 if valid, 0 if invalid (message written to err_buf).
+fancu .validate_block(buf, b_start, b_end, err_buf, err_max) namcu gasnu
+    ganai b_start >= b_end || .cstr .byte_at(buf, b_start) != 123 gi
+        xruti .cwiki .fail(err_buf, err_max, "Each block must be a JSON object").
+    fanmo ganai.
+    tmp = ffi_alloc(16384).
+    tlen = .cwiki .read_str_field(buf, b_start, b_end, "type", tmp).
+    ganai tlen <= 0 gi
+        ffi_free(tmp).
+        xruti .cwiki .fail(err_buf, err_max, "Block requires a string 'type' field").
+    fanmo ganai.
+
+    ok = 0.
+    ganai .cwiki .eq_lit(tmp, tlen, "divider") == 1 gi
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "heading") == 1 gi
+        txtlen = .cwiki .read_str_field(buf, b_start, b_end, "text", tmp).
+        ganai txtlen <= 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Heading block requires non-empty 'text'").
+        fanmo ganai.
+        lpos = .cwiki .find_key_lit(buf, b_start, b_end, "level").
+        lvl = 2.
+        ganai lpos >= 0 gi
+            lvl = .cjson .read_int_at(buf, lpos, b_end).
+        fanmo ganai.
+        ganai lvl < 1 || lvl > 6 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Heading 'level' must be between 1 and 6").
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "paragraph") == 1 || .cwiki .eq_lit(tmp, tlen, "quote") == 1 gi
+        txtlen = .cwiki .read_str_field(buf, b_start, b_end, "text", tmp).
+        ganai txtlen < 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Block requires a string 'text' field").
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "code") == 1 gi
+        clen = .cwiki .read_str_field(buf, b_start, b_end, "code", tmp).
+        ganai clen < 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Code block requires a string 'code' field").
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "callout") == 1 gi
+        txtlen = .cwiki .read_str_field(buf, b_start, b_end, "text", tmp).
+        ganai txtlen < 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Callout block requires a string 'text' field").
+        fanmo ganai.
+        tonelen = .cwiki .read_str_field(buf, b_start, b_end, "tone", tmp).
+        ganai tonelen >= 0 gi
+            valid_tone = .cwiki .eq_lit(tmp, tonelen, "info") == 1 || .cwiki .eq_lit(tmp, tonelen, "tip") == 1 || .cwiki .eq_lit(tmp, tonelen, "warning") == 1 || .cwiki .eq_lit(tmp, tonelen, "danger") == 1.
+            ganai valid_tone == 0 gi
+                ffi_free(tmp).
+                xruti .cwiki .fail(err_buf, err_max, "Callout 'tone' must be info, tip, warning, or danger").
+            fanmo ganai.
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "list") == 1 gi
+        ipos = .cwiki .find_key_lit(buf, b_start, b_end, "items").
+        ganai ipos < 0 || .cstr .byte_at(buf, ipos) != 91 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "List block requires an 'items' array").
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "table") == 1 gi
+        hpos = .cwiki .find_key_lit(buf, b_start, b_end, "headers").
+        rpos = .cwiki .find_key_lit(buf, b_start, b_end, "rows").
+        ganai hpos < 0 || .cstr .byte_at(buf, hpos) != 91 || .cjson .count_array(buf, hpos, b_end) <= 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Table block requires a non-empty 'headers' array").
+        fanmo ganai.
+        ganai rpos < 0 || .cstr .byte_at(buf, rpos) != 91 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Table block requires a 'rows' array").
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ganai .cwiki .eq_lit(tmp, tlen, "link") == 1 gi
+        llen = .cwiki .read_str_field(buf, b_start, b_end, "label", tmp).
+        ganai llen <= 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Link block requires non-empty 'label'").
+        fanmo ganai.
+        ulen = .cwiki .read_str_field(buf, b_start, b_end, "url", tmp).
+        ganai ulen <= 0 || .cwiki .is_safe_url(tmp, 0, ulen) == 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Link URL must use http://, https://, wiki:<slug>, /, or #").
+        fanmo ganai.
+        ok = 1.
+    fanmo ganai.
+
+    ffi_free(tmp).
+    ganai ok == 0 gi
+        xruti .cwiki .fail(err_buf, err_max, "Unknown wiki block type").
+    fanmo ganai.
+    xruti 1.
+fanmo fancu.
+
+# Validate full wiki page JSON object buf[p_start..p_end).
+# Copies validated slug into slug_out. Returns 1 if valid, 0 if invalid.
+fancu .validate_page(buf, p_start, p_end, fallback_slug, fb_len, slug_out, err_buf, err_max) namcu gasnu
+    s = .cjson .skip_ws(buf, p_start, p_end).
+    ganai s >= p_end || .cstr .byte_at(buf, s) != 123 gi
+        xruti .cwiki .fail(err_buf, err_max, "Wiki page payload must be a JSON object").
+    fanmo ganai.
+    tmp = ffi_alloc(4096).
+    sl = .cwiki .read_str_field(buf, s, p_end, "slug", tmp).
+    ganai sl < 0 && fb_len > 0 gi
+        ignored = .cstr .copy_range(tmp, 0, fallback_slug, 0, fb_len).
+        sl = fb_len.
+    fanmo ganai.
+    ganai sl <= 0 || .cwiki .is_valid_slug(tmp, 0, sl) == 0 gi
+        ffi_free(tmp).
+        xruti .cwiki .fail(err_buf, err_max, "Invalid wiki slug: use 1-80 lowercase letters, digits, or hyphens").
+    fanmo ganai.
+    ignored = .cstr .copy_range(slug_out, 0, tmp, 0, sl).
+    ignored = .cstr .set_byte(slug_out, sl, 0).
+
+    tl = .cwiki .read_str_field(buf, s, p_end, "title", tmp).
+    ganai tl <= 0 || tl > 160 gi
+        ffi_free(tmp).
+        xruti .cwiki .fail(err_buf, err_max, "Wiki page requires a 'title' string of 1 to 160 characters").
+    fanmo ganai.
+
+    dpos = .cwiki .find_key_lit(buf, s, p_end, "data").
+    ganai dpos >= 0 && .cstr .byte_at(buf, dpos) != 123 gi
+        ffi_free(tmp).
+        xruti .cwiki .fail(err_buf, err_max, "Wiki page 'data' must be a JSON object").
+    fanmo ganai.
+
+    bpos = .cwiki .find_key_lit(buf, s, p_end, "blocks").
+    ganai bpos < 0 || .cstr .byte_at(buf, bpos) != 91 gi
+        ffi_free(tmp).
+        xruti .cwiki .fail(err_buf, err_max, "Wiki page requires 'blocks' as a JSON array").
+    fanmo ganai.
+    bend = .cjson .skip_value(buf, bpos, p_end).
+    ganai bend < 0 gi
+        ffi_free(tmp).
+        xruti .cwiki .fail(err_buf, err_max, "Malformed 'blocks' JSON array").
+    fanmo ganai.
+
+    i = .cjson .skip_ws(buf, bpos + 1, bend - 1).
+    count = 0.
+    cabna i < bend - 1 && .cstr .byte_at(buf, i) != 93 gasnu
+        vend = .cjson .skip_value(buf, i, bend - 1).
+        ganai vend < 0 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Malformed block in 'blocks' array").
+        fanmo ganai.
+        ganai .cwiki .validate_block(buf, i, vend, err_buf, err_max) == 0 gi
+            ffi_free(tmp).
+            xruti 0.
+        fanmo ganai.
+        count = count + 1.
+        ganai count > 500 gi
+            ffi_free(tmp).
+            xruti .cwiki .fail(err_buf, err_max, "Wiki page cannot exceed 500 blocks").
+        fanmo ganai.
+        i = .cjson .skip_ws(buf, vend, bend - 1).
+        ganai i < bend - 1 && .cstr .byte_at(buf, i) == 44 gi
+            i = .cjson .skip_ws(buf, i + 1, bend - 1).
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(tmp).
+    xruti 1.
+fanmo fancu.
+
+# Render JSON wiki page buf[p_start..p_end) to Markdown in out_buf[0..max_out).
+# Returns byte length written or -1 on overflow.
+fancu .render_markdown(buf, p_start, p_end, out_buf, max_out) namcu gasnu
+    pos = 0.
+    tmp = ffi_alloc(65536).
+    raw_i = ffi_alloc(65536).
+    type_b = ffi_alloc(64).
+    extra_b = ffi_alloc(4096).
+
+    d_start = .cwiki .find_key_lit(buf, p_start, p_end, "data").
+    d_end = -1.
+    ganai d_start >= 0 && .cstr .byte_at(buf, d_start) == 123 gi
+        d_end = .cjson .skip_value(buf, d_start, p_end).
+    fanmo ganai.
+    ganai d_end < 0 gi
+        d_start = -1.
+    fanmo ganai.
+
+    tl = .cwiki .read_str_expanded(buf, p_start, p_end, "title", d_start, d_end, tmp, 65536).
+    ganai tl < 0 gi
+        tl = 0.
+    fanmo ganai.
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "# ").
+    pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 0, tl).
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "\n\n").
+
+    suml = .cwiki .read_str_expanded(buf, p_start, p_end, "summary", d_start, d_end, tmp, 65536).
+    ganai suml > 0 gi
+        pos = .cwiki .append_lit(out_buf, pos, max_out, "> ").
+        pos = .cwiki .append_inline_md(out_buf, pos, max_out, tmp, 0, suml).
+        pos = .cwiki .append_lit(out_buf, pos, max_out, "\n\n").
+    fanmo ganai.
+
+    tpos = .cwiki .find_key_lit(buf, p_start, p_end, "tags").
+    ganai tpos >= 0 && .cstr .byte_at(buf, tpos) == 91 gi
+        tend = .cjson .skip_value(buf, tpos, p_end).
+        ti = .cjson .skip_ws(buf, tpos + 1, tend - 1).
+        tfirst = 1.
+        cabna ti < tend - 1 && .cstr .byte_at(buf, ti) != 93 && pos >= 0 gasnu
+            tvend = .cjson .skip_value(buf, ti, tend - 1).
+            ganai tvend < 0 gi
+                ti = tend.
+            fanmo ganai.
+            ganai tvend >= 0 && .cstr .byte_at(buf, ti) == 34 gi
+                tlen = .cjson .read_string_at(buf, ti, tvend, tmp).
+                ganai tlen > 0 gi
+                    ganai tfirst == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "Tags: ").
+                    fanmo ganai.
+                    ganai tfirst == 0 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ", ").
+                    fanmo ganai.
+                    tfirst = 0.
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 96).
+                    pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 0, tlen).
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 96).
+                fanmo ganai.
+            fanmo ganai.
+            ganai tvend >= 0 gi
+                ti = .cjson .skip_ws(buf, tvend, tend - 1).
+                ganai ti < tend - 1 && .cstr .byte_at(buf, ti) == 44 gi
+                    ti = .cjson .skip_ws(buf, ti + 1, tend - 1).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ganai tfirst == 0 gi
+            pos = .cwiki .append_lit(out_buf, pos, max_out, "\n\n").
+        fanmo ganai.
+    fanmo ganai.
+
+    bpos = .cwiki .find_key_lit(buf, p_start, p_end, "blocks").
+    ganai bpos >= 0 && .cstr .byte_at(buf, bpos) == 91 gi
+        bend = .cjson .skip_value(buf, bpos, p_end).
+        bidx = .cjson .skip_ws(buf, bpos + 1, bend - 1).
+        cabna bidx < bend - 1 && .cstr .byte_at(buf, bidx) != 93 && pos >= 0 gasnu
+            bvend = .cjson .skip_value(buf, bidx, bend - 1).
+            ganai bvend < 0 gi
+                bidx = bend.
+            fanmo ganai.
+            ganai bvend >= 0 gi
+                blen = .cwiki .read_str_field(buf, bidx, bvend, "type", type_b).
+                ganai .cwiki .eq_lit(type_b, blen, "heading") == 1 gi
+                    lpos = .cwiki .find_key_lit(buf, bidx, bvend, "level").
+                    lvl = 2.
+                    ganai lpos >= 0 gi
+                        lvl = .cjson .read_int_at(buf, lpos, bvend).
+                    fanmo ganai.
+                    ganai lvl < 1 || lvl > 6 gi
+                        lvl = 2.
+                    fanmo ganai.
+                    h = 0.
+                    cabna h < lvl gasnu
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, 35).
+                        h = h + 1.
+                    fanmo cabna.
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 32).
+                    pos = .cwiki .append_inline_md(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "\n\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "paragraph") == 1 gi
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_inline_md(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "\n\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "list") == 1 gi
+                    opos = .cwiki .find_key_lit(buf, bidx, bvend, "ordered").
+                    ordered = 0.
+                    ganai opos >= 0 && .cstr .byte_at(buf, opos) == 116 gi
+                        ordered = 1.
+                    fanmo ganai.
+                    ipos = .cwiki .find_key_lit(buf, bidx, bvend, "items").
+                    ganai ipos >= 0 && .cstr .byte_at(buf, ipos) == 91 gi
+                        iend = .cjson .skip_value(buf, ipos, bvend).
+                        ii = .cjson .skip_ws(buf, ipos + 1, iend - 1).
+                        idx = 1.
+                        cabna ii < iend - 1 && .cstr .byte_at(buf, ii) != 93 && pos >= 0 gasnu
+                            ivend = .cjson .skip_value(buf, ii, iend - 1).
+                            ganai ivend < 0 gi
+                                ii = iend.
+                            fanmo ganai.
+                            ganai ivend >= 0 && .cstr .byte_at(buf, ii) == 34 gi
+                                ilen_raw = .cjson .read_string_at(buf, ii, ivend, raw_i).
+                                ilen = .cwiki .expand_vars(buf, d_start, d_end, raw_i, ilen_raw, tmp, 65536).
+                                ganai ordered == 1 gi
+                                    pos = .cwiki .append_uint(out_buf, pos, max_out, idx).
+                                    pos = .cwiki .append_lit(out_buf, pos, max_out, ". ").
+                                fanmo ganai.
+                                ganai ordered == 0 gi
+                                    pos = .cwiki .append_lit(out_buf, pos, max_out, "- ").
+                                fanmo ganai.
+                                pos = .cwiki .append_inline_md(out_buf, pos, max_out, tmp, 0, ilen).
+                                pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                                idx = idx + 1.
+                            fanmo ganai.
+                            ganai ivend >= 0 gi
+                                ii = .cjson .skip_ws(buf, ivend, iend - 1).
+                                ganai ii < iend - 1 && .cstr .byte_at(buf, ii) == 44 gi
+                                    ii = .cjson .skip_ws(buf, ii + 1, iend - 1).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo cabna.
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                    fanmo ganai.
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "code") == 1 gi
+                    ll = .cwiki .read_str_field(buf, bidx, bvend, "language", extra_b).
+                    ganai ll < 0 gi
+                        ll = 0.
+                    fanmo ganai.
+                    cl = .cwiki .read_str_expanded(buf, bidx, bvend, "code", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "```").
+                    pos = .cwiki .append_slice(out_buf, pos, max_out, extra_b, 0, ll).
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                    pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 0, cl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "\n```\n\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "quote") == 1 gi
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    ql_start = 0.
+                    qi = 0.
+                    cabna qi <= txtl && pos >= 0 gasnu
+                        ganai qi == txtl || .cstr .byte_at(tmp, qi) == 10 gi
+                            pos = .cwiki .append_lit(out_buf, pos, max_out, "> ").
+                            pos = .cwiki .append_inline_md(out_buf, pos, max_out, tmp, ql_start, qi - ql_start).
+                            pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                            ql_start = qi + 1.
+                        fanmo ganai.
+                        qi = qi + 1.
+                    fanmo cabna.
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "callout") == 1 gi
+                    tonel = .cwiki .read_str_field(buf, bidx, bvend, "tone", extra_b).
+                    ganai tonel <= 0 gi
+                        ignored = memcpy(extra_b, "info", 4).
+                        tonel = 4.
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "> **").
+                    ti2 = 0.
+                    cabna ti2 < tonel gasnu
+                        ch = .cstr .byte_at(extra_b, ti2).
+                        ganai ch >= 97 && ch <= 122 gi
+                            ch = ch - 32.
+                        fanmo ganai.
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, ch).
+                        ti2 = ti2 + 1.
+                    fanmo cabna.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, ": ").
+                    ctlen = .cwiki .read_str_expanded(buf, bidx, bvend, "title", d_start, d_end, tmp, 65536).
+                    ganai ctlen > 0 gi
+                        pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 0, ctlen).
+                    fanmo ganai.
+                    ganai ctlen <= 0 gi
+                        pos = .cwiki .append_slice(out_buf, pos, max_out, extra_b, 0, tonel).
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "**\n").
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "> ").
+                    pos = .cwiki .append_inline_md(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "\n\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "table") == 1 gi
+                    hpos = .cwiki .find_key_lit(buf, bidx, bvend, "headers").
+                    ncols = 0.
+                    ganai hpos >= 0 && .cstr .byte_at(buf, hpos) == 91 gi
+                        hend = .cjson .skip_value(buf, hpos, bvend).
+                        hi = .cjson .skip_ws(buf, hpos + 1, hend - 1).
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, 124).
+                        cabna hi < hend - 1 && .cstr .byte_at(buf, hi) != 93 && pos >= 0 gasnu
+                            hvend = .cjson .skip_value(buf, hi, hend - 1).
+                            ganai hvend < 0 gi
+                                hi = hend.
+                            fanmo ganai.
+                            ganai hvend >= 0 && .cstr .byte_at(buf, hi) == 34 gi
+                                hlen_raw = .cjson .read_string_at(buf, hi, hvend, raw_i).
+                                hlen = .cwiki .expand_vars(buf, d_start, d_end, raw_i, hlen_raw, tmp, 65536).
+                                pos = .cwiki .append_byte(out_buf, pos, max_out, 32).
+                                pos = .cwiki .append_md_cell(out_buf, pos, max_out, tmp, 0, hlen).
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, " |").
+                                ncols = ncols + 1.
+                            fanmo ganai.
+                            ganai hvend >= 0 gi
+                                hi = .cjson .skip_ws(buf, hvend, hend - 1).
+                                ganai hi < hend - 1 && .cstr .byte_at(buf, hi) == 44 gi
+                                    hi = .cjson .skip_ws(buf, hi + 1, hend - 1).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo cabna.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "\n|").
+                        sc = 0.
+                        cabna sc < ncols gasnu
+                            pos = .cwiki .append_lit(out_buf, pos, max_out, " --- |").
+                            sc = sc + 1.
+                        fanmo cabna.
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                    fanmo ganai.
+                    rpos = .cwiki .find_key_lit(buf, bidx, bvend, "rows").
+                    ganai rpos >= 0 && .cstr .byte_at(buf, rpos) == 91 gi
+                        rend = .cjson .skip_value(buf, rpos, bvend).
+                        ri = .cjson .skip_ws(buf, rpos + 1, rend - 1).
+                        cabna ri < rend - 1 && .cstr .byte_at(buf, ri) != 93 && pos >= 0 gasnu
+                            rvend = .cjson .skip_value(buf, ri, rend - 1).
+                            ganai rvend < 0 gi
+                                ri = rend.
+                            fanmo ganai.
+                            ganai rvend >= 0 && .cstr .byte_at(buf, ri) == 91 gi
+                                cidx = .cjson .skip_ws(buf, ri + 1, rvend - 1).
+                                ccount = 0.
+                                pos = .cwiki .append_byte(out_buf, pos, max_out, 124).
+                                cabna cidx < rvend - 1 && .cstr .byte_at(buf, cidx) != 93 && ccount < ncols && pos >= 0 gasnu
+                                    cvend = .cjson .skip_value(buf, cidx, rvend - 1).
+                                    ganai cvend < 0 gi
+                                        cidx = rvend.
+                                    fanmo ganai.
+                                    ganai cvend >= 0 && .cstr .byte_at(buf, cidx) == 34 gi
+                                        clen_raw = .cjson .read_string_at(buf, cidx, cvend, raw_i).
+                                        clen = .cwiki .expand_vars(buf, d_start, d_end, raw_i, clen_raw, tmp, 65536).
+                                        pos = .cwiki .append_byte(out_buf, pos, max_out, 32).
+                                        pos = .cwiki .append_md_cell(out_buf, pos, max_out, tmp, 0, clen).
+                                        pos = .cwiki .append_lit(out_buf, pos, max_out, " |").
+                                        ccount = ccount + 1.
+                                    fanmo ganai.
+                                    ganai cvend >= 0 gi
+                                        cidx = .cjson .skip_ws(buf, cvend, rvend - 1).
+                                        ganai cidx < rvend - 1 && .cstr .byte_at(buf, cidx) == 44 gi
+                                            cidx = .cjson .skip_ws(buf, cidx + 1, rvend - 1).
+                                        fanmo ganai.
+                                    fanmo ganai.
+                                fanmo cabna.
+                                cabna ccount < ncols gasnu
+                                    pos = .cwiki .append_lit(out_buf, pos, max_out, "  |").
+                                    ccount = ccount + 1.
+                                fanmo cabna.
+                                pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                            fanmo ganai.
+                            ganai rvend >= 0 gi
+                                ri = .cjson .skip_ws(buf, rvend, rend - 1).
+                                ganai ri < rend - 1 && .cstr .byte_at(buf, ri) == 44 gi
+                                    ri = .cjson .skip_ws(buf, ri + 1, rend - 1).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo cabna.
+                    fanmo ganai.
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 10).
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "link") == 1 gi
+                    ll = .cwiki .read_str_expanded(buf, bidx, bvend, "label", d_start, d_end, extra_b, 4096).
+                    ul = .cwiki .read_str_field(buf, bidx, bvend, "url", tmp).
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 91).
+                    pos = .cwiki .append_slice(out_buf, pos, max_out, extra_b, 0, ll).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "](").
+                    ganai .cwiki .starts_lit(tmp, ul, "wiki:") == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "#wiki:").
+                        pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 5, ul - 5).
+                    fanmo ganai.
+                    ganai .cwiki .starts_lit(tmp, ul, "wiki:") == 0 gi
+                        pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 0, ul).
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, ")\n\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "divider") == 1 gi
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "---\n\n").
+                fanmo ganai.
+
+                bidx = .cjson .skip_ws(buf, bvend, bend - 1).
+                ganai bidx < bend - 1 && .cstr .byte_at(buf, bidx) == 44 gi
+                    bidx = .cjson .skip_ws(buf, bidx + 1, bend - 1).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+
+    cabna pos > 1 && .cstr .byte_at(out_buf, pos - 1) == 10 && .cstr .byte_at(out_buf, pos - 2) == 10 gasnu
+        pos = pos - 1.
+    fanmo cabna.
+    ganai pos >= 0 && pos < max_out gi
+        ignored = .cstr .set_byte(out_buf, pos, 0).
+    fanmo ganai.
+
+    ffi_free(extra_b).
+    ffi_free(raw_i).
+    ffi_free(tmp).
+    xruti pos.
+fanmo fancu.
+
+# Render JSON wiki page buf[p_start..p_end) to XSS-safe HTML in out_buf[0..max_out).
+# Returns byte length written or -1 on overflow.
+fancu .render_html(buf, p_start, p_end, out_buf, max_out) namcu gasnu
+    pos = 0.
+    tmp = ffi_alloc(65536).
+    raw_i = ffi_alloc(65536).
+    type_b = ffi_alloc(64).
+    extra_b = ffi_alloc(4096).
+
+    d_start = .cwiki .find_key_lit(buf, p_start, p_end, "data").
+    d_end = -1.
+    ganai d_start >= 0 && .cstr .byte_at(buf, d_start) == 123 gi
+        d_end = .cjson .skip_value(buf, d_start, p_end).
+    fanmo ganai.
+    ganai d_end < 0 gi
+        d_start = -1.
+    fanmo ganai.
+
+    sl = .cwiki .read_str_field(buf, p_start, p_end, "slug", extra_b).
+    ganai sl < 0 gi
+        sl = 0.
+    fanmo ganai.
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "<article class=\"wiki-article\" data-wiki-slug=\"").
+    pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, sl, 0).
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "\">\n<header class=\"wiki-article-header\"><h1>").
+
+    tl = .cwiki .read_str_expanded(buf, p_start, p_end, "title", d_start, d_end, tmp, 65536).
+    ganai tl < 0 gi
+        tl = 0.
+    fanmo ganai.
+    pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, tl, 0).
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "</h1>").
+
+    suml = .cwiki .read_str_expanded(buf, p_start, p_end, "summary", d_start, d_end, tmp, 65536).
+    ganai suml > 0 gi
+        pos = .cwiki .append_lit(out_buf, pos, max_out, "\n<p class=\"wiki-summary\">").
+        pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, suml).
+        pos = .cwiki .append_lit(out_buf, pos, max_out, "</p>").
+    fanmo ganai.
+
+    tpos = .cwiki .find_key_lit(buf, p_start, p_end, "tags").
+    ganai tpos >= 0 && .cstr .byte_at(buf, tpos) == 91 gi
+        tend = .cjson .skip_value(buf, tpos, p_end).
+        ti = .cjson .skip_ws(buf, tpos + 1, tend - 1).
+        tfirst = 1.
+        cabna ti < tend - 1 && .cstr .byte_at(buf, ti) != 93 && pos >= 0 gasnu
+            tvend = .cjson .skip_value(buf, ti, tend - 1).
+            ganai tvend < 0 gi
+                ti = tend.
+            fanmo ganai.
+            ganai tvend >= 0 && .cstr .byte_at(buf, ti) == 34 gi
+                tlen = .cjson .read_string_at(buf, ti, tvend, tmp).
+                ganai tlen > 0 gi
+                    ganai tfirst == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "\n<div class=\"wiki-tags\">").
+                        tfirst = 0.
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<span class=\"wiki-tag\">").
+                    pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, tlen, 0).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</span>").
+                fanmo ganai.
+            fanmo ganai.
+            ganai tvend >= 0 gi
+                ti = .cjson .skip_ws(buf, tvend, tend - 1).
+                ganai ti < tend - 1 && .cstr .byte_at(buf, ti) == 44 gi
+                    ti = .cjson .skip_ws(buf, ti + 1, tend - 1).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ganai tfirst == 0 gi
+            pos = .cwiki .append_lit(out_buf, pos, max_out, "</div>").
+        fanmo ganai.
+    fanmo ganai.
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "</header>\n").
+
+    bpos = .cwiki .find_key_lit(buf, p_start, p_end, "blocks").
+    ganai bpos >= 0 && .cstr .byte_at(buf, bpos) == 91 gi
+        bend = .cjson .skip_value(buf, bpos, p_end).
+        bidx = .cjson .skip_ws(buf, bpos + 1, bend - 1).
+        cabna bidx < bend - 1 && .cstr .byte_at(buf, bidx) != 93 && pos >= 0 gasnu
+            bvend = .cjson .skip_value(buf, bidx, bend - 1).
+            ganai bvend < 0 gi
+                bidx = bend.
+            fanmo ganai.
+            ganai bvend >= 0 gi
+                blen = .cwiki .read_str_field(buf, bidx, bvend, "type", type_b).
+
+                ganai .cwiki .eq_lit(type_b, blen, "heading") == 1 gi
+                    lpos = .cwiki .find_key_lit(buf, bidx, bvend, "level").
+                    lvl = 2.
+                    ganai lpos >= 0 gi
+                        lvl = .cjson .read_int_at(buf, lpos, bvend).
+                    fanmo ganai.
+                    ganai lvl < 1 || lvl > 6 gi
+                        lvl = 2.
+                    fanmo ganai.
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<h").
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 48 + lvl).
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 62).
+                    pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</h").
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 48 + lvl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, ">\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "paragraph") == 1 gi
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<p>").
+                    pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</p>\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "list") == 1 gi
+                    opos = .cwiki .find_key_lit(buf, bidx, bvend, "ordered").
+                    ordered = 0.
+                    ganai opos >= 0 && .cstr .byte_at(buf, opos) == 116 gi
+                        ordered = 1.
+                    fanmo ganai.
+                    ganai ordered == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "<ol>").
+                    fanmo ganai.
+                    ganai ordered == 0 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "<ul>").
+                    fanmo ganai.
+                    ipos = .cwiki .find_key_lit(buf, bidx, bvend, "items").
+                    ganai ipos >= 0 && .cstr .byte_at(buf, ipos) == 91 gi
+                        iend = .cjson .skip_value(buf, ipos, bvend).
+                        ii = .cjson .skip_ws(buf, ipos + 1, iend - 1).
+                        cabna ii < iend - 1 && .cstr .byte_at(buf, ii) != 93 && pos >= 0 gasnu
+                            ivend = .cjson .skip_value(buf, ii, iend - 1).
+                            ganai ivend < 0 gi
+                                ii = iend.
+                            fanmo ganai.
+                            ganai ivend >= 0 && .cstr .byte_at(buf, ii) == 34 gi
+                                ilen_raw = .cjson .read_string_at(buf, ii, ivend, raw_i).
+                                ilen = .cwiki .expand_vars(buf, d_start, d_end, raw_i, ilen_raw, tmp, 65536).
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, "<li>").
+                                pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, ilen).
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, "</li>").
+                            fanmo ganai.
+                            ganai ivend >= 0 gi
+                                ii = .cjson .skip_ws(buf, ivend, iend - 1).
+                                ganai ii < iend - 1 && .cstr .byte_at(buf, ii) == 44 gi
+                                    ii = .cjson .skip_ws(buf, ii + 1, iend - 1).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo cabna.
+                    fanmo ganai.
+                    ganai ordered == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "</ol>\n").
+                    fanmo ganai.
+                    ganai ordered == 0 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "</ul>\n").
+                    fanmo ganai.
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "code") == 1 gi
+                    ll = .cwiki .read_str_field(buf, bidx, bvend, "language", extra_b).
+                    cl = .cwiki .read_str_expanded(buf, bidx, bvend, "code", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<pre class=\"wiki-code\"><code").
+                    ganai ll > 0 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, " class=\"language-").
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, ll, 0).
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, 34).
+                    fanmo ganai.
+                    pos = .cwiki .append_byte(out_buf, pos, max_out, 62).
+                    pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, cl, 0).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</code></pre>\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "quote") == 1 gi
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<blockquote class=\"wiki-quote\">").
+                    pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</blockquote>\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "callout") == 1 gi
+                    tonel = .cwiki .read_str_field(buf, bidx, bvend, "tone", extra_b).
+                    ganai tonel <= 0 gi
+                        ignored = memcpy(extra_b, "info", 4).
+                        tonel = 4.
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<aside class=\"wiki-callout wiki-callout-").
+                    pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, tonel, 0).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "\"><strong>").
+                    ctlen = .cwiki .read_str_expanded(buf, bidx, bvend, "title", d_start, d_end, tmp, 65536).
+                    ganai ctlen > 0 gi
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, ctlen, 0).
+                    fanmo ganai.
+                    ganai ctlen <= 0 gi
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, tonel, 0).
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</strong><p>").
+                    txtl = .cwiki .read_str_expanded(buf, bidx, bvend, "text", d_start, d_end, tmp, 65536).
+                    pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, txtl).
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</p></aside>\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "table") == 1 gi
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<div class=\"wiki-table-wrap\"><table class=\"wiki-table\"><thead><tr>").
+                    hpos = .cwiki .find_key_lit(buf, bidx, bvend, "headers").
+                    ganai hpos >= 0 && .cstr .byte_at(buf, hpos) == 91 gi
+                        hend = .cjson .skip_value(buf, hpos, bvend).
+                        hi = .cjson .skip_ws(buf, hpos + 1, hend - 1).
+                        cabna hi < hend - 1 && .cstr .byte_at(buf, hi) != 93 && pos >= 0 gasnu
+                            hvend = .cjson .skip_value(buf, hi, hend - 1).
+                            ganai hvend < 0 gi
+                                hi = hend.
+                            fanmo ganai.
+                            ganai hvend >= 0 && .cstr .byte_at(buf, hi) == 34 gi
+                                hlen_raw = .cjson .read_string_at(buf, hi, hvend, raw_i).
+                                hlen = .cwiki .expand_vars(buf, d_start, d_end, raw_i, hlen_raw, tmp, 65536).
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, "<th>").
+                                pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, hlen, 0).
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, "</th>").
+                            fanmo ganai.
+                            ganai hvend >= 0 gi
+                                hi = .cjson .skip_ws(buf, hvend, hend - 1).
+                                ganai hi < hend - 1 && .cstr .byte_at(buf, hi) == 44 gi
+                                    hi = .cjson .skip_ws(buf, hi + 1, hend - 1).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo cabna.
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</tr></thead><tbody>").
+                    rpos = .cwiki .find_key_lit(buf, bidx, bvend, "rows").
+                    ganai rpos >= 0 && .cstr .byte_at(buf, rpos) == 91 gi
+                        rend = .cjson .skip_value(buf, rpos, bvend).
+                        ri = .cjson .skip_ws(buf, rpos + 1, rend - 1).
+                        cabna ri < rend - 1 && .cstr .byte_at(buf, ri) != 93 && pos >= 0 gasnu
+                            rvend = .cjson .skip_value(buf, ri, rend - 1).
+                            ganai rvend < 0 gi
+                                ri = rend.
+                            fanmo ganai.
+                            ganai rvend >= 0 && .cstr .byte_at(buf, ri) == 91 gi
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, "<tr>").
+                                cidx = .cjson .skip_ws(buf, ri + 1, rvend - 1).
+                                cabna cidx < rvend - 1 && .cstr .byte_at(buf, cidx) != 93 && pos >= 0 gasnu
+                                    cvend = .cjson .skip_value(buf, cidx, rvend - 1).
+                                    ganai cvend < 0 gi
+                                        cidx = rvend.
+                                    fanmo ganai.
+                                    ganai cvend >= 0 && .cstr .byte_at(buf, cidx) == 34 gi
+                                        clen_raw = .cjson .read_string_at(buf, cidx, cvend, raw_i).
+                                        clen = .cwiki .expand_vars(buf, d_start, d_end, raw_i, clen_raw, tmp, 65536).
+                                        pos = .cwiki .append_lit(out_buf, pos, max_out, "<td>").
+                                        pos = .cwiki .append_inline_html(out_buf, pos, max_out, tmp, 0, clen).
+                                        pos = .cwiki .append_lit(out_buf, pos, max_out, "</td>").
+                                    fanmo ganai.
+                                    ganai cvend >= 0 gi
+                                        cidx = .cjson .skip_ws(buf, cvend, rvend - 1).
+                                        ganai cidx < rvend - 1 && .cstr .byte_at(buf, cidx) == 44 gi
+                                            cidx = .cjson .skip_ws(buf, cidx + 1, rvend - 1).
+                                        fanmo ganai.
+                                    fanmo ganai.
+                                fanmo cabna.
+                                pos = .cwiki .append_lit(out_buf, pos, max_out, "</tr>").
+                            fanmo ganai.
+                            ganai rvend >= 0 gi
+                                ri = .cjson .skip_ws(buf, rvend, rend - 1).
+                                ganai ri < rend - 1 && .cstr .byte_at(buf, ri) == 44 gi
+                                    ri = .cjson .skip_ws(buf, ri + 1, rend - 1).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo cabna.
+                    fanmo ganai.
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "</tbody></table></div>\n").
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "link") == 1 gi
+                    ll = .cwiki .read_str_expanded(buf, bidx, bvend, "label", d_start, d_end, extra_b, 4096).
+                    ul = .cwiki .read_str_field(buf, bidx, bvend, "url", tmp).
+                    ganai .cwiki .starts_lit(tmp, ul, "wiki:") == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "<p><a class=\"wiki-link\" href=\"#wiki:").
+                        pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 5, ul - 5).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "\" data-wiki-slug=\"").
+                        pos = .cwiki .append_slice(out_buf, pos, max_out, tmp, 5, ul - 5).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "\">").
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, ll, 0).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "</a></p>\n").
+                    fanmo ganai.
+                    ganai .cwiki .starts_lit(tmp, ul, "http://") == 1 || .cwiki .starts_lit(tmp, ul, "https://") == 1 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "<p><a class=\"wiki-link-ext\" href=\"").
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, ul, 0).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "\" target=\"_blank\" rel=\"noopener noreferrer\">").
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, ll, 0).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "</a></p>\n").
+                    fanmo ganai.
+                    ganai .cwiki .starts_lit(tmp, ul, "wiki:") == 0 && .cwiki .starts_lit(tmp, ul, "http://") == 0 && .cwiki .starts_lit(tmp, ul, "https://") == 0 gi
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "<p><a href=\"").
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, tmp, 0, ul, 0).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "\">").
+                        pos = .cwiki .append_html_escaped(out_buf, pos, max_out, extra_b, 0, ll, 0).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "</a></p>\n").
+                    fanmo ganai.
+                fanmo ganai.
+
+                ganai .cwiki .eq_lit(type_b, blen, "divider") == 1 gi
+                    pos = .cwiki .append_lit(out_buf, pos, max_out, "<hr class=\"wiki-divider\" />\n").
+                fanmo ganai.
+
+                bidx = .cjson .skip_ws(buf, bvend, bend - 1).
+                ganai bidx < bend - 1 && .cstr .byte_at(buf, bidx) == 44 gi
+                    bidx = .cjson .skip_ws(buf, bidx + 1, bend - 1).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "</article>").
+    ganai pos >= 0 && pos < max_out gi
+        ignored = .cstr .set_byte(out_buf, pos, 0).
+    fanmo ganai.
+
+    ffi_free(extra_b).
+    ffi_free(type_b).
+    ffi_free(raw_i).
+    ffi_free(tmp).
+    xruti pos.
+fanmo fancu.
+
+# Build JSON response envelope for a single wiki page.
+# fmt: 0=all, 1=json, 2=markdown, 3=html
+fancu .build_page_response(page_buf, page_len, fmt, out_buf, max_out) namcu gasnu
+    pos = 0.
+    slug_b = ffi_alloc(128).
+    sl = .cwiki .read_str_field(page_buf, 0, page_len, "slug", slug_b).
+    ganai sl < 0 gi
+        sl = 0.
+    fanmo ganai.
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "{\"ok\":true,\"slug\":").
+    pos = .cwiki .append_json_str(out_buf, pos, max_out, slug_b, sl).
+    ffi_free(slug_b).
+
+    ganai fmt == 0 || fmt == 1 gi
+        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"page\":").
+        pos = .cwiki .append_slice(out_buf, pos, max_out, page_buf, 0, page_len).
+    fanmo ganai.
+
+    ganai fmt == 0 || fmt == 2 gi
+        md_buf = ffi_alloc(131072).
+        mlen = .cwiki .render_markdown(page_buf, 0, page_len, md_buf, 131072).
+        ganai mlen < 0 gi
+            ffi_free(md_buf).
+            xruti -1.
+        fanmo ganai.
+        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"markdown\":").
+        pos = .cwiki .append_json_str(out_buf, pos, max_out, md_buf, mlen).
+        ffi_free(md_buf).
+    fanmo ganai.
+
+    ganai fmt == 0 || fmt == 3 gi
+        h_buf = ffi_alloc(131072).
+        hlen = .cwiki .render_html(page_buf, 0, page_len, h_buf, 131072).
+        ganai hlen < 0 gi
+            ffi_free(h_buf).
+            xruti -1.
+        fanmo ganai.
+        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"html\":").
+        pos = .cwiki .append_json_str(out_buf, pos, max_out, h_buf, hlen).
+        ffi_free(h_buf).
+    fanmo ganai.
+
+    pos = .cwiki .append_byte(out_buf, pos, max_out, 125).
+    ganai pos >= 0 && pos < max_out gi
+        ignored = .cstr .set_byte(out_buf, pos, 0).
+    fanmo ganai.
+    xruti pos.
+fanmo fancu.
+
+# Ensure <workspace>/wiki and <workspace>/wiki/pages exist.
+fancu .ensure_pages_dir(workspace, dir_out, max_out) namcu gasnu
+    wlen = strlen(workspace).
+    pos = 0.
+    pos = .cwiki .append_slice(dir_out, pos, max_out, workspace, 0, wlen).
+    pos = .cwiki .append_lit(dir_out, pos, max_out, "/wiki").
+    ignored = .cstr .set_byte(dir_out, pos, 0).
+    ignored = mkdir(dir_out, 493).
+    pos = .cwiki .append_lit(dir_out, pos, max_out, "/pages").
+    ignored = .cstr .set_byte(dir_out, pos, 0).
+    ignored = mkdir(dir_out, 493).
+    xruti pos.
+fanmo fancu.
+
+# Build path <workspace>/wiki/pages/<slug>.json into path_out.
+fancu .page_path(workspace, slug, slug_len, path_out, max_out) namcu gasnu
+    wlen = strlen(workspace).
+    pos = 0.
+    pos = .cwiki .append_slice(path_out, pos, max_out, workspace, 0, wlen).
+    pos = .cwiki .append_lit(path_out, pos, max_out, "/wiki/pages/").
+    pos = .cwiki .append_slice(path_out, pos, max_out, slug, 0, slug_len).
+    pos = .cwiki .append_lit(path_out, pos, max_out, ".json").
+    ignored = .cstr .set_byte(path_out, pos, 0).
+    xruti pos.
+fanmo fancu.
+
+# Case-insensitive substring check: does hay[0..h_len) contain needle[0..n_len)?
+fancu .contains_ci(hay, h_len, needle, n_len) namcu gasnu
+    ganai n_len <= 0 gi
+        xruti 1.
+    fanmo ganai.
+    ganai n_len > h_len gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    limit = h_len - n_len.
+    cabna i <= limit gasnu
+        ganai .cstr .buf_eq_ci_range(hay, i, needle, 0, n_len) == 1 gi
+            xruti 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 0.
+fanmo fancu.
+
+fancu .contains_ci_lit(hay, h_len, lit) namcu gasnu
+    nlen = strlen(lit).
+    nb = ffi_alloc(nlen + 4).
+    ignored = memcpy(nb, lit, nlen).
+    res = .cwiki .contains_ci(hay, h_len, nb, nlen).
+    ffi_free(nb).
+    xruti res.
+fanmo fancu.
+
+# List wiki pages as JSON: {"ok":true,"pages":[...],"tags":[],"block_types":[...]}.
+fancu .list_pages_json(workspace, q_buf, q_len, tag_buf, tag_len, out_buf, max_out) namcu gasnu
+    dir_b = ffi_alloc(4096).
+    wlen = strlen(workspace).
+    dpos = .cwiki .append_slice(dir_b, 0, 4096, workspace, 0, wlen).
+    dpos = .cwiki .append_lit(dir_b, dpos, 4096, "/wiki/pages").
+    ignored = .cstr .set_byte(dir_b, dpos, 0).
+
+    pos = .cwiki .append_lit(out_buf, 0, max_out, "{\"ok\":true,\"pages\":[").
+    d = opendir(dir_b).
+    ganai d != 0 gi
+        name_b = ffi_alloc(512).
+        path_b = ffi_alloc(4096).
+        page_b = ffi_alloc(262144).
+        tmp = ffi_alloc(4096).
+        first = 1.
+        ent = readdir(d).
+        cabna ent != 0 && pos >= 0 gasnu
+            nlen = 0.
+            cabna nlen < 255 && ffi_read_u8(ent, 19 + nlen) != 0 gasnu
+                ignored = .cstr .set_byte(name_b, nlen, ffi_read_u8(ent, 19 + nlen)).
+                nlen = nlen + 1.
+            fanmo cabna.
+            ignored = .cstr .set_byte(name_b, nlen, 0).
+            is_json = nlen > 5 && .cstr .byte_at(name_b, nlen - 5) == 46 && .cstr .byte_at(name_b, nlen - 4) == 106 && .cstr .byte_at(name_b, nlen - 3) == 115 && .cstr .byte_at(name_b, nlen - 2) == 111 && .cstr .byte_at(name_b, nlen - 1) == 110.
+            ganai is_json == 1 gi
+                ppos = .cwiki .append_slice(path_b, 0, 4096, dir_b, 0, dpos).
+                ppos = .cwiki .append_byte(path_b, ppos, 4096, 47).
+                ppos = .cwiki .append_slice(path_b, ppos, 4096, name_b, 0, nlen).
+                ignored = .cstr .set_byte(path_b, ppos, 0).
+                plen = .cfs .read_all(path_b, page_b, 262144).
+                ganai plen > 2 gi
+                    match_q = 1.
+                    ganai q_len > 0 gi
+                        match_q = .cwiki .contains_ci(page_b, plen, q_buf, q_len).
+                    fanmo ganai.
+                    match_t = 1.
+                    ganai tag_len > 0 gi
+                        match_t = 0.
+                        tpos = .cwiki .find_key_lit(page_b, 0, plen, "tags").
+                        ganai tpos >= 0 && .cstr .byte_at(page_b, tpos) == 91 gi
+                            tend = .cjson .skip_value(page_b, tpos, plen).
+                            ti = .cjson .skip_ws(page_b, tpos + 1, tend - 1).
+                            cabna ti < tend - 1 && .cstr .byte_at(page_b, ti) != 93 gasnu
+                                tvend = .cjson .skip_value(page_b, ti, tend - 1).
+                                ganai tvend < 0 gi
+                                    ti = tend.
+                                fanmo ganai.
+                                ganai tvend >= 0 && .cstr .byte_at(page_b, ti) == 34 gi
+                                    tl2 = .cjson .read_string_at(page_b, ti, tvend, tmp).
+                                    ganai tl2 == tag_len && .cstr .buf_eq_ci_range(tmp, 0, tag_buf, 0, tag_len) == 1 gi
+                                        match_t = 1.
+                                    fanmo ganai.
+                                fanmo ganai.
+                                ganai tvend >= 0 gi
+                                    ti = .cjson .skip_ws(page_b, tvend, tend - 1).
+                                    ganai ti < tend - 1 && .cstr .byte_at(page_b, ti) == 44 gi
+                                        ti = .cjson .skip_ws(page_b, ti + 1, tend - 1).
+                                    fanmo ganai.
+                                fanmo ganai.
+                            fanmo cabna.
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai match_q == 1 && match_t == 1 gi
+                        ganai first == 0 gi
+                            pos = .cwiki .append_byte(out_buf, pos, max_out, 44).
+                        fanmo ganai.
+                        first = 0.
+                        sl = .cwiki .read_str_field(page_b, 0, plen, "slug", tmp).
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, "{\"slug\":").
+                        pos = .cwiki .append_json_str(out_buf, pos, max_out, tmp, sl).
+                        ttl = .cwiki .read_str_field(page_b, 0, plen, "title", tmp).
+                        ganai ttl < 0 gi
+                            ttl = 0.
+                        fanmo ganai.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"title\":").
+                        pos = .cwiki .append_json_str(out_buf, pos, max_out, tmp, ttl).
+                        sml = .cwiki .read_str_field(page_b, 0, plen, "summary", tmp).
+                        ganai sml < 0 gi
+                            sml = 0.
+                        fanmo ganai.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"summary\":").
+                        pos = .cwiki .append_json_str(out_buf, pos, max_out, tmp, sml).
+                        tpos2 = .cwiki .find_key_lit(page_b, 0, plen, "tags").
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"tags\":").
+                        ganai tpos2 >= 0 && .cstr .byte_at(page_b, tpos2) == 91 gi
+                            te2 = .cjson .skip_value(page_b, tpos2, plen).
+                            pos = .cwiki .append_slice(out_buf, pos, max_out, page_b, tpos2, te2 - tpos2).
+                        fanmo ganai.
+                        ganai tpos2 < 0 || .cstr .byte_at(page_b, tpos2) != 91 gi
+                            pos = .cwiki .append_lit(out_buf, pos, max_out, "[]").
+                        fanmo ganai.
+                        bc = 0.
+                        bpos = .cwiki .find_key_lit(page_b, 0, plen, "blocks").
+                        ganai bpos >= 0 && .cstr .byte_at(page_b, bpos) == 91 gi
+                            bc = .cjson .count_array(page_b, bpos, plen).
+                        fanmo ganai.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"block_count\":").
+                        pos = .cwiki .append_uint(out_buf, pos, max_out, bc).
+                        rev = 1.
+                        rpos = .cwiki .find_key_lit(page_b, 0, plen, "revision").
+                        ganai rpos >= 0 gi
+                            rev = .cjson .read_int_at(page_b, rpos, plen).
+                        fanmo ganai.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"revision\":").
+                        pos = .cwiki .append_uint(out_buf, pos, max_out, rev).
+                        ca = 0.
+                        cpos = .cwiki .find_key_lit(page_b, 0, plen, "created_at").
+                        ganai cpos >= 0 gi
+                            ca = .cjson .read_int_at(page_b, cpos, plen).
+                        fanmo ganai.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"created_at\":").
+                        pos = .cwiki .append_uint(out_buf, pos, max_out, ca).
+                        ua = 0.
+                        upos = .cwiki .find_key_lit(page_b, 0, plen, "updated_at").
+                        ganai upos >= 0 gi
+                            ua = .cjson .read_int_at(page_b, upos, plen).
+                        fanmo ganai.
+                        pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"updated_at\":").
+                        pos = .cwiki .append_uint(out_buf, pos, max_out, ua).
+                        pos = .cwiki .append_byte(out_buf, pos, max_out, 125).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+            ent = readdir(d).
+        fanmo cabna.
+        ignored = closedir(d).
+        ffi_free(tmp).
+        ffi_free(page_b).
+        ffi_free(path_b).
+        ffi_free(name_b).
+    fanmo ganai.
+
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "],\"tags\":[],\"block_types\":[\"heading\",\"paragraph\",\"list\",\"code\",\"quote\",\"callout\",\"table\",\"link\",\"divider\"]}").
+    ganai pos >= 0 && pos < max_out gi
+        ignored = .cstr .set_byte(out_buf, pos, 0).
+    fanmo ganai.
+    ffi_free(dir_b).
+    xruti pos.
+fanmo fancu.
+
+girzu .

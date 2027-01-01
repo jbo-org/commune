@@ -22,6 +22,7 @@
         "packages/commune/rag_storage.jbo",
         "packages/commune/rag_hierarchy.jbo",
         "packages/commune/instance_workspace.jbo",
+        "packages/commune/wiki.jbo",
         "packages/commune/sys.jbo"
       ]
     }

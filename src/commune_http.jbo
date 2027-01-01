@@ -92,9 +92,19 @@ ganai is_health == 0 gi
                     host_ok = 0.
                 fanmo ganai.
             fanmo ganai.
-            # If an Origin header is present, defer to Python for exact same-origin check.
+            # Check Origin header in pure JBO: allow loopback http://127.0.0.1 or http://localhost, defer cross-origin.
             ganai hc_pos + 7 < headerend && .http .lower(message[hc_pos]) == 111 && .http .lower(message[hc_pos + 1]) == 114 && .http .lower(message[hc_pos + 2]) == 105 && .http .lower(message[hc_pos + 3]) == 103 && .http .lower(message[hc_pos + 4]) == 105 && .http .lower(message[hc_pos + 5]) == 110 && message[hc_pos + 6] == 58 gi
-                host_ok = 0.
+                ov = hc_pos + 7.
+                cabna ov < headerend && (message[ov] == 32 || message[ov] == 9) gasnu
+                    ov = ov + 1.
+                fanmo cabna.
+                is_http = ov + 7 < headerend && .http .lower(message[ov]) == 104 && .http .lower(message[ov + 1]) == 116 && .http .lower(message[ov + 2]) == 116 && .http .lower(message[ov + 3]) == 112 && message[ov + 4] == 58 && message[ov + 5] == 47 && message[ov + 6] == 47.
+                ovh = ov + 7.
+                o_127 = is_http == 1 && ovh + 9 <= headerend && message[ovh] == 49 && message[ovh + 1] == 50 && message[ovh + 2] == 55 && message[ovh + 3] == 46 && message[ovh + 4] == 48 && message[ovh + 5] == 46 && message[ovh + 6] == 48 && message[ovh + 7] == 46 && message[ovh + 8] == 49 && (message[ovh + 9] == 58 || message[ovh + 9] == 47 || message[ovh + 9] == 13 || message[ovh + 9] == 10).
+                o_lh = is_http == 1 && ovh + 9 <= headerend && .http .lower(message[ovh]) == 108 && .http .lower(message[ovh + 1]) == 111 && .http .lower(message[ovh + 2]) == 99 && .http .lower(message[ovh + 3]) == 97 && .http .lower(message[ovh + 4]) == 108 && .http .lower(message[ovh + 5]) == 104 && .http .lower(message[ovh + 6]) == 111 && .http .lower(message[ovh + 7]) == 115 && .http .lower(message[ovh + 8]) == 116 && (message[ovh + 9] == 58 || message[ovh + 9] == 47 || message[ovh + 9] == 13 || message[ovh + 9] == 10).
+                ganai o_127 == 0 && o_lh == 0 gi
+                    host_ok = 0.
+                fanmo ganai.
             fanmo ganai.
             cabna hc_pos < headerend && message[hc_pos] != 10 gasnu
                 hc_pos = hc_pos + 1.
@@ -4201,6 +4211,52 @@ ganai is_health == 0 gi
             ganai prefetched_buf == 0 gi
                 ffi_free(bbuf44).
             fanmo ganai.
+        fanmo ganai.
+
+        ganai native_route == 45 gi
+            # Pure-JBO handler for GET /api/wiki and GET /api/wiki/page/<slug>.
+            rline45 = ffi_alloc(lineend + 4).
+            ri45 = 0.
+            cabna ri45 < lineend gasnu
+                ignored = .cstr .set_byte(rline45, ri45, message[ri45]).
+                ri45 = ri45 + 1.
+            fanmo cabna.
+            ignored = .cnative .handle_wiki_get(peer, rline45, sp1, sp2, workspace_path, nosignal).
+            ffi_free(rline45).
+        fanmo ganai.
+
+        ganai native_route == 46 gi
+            # Pure-JBO handler for POST /api/wiki and PUT /api/wiki/page/<slug>.
+            rline46 = ffi_alloc(lineend + 4).
+            ri46 = 0.
+            cabna ri46 < lineend gasnu
+                ignored = .cstr .set_byte(rline46, ri46, message[ri46]).
+                ri46 = ri46 + 1.
+            fanmo cabna.
+            mbuf46 = ffi_alloc(total + 4).
+            mi46 = 0.
+            cabna mi46 < total gasnu
+                ignored = .cstr .set_byte(mbuf46, mi46, message[mi46]).
+                mi46 = mi46 + 1.
+            fanmo cabna.
+            bbuf46 = ffi_alloc(262144).
+            blen46 = .cnative .read_body(mbuf46, total, headerend, lineend, peer, watch, chunk, bbuf46, 260000).
+            ffi_free(mbuf46).
+            ignored = .cnative .handle_wiki_post(peer, rline46, sp1, sp2, bbuf46, blen46, workspace_path, nosignal).
+            ffi_free(bbuf46).
+            ffi_free(rline46).
+        fanmo ganai.
+
+        ganai native_route == 47 gi
+            # Pure-JBO handler for DELETE /api/wiki and DELETE /api/wiki/page/<slug>.
+            rline47 = ffi_alloc(lineend + 4).
+            ri47 = 0.
+            cabna ri47 < lineend gasnu
+                ignored = .cstr .set_byte(rline47, ri47, message[ri47]).
+                ri47 = ri47 + 1.
+            fanmo cabna.
+            ignored = .cnative .handle_wiki_delete(peer, rline47, sp1, sp2, workspace_path, nosignal).
+            ffi_free(rline47).
         fanmo ganai.
 
         ganai native_route == 0 gi

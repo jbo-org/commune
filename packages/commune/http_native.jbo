@@ -2017,4 +2017,468 @@ fancu .handle_markdown_post_validate(peer, bbuf, blen, nosignal) namcu gasnu
     xruti 0.
 fanmo fancu.
 
+# Extract slug from /api/wiki/page/<slug> (if present) into out_buf. Returns length or -1.
+fancu .wiki_extract_path_slug(rline, sp1, sp2, out_buf, max_out) namcu gasnu
+    p_start = sp1 + 1.
+    q = .cstr .find_byte(rline, p_start, sp2, 63).
+    p_end = sp2.
+    ganai q >= 0 gi
+        p_end = q.
+    fanmo ganai.
+    prefix = "/api/wiki/page/".
+    plen = strlen(prefix).
+    ganai p_end - p_start <= plen gi
+        xruti -1.
+    fanmo ganai.
+    pfxb = ffi_alloc(plen + 4).
+    ignored = memcpy(pfxb, prefix, plen).
+    eq_p = .cstr .buf_eq_range(rline, p_start, pfxb, 0, plen).
+    ffi_free(pfxb).
+    ganai eq_p == 0 gi
+        xruti -1.
+    fanmo ganai.
+    s_start = p_start + plen.
+    s_len = p_end - s_start.
+    ganai s_len > 0 && .cstr .byte_at(rline, s_start + s_len - 1) == 47 gi
+        s_len = s_len - 1.
+    fanmo ganai.
+    ganai s_len >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ignored = .cstr .copy_range(out_buf, 0, rline, s_start, s_len).
+    ignored = .cstr .set_byte(out_buf, s_len, 0).
+    xruti s_len.
+fanmo fancu.
+
+# Parse format query param: 0=all, 1=json, 2=markdown, 3=html, -1=invalid.
+fancu .wiki_parse_format(rline, sp1, sp2) namcu gasnu
+    fb = ffi_alloc(64).
+    fkb = ffi_alloc(16).
+    ignored = memcpy(fkb, "format", 6).
+    fl = .cnative .read_query_param(rline, sp1, sp2, fkb, 6, fb, 60).
+    ffi_free(fkb).
+    code = 0.
+    ganai fl > 0 gi
+        code = -1.
+        ganai .cwiki .eq_lit(fb, fl, "all") == 1 gi
+            code = 0.
+        fanmo ganai.
+        ganai .cwiki .eq_lit(fb, fl, "json") == 1 gi
+            code = 1.
+        fanmo ganai.
+        ganai .cwiki .eq_lit(fb, fl, "markdown") == 1 gi
+            code = 2.
+        fanmo ganai.
+        ganai .cwiki .eq_lit(fb, fl, "html") == 1 gi
+            code = 3.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(fb).
+    xruti code.
+fanmo fancu.
+
+# Append created_at, updated_at, revision into page JSON object buf[p_start..p_end).
+fancu .wiki_build_record(buf, p_start, p_end, created_at, updated_at, revision, out_buf, max_out) namcu gasnu
+    s = .cjson .skip_ws(buf, p_start, p_end).
+    e = p_end.
+    cabna e > s && .cstr .is_space(.cstr .byte_at(buf, e - 1)) == 1 gasnu
+        e = e - 1.
+    fanmo cabna.
+    ganai e <= s + 1 || .cstr .byte_at(buf, s) != 123 || .cstr .byte_at(buf, e - 1) != 125 gi
+        xruti -1.
+    fanmo ganai.
+    pos = .cwiki .append_byte(out_buf, 0, max_out, 123).
+    inner_start = .cjson .skip_ws(buf, s + 1, e - 1).
+    first = 1.
+    cidx = inner_start.
+    cabna cidx < e - 1 && .cstr .byte_at(buf, cidx) != 125 && pos >= 0 gasnu
+        k_end = .cjson .scan_string(buf, cidx, e - 1).
+        ganai k_end < 0 gi
+            xruti -1.
+        fanmo ganai.
+        colon = .cjson .skip_ws(buf, k_end, e - 1).
+        v_start = .cjson .skip_ws(buf, colon + 1, e - 1).
+        v_end = .cjson .skip_value(buf, v_start, e - 1).
+        ganai v_end < 0 gi
+            xruti -1.
+        fanmo ganai.
+        k_len = (k_end - 1) - (cidx + 1).
+        skip = 0.
+        kb_w = ffi_alloc(16).
+        ignored = memcpy(kb_w, "created_at", 10).
+        ganai k_len == 10 && .cstr .buf_eq_range(buf, cidx + 1, kb_w, 0, 10) == 1 gi
+            skip = 1.
+        fanmo ganai.
+        ignored = memcpy(kb_w, "updated_at", 10).
+        ganai k_len == 10 && .cstr .buf_eq_range(buf, cidx + 1, kb_w, 0, 10) == 1 gi
+            skip = 1.
+        fanmo ganai.
+        ignored = memcpy(kb_w, "revision", 8).
+        ganai k_len == 8 && .cstr .buf_eq_range(buf, cidx + 1, kb_w, 0, 8) == 1 gi
+            skip = 1.
+        fanmo ganai.
+        ffi_free(kb_w).
+        ganai skip == 0 gi
+            ganai first == 0 gi
+                pos = .cwiki .append_byte(out_buf, pos, max_out, 44).
+            fanmo ganai.
+            first = 0.
+            pos = .cwiki .append_slice(out_buf, pos, max_out, buf, cidx, v_end - cidx).
+        fanmo ganai.
+        cidx = .cjson .skip_ws(buf, v_end, e - 1).
+        ganai cidx < e - 1 && .cstr .byte_at(buf, cidx) == 44 gi
+            cidx = .cjson .skip_ws(buf, cidx + 1, e - 1).
+        fanmo ganai.
+    fanmo cabna.
+    ganai first == 0 gi
+        pos = .cwiki .append_byte(out_buf, pos, max_out, 44).
+    fanmo ganai.
+    pos = .cwiki .append_lit(out_buf, pos, max_out, "\"created_at\":").
+    pos = .cwiki .append_uint(out_buf, pos, max_out, created_at).
+    pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"updated_at\":").
+    pos = .cwiki .append_uint(out_buf, pos, max_out, updated_at).
+    pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"revision\":").
+    pos = .cwiki .append_uint(out_buf, pos, max_out, revision).
+    pos = .cwiki .append_byte(out_buf, pos, max_out, 125).
+    ganai pos >= 0 && pos < max_out gi
+        ignored = .cstr .set_byte(out_buf, pos, 0).
+    fanmo ganai.
+    xruti pos.
+fanmo fancu.
+
+# Send structured 400 error JSON with message from err_buf.
+fancu .wiki_send_err(peer, status_line, err_buf, nosignal) namcu gasnu
+    eb = ffi_alloc(1024).
+    elen = strlen(err_buf).
+    pos = .cwiki .append_lit(eb, 0, 1024, "{\"ok\":false,\"error\":").
+    pos = .cwiki .append_json_str(eb, pos, 1024, err_buf, elen).
+    pos = .cwiki .append_byte(eb, pos, 1024, 125).
+    ignored = .cnative .send_json_resp(peer, status_line, eb, pos, nosignal).
+    ffi_free(eb).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for GET /api/wiki and GET /api/wiki/page/<slug> (route 45).
+fancu .handle_wiki_get(peer, rline, sp1, sp2, workspace_path, nosignal) namcu gasnu
+    fmt = .cnative .wiki_parse_format(rline, sp1, sp2).
+    ganai fmt < 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"format must be one of: all, json, markdown, html\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    slug_b = ffi_alloc(256).
+    sl = .cnative .wiki_extract_path_slug(rline, sp1, sp2, slug_b, 250).
+    ganai sl < 0 gi
+        skb = ffi_alloc(16).
+        ignored = memcpy(skb, "slug", 4).
+        sl = .cnative .read_query_param(rline, sp1, sp2, skb, 4, slug_b, 250).
+        ffi_free(skb).
+    fanmo ganai.
+    ganai sl >= 0 gi
+        ganai .cwiki .is_valid_slug(slug_b, 0, sl) == 0 gi
+            ffi_free(slug_b).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid wiki slug: use 1-80 lowercase letters, digits, or hyphens\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        path_b = ffi_alloc(4096).
+        ignored = .cwiki .page_path(workspace_path, slug_b, sl, path_b, 4096).
+        page_b = ffi_alloc(262144).
+        plen = .cfs .read_all(path_b, page_b, 262144).
+        ffi_free(path_b).
+        ffi_free(slug_b).
+        ganai plen <= 0 gi
+            ffi_free(page_b).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Wiki page not found\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        out_b = ffi_alloc(524288).
+        olen = .cwiki .build_page_response(page_b, plen, fmt, out_b, 524288).
+        ffi_free(page_b).
+        ganai olen < 0 gi
+            ffi_free(out_b).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to render wiki page\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out_b, olen, nosignal).
+        ffi_free(out_b).
+        xruti 1.
+    fanmo ganai.
+    ffi_free(slug_b).
+
+    q_b = ffi_alloc(256).
+    t_b = ffi_alloc(128).
+    qkb = ffi_alloc(16).
+    ignored = memcpy(qkb, "q", 1).
+    ql = .cnative .read_query_param(rline, sp1, sp2, qkb, 1, q_b, 250).
+    ignored = memcpy(qkb, "tag", 3).
+    tl = .cnative .read_query_param(rline, sp1, sp2, qkb, 3, t_b, 120).
+    ffi_free(qkb).
+    ganai ql < 0 gi
+        ql = 0.
+    fanmo ganai.
+    ganai tl < 0 gi
+        tl = 0.
+    fanmo ganai.
+    list_b = ffi_alloc(262144).
+    llen = .cwiki .list_pages_json(workspace_path, q_b, ql, t_b, tl, list_b, 262144).
+    ffi_free(t_b).
+    ffi_free(q_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", list_b, llen, nosignal).
+    ffi_free(list_b).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for DELETE /api/wiki and DELETE /api/wiki/page/<slug> (route 47).
+fancu .handle_wiki_delete(peer, rline, sp1, sp2, workspace_path, nosignal) namcu gasnu
+    slug_b = ffi_alloc(256).
+    sl = .cnative .wiki_extract_path_slug(rline, sp1, sp2, slug_b, 250).
+    ganai sl < 0 gi
+        skb = ffi_alloc(16).
+        ignored = memcpy(skb, "slug", 4).
+        sl = .cnative .read_query_param(rline, sp1, sp2, skb, 4, slug_b, 250).
+        ffi_free(skb).
+    fanmo ganai.
+    ganai sl <= 0 || .cwiki .is_valid_slug(slug_b, 0, sl) == 0 gi
+        ffi_free(slug_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Provide a valid wiki page slug to delete\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    path_b = ffi_alloc(4096).
+    ignored = .cwiki .page_path(workspace_path, slug_b, sl, path_b, 4096).
+    ganai .cfs .exists(path_b) == 0 gi
+        ffi_free(path_b).
+        ffi_free(slug_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Wiki page not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    rc = unlink(path_b).
+    ffi_free(path_b).
+    ganai rc != 0 gi
+        ffi_free(slug_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Could not delete wiki page\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    out_b = ffi_alloc(512).
+    pos = .cwiki .append_lit(out_b, 0, 512, "{\"ok\":true,\"deleted\":").
+    pos = .cwiki .append_json_str(out_b, pos, 512, slug_b, sl).
+    pos = .cwiki .append_byte(out_b, pos, 512, 125).
+    ffi_free(slug_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out_b, pos, nosignal).
+    ffi_free(out_b).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/wiki and PUT /api/wiki/page/<slug> (route 46).
+fancu .handle_wiki_post(peer, rline, sp1, sp2, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    fmt = .cnative .wiki_parse_format(rline, sp1, sp2).
+    ganai fmt < 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"format must be one of: all, json, markdown, html\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Wiki request body must be a JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    act_b = ffi_alloc(64).
+    al = .cnative .json_str_field(bbuf, s, blen, "action", act_b).
+    ganai al < 0 gi
+        is_put = .cstr .byte_at(rline, 0) == 80 && .cstr .byte_at(rline, 1) == 85 && .cstr .byte_at(rline, 2) == 84.
+        ganai is_put == 1 gi
+            ignored = memcpy(act_b, "update", 6).
+            al = 6.
+        fanmo ganai.
+        ganai is_put == 0 gi
+            ignored = memcpy(act_b, "save", 4).
+            al = 4.
+        fanmo ganai.
+    fanmo ganai.
+
+    fb_slug = ffi_alloc(256).
+    fb_len = .cnative .wiki_extract_path_slug(rline, sp1, sp2, fb_slug, 250).
+    ganai fb_len < 0 gi
+        fb_len = 0.
+    fanmo ganai.
+
+    # Handle action == "delete"
+    ganai .cwiki .eq_lit(act_b, al, "delete") == 1 gi
+        dsl = fb_len.
+        ganai dsl <= 0 gi
+            dsl = .cnative .json_str_field(bbuf, s, blen, "slug", fb_slug).
+        fanmo ganai.
+        ffi_free(act_b).
+        ganai dsl <= 0 || .cwiki .is_valid_slug(fb_slug, 0, dsl) == 0 gi
+            ffi_free(fb_slug).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Provide a valid wiki page slug to delete\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        dp = ffi_alloc(4096).
+        ignored = .cwiki .page_path(workspace_path, fb_slug, dsl, dp, 4096).
+        ganai .cfs .exists(dp) == 0 gi
+            ffi_free(dp).
+            ffi_free(fb_slug).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Wiki page not found\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        ignored = unlink(dp).
+        ffi_free(dp).
+        out_d = ffi_alloc(512).
+        pos_d = .cwiki .append_lit(out_d, 0, 512, "{\"ok\":true,\"deleted\":").
+        pos_d = .cwiki .append_json_str(out_d, pos_d, 512, fb_slug, dsl).
+        pos_d = .cwiki .append_byte(out_d, pos_d, 512, 125).
+        ffi_free(fb_slug).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out_d, pos_d, nosignal).
+        ffi_free(out_d).
+        xruti 1.
+    fanmo ganai.
+
+    is_save = .cwiki .eq_lit(act_b, al, "save") == 1.
+    is_create = .cwiki .eq_lit(act_b, al, "create") == 1.
+    is_update = .cwiki .eq_lit(act_b, al, "update") == 1.
+    is_preview = .cwiki .eq_lit(act_b, al, "preview") == 1.
+    ffi_free(act_b).
+    ganai is_save == 0 && is_create == 0 && is_update == 0 && is_preview == 0 gi
+        ffi_free(fb_slug).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"action must be one of: save, create, update, preview, delete\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    p_start = s.
+    p_end = blen.
+    ppos = .cwiki .find_key_lit(bbuf, s, blen, "page").
+    ganai ppos >= 0 && .cstr .byte_at(bbuf, ppos) == 123 gi
+        p_start = ppos.
+        p_end = .cjson .skip_value(bbuf, ppos, blen).
+        ganai p_end < 0 gi
+            ffi_free(fb_slug).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Malformed page JSON object\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+
+    slug_out = ffi_alloc(256).
+    err_b = ffi_alloc(512).
+    valid = .cwiki .validate_page(bbuf, p_start, p_end, fb_slug, fb_len, slug_out, err_b, 512).
+    ffi_free(fb_slug).
+    ganai valid == 0 gi
+        ffi_free(slug_out).
+        ignored = .cnative .wiki_send_err(peer, "HTTP/1.1 400 Bad Request", err_b, nosignal).
+        ffi_free(err_b).
+        xruti 1.
+    fanmo ganai.
+    ffi_free(err_b).
+
+    now = time(null).
+    rec_b = ffi_alloc(262144).
+
+    ganai is_preview == 1 gi
+        ffi_free(slug_out).
+        rlen = .cnative .wiki_build_record(bbuf, p_start, p_end, now, now, 1, rec_b, 262144).
+        ganai rlen < 0 gi
+            ffi_free(rec_b).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Failed to assemble wiki page JSON\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        out_p = ffi_alloc(524288).
+        olen_p = .cwiki .build_page_response(rec_b, rlen, fmt, out_p, 524288).
+        ffi_free(rec_b).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out_p, olen_p, nosignal).
+        ffi_free(out_p).
+        xruti 1.
+    fanmo ganai.
+
+    sl = strlen(slug_out).
+    path_b = ffi_alloc(4096).
+    ignored = .cwiki .page_path(workspace_path, slug_out, sl, path_b, 4096).
+    exists = .cfs .exists(path_b).
+    old_created = now.
+    old_rev = 0.
+    ganai exists == 1 gi
+        old_b = ffi_alloc(262144).
+        old_len = .cfs .read_all(path_b, old_b, 262144).
+        ganai old_len > 0 gi
+            cpos = .cwiki .find_key_lit(old_b, 0, old_len, "created_at").
+            ganai cpos >= 0 gi
+                old_created = .cjson .read_int_at(old_b, cpos, old_len).
+            fanmo ganai.
+            rpos = .cwiki .find_key_lit(old_b, 0, old_len, "revision").
+            ganai rpos >= 0 gi
+                old_rev = .cjson .read_int_at(old_b, rpos, old_len).
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(old_b).
+    fanmo ganai.
+
+    ganai is_create == 1 && exists == 1 gi
+        ffi_free(rec_b).
+        ffi_free(path_b).
+        ffi_free(slug_out).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 409 Conflict", "{\"ok\":false,\"error\":\"Wiki page already exists\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ganai is_update == 1 && exists == 0 gi
+        ffi_free(rec_b).
+        ffi_free(path_b).
+        ffi_free(slug_out).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Wiki page not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    epos = .cwiki .find_key_lit(bbuf, s, blen, "expected_revision").
+    ganai epos >= 0 gi
+        exp_rev = .cjson .read_int_at(bbuf, epos, blen).
+        ganai exp_rev != old_rev gi
+            ffi_free(rec_b).
+            ffi_free(path_b).
+            ffi_free(slug_out).
+            cb = ffi_alloc(256).
+            clen = .cwiki .append_lit(cb, 0, 256, "{\"ok\":false,\"error\":\"Revision conflict\",\"current_revision\":").
+            clen = .cwiki .append_uint(cb, clen, 256, old_rev).
+            clen = .cwiki .append_byte(cb, clen, 256, 125).
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 409 Conflict", cb, clen, nosignal).
+            ffi_free(cb).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+
+    new_rev = old_rev + 1.
+    rlen = .cnative .wiki_build_record(bbuf, p_start, p_end, old_created, now, new_rev, rec_b, 262144).
+    ganai rlen < 0 gi
+        ffi_free(rec_b).
+        ffi_free(path_b).
+        ffi_free(slug_out).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Failed to assemble wiki page JSON\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    dir_b = ffi_alloc(4096).
+    ignored = .cwiki .ensure_pages_dir(workspace_path, dir_b, 4096).
+    ffi_free(dir_b).
+    tmp_b = ffi_alloc(4096).
+    tp = .cwiki .append_slice(tmp_b, 0, 4096, path_b, 0, strlen(path_b)).
+    tp = .cwiki .append_lit(tmp_b, tp, 4096, ".tmp").
+    ignored = .cstr .set_byte(tmp_b, tp, 0).
+    wrote = .cfs .write_all(tmp_b, rec_b, rlen).
+    ganai wrote != rlen gi
+        ignored = unlink(tmp_b).
+        ffi_free(tmp_b).
+        ffi_free(rec_b).
+        ffi_free(path_b).
+        ffi_free(slug_out).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to write wiki page\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ignored = rename(tmp_b, path_b).
+    ffi_free(tmp_b).
+    ffi_free(path_b).
+
+    out_w = ffi_alloc(524288).
+    olen_w = .cwiki .build_page_response(rec_b, rlen, fmt, out_w, 524288).
+    ffi_free(rec_b).
+    ffi_free(slug_out).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out_w, olen_w, nosignal).
+    ffi_free(out_w).
+    xruti 1.
+fanmo fancu.
+
 girzu .

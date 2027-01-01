@@ -1,4 +1,4 @@
-# Commune (`commune` / `communed`) — v0.0.2
+# Commune (`commune` / `communed`) — v0.0.8
 
 Commune is a recursive, heterogeneous AI agent orchestration framework built on JBO (`jbo`), featuring persistent instance workspaces, declarative capability permission strings, replay-protected tool approvals, persistent scratchpads with revision conflict detection, an authoritative Markdown Ticket Board, hybrid semantic/lexical RAG knowledge retrieval (with JSON & SQLite import/export), and a multi-instance WebUI.
 
@@ -139,6 +139,7 @@ filters the document picker and scopes searches.
 - **Tickets** — Kanban board backed directly by `tickets/*.md`, status/priority/node filtering, progress bars, full Markdown editing, chat-to-ticket linking, and comment bubbles.
 - **Network** — Link live child nodes, see connection and agent state, choose a delegated agent, revoke links, and access scratchpads, approvals, and the audit journal.
 - **Knowledge** — Document chunk ingestion, hybrid cosine + lexical (RRF) search, and JSON / SQLite (`raw` or `embedded`) RAG import & export.
+- **Wiki** — Pure-JBO JSON-composed wiki (`#wiki` / `#wiki:<slug>`) stored under `wiki/pages/<slug>.json`, with a visual inline mutable editor, top-level `"data"` object (`{{key}}` / `{{nested.key}}` variables), `[[slug]]` cross-links, and deterministic Markdown + XSS-safe HTML rendering.
 - **Agents** — Edit the current agent and its permissions. Save named setups and activate them to restore the saved agent settings and role documents. The shared permissions dialog is also available from **Chat → Tools**.
 - **Files** — Browse and edit node-local and hierarchy-shared files. **Current** holds active role files, and **Saved versions** holds named revisions. Saved text files are indexed automatically in Knowledge.
 - **Settings** — Workspace state, session import and export, and JBO modules.

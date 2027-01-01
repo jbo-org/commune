@@ -26,4 +26,5 @@ packages/commune/deepinfra_jbo.jbo
 packages/commune/crypto_hash.jbo
 packages/commune/sqlite_io.jbo
 packages/commune/core.jbo
+packages/commune/wiki.jbo
 packages/commune/http_dispatch.jbo

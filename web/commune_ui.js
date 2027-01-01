@@ -2447,4 +2447,749 @@
     r.readAsText(f);
   };
 
+  // -------------------------------------------------------------------------
+  // 8. JSON-Composed Wiki (Visual Inline Editor, Markdown & Safe HTML Renderer)
+  // -------------------------------------------------------------------------
+  const wikiState = {
+    pages: [],
+    tags: [],
+    currentSlug: null,
+    currentRecord: null,
+    mode: "html",
+    editorExpectedRevision: null,
+    editorIsNew: false,
+    draft: null,
+  };
+
+  function wikiDefaultTemplate() {
+    return {
+      slug: "getting-started",
+      title: "Welcome to {{app.name}}",
+      summary: "Version {{app.version}} — JSON-composed page with variables",
+      tags: ["guide"],
+      data: {
+        app: {
+          name: "Commune Wiki",
+          version: "0.0.8",
+        },
+        author: "local-user",
+        block_count: 6,
+        safe_html: true,
+      },
+      blocks: [
+        { type: "heading", level: 2, text: "How {{app.name}} works" },
+        { type: "paragraph", text: "Every page is stored strictly as JSON and rendered deterministically as Markdown and safe HTML by {{author}}." },
+        { type: "list", ordered: false, items: ["Structured blocks ({{block_count}} in this template)", "Safe HTML escaping: {{safe_html}}", "Wiki cross-links like [[getting-started]]"] },
+        { type: "callout", tone: "info", title: "Tip for {{app.name}}", text: "Reference values from the \"data\" object using {{key}} or {{nested.key}}." },
+        { type: "table", headers: ["Format", "Purpose"], rows: [["JSON", "Source of truth for {{app.name}}"], ["Markdown", "Portable text view"], ["HTML", "Safe web display"]] },
+        { type: "code", language: "json", code: JSON.stringify({ app: "{{app.name}}", version: "{{app.version}}" }, null, 2) },
+      ],
+    };
+  }
+
+  function cloneWikiDraft(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function syncJsonTextareaFromDraft() {
+    const editor = document.getElementById("wiki-json-editor");
+    if (editor && wikiState.draft) {
+      editor.value = JSON.stringify(wikiState.draft, null, 2);
+    }
+    const slugInput = document.getElementById("wiki-edit-slug");
+    if (slugInput && wikiState.draft && document.activeElement !== slugInput) {
+      slugInput.value = wikiState.draft.slug || "";
+    }
+  }
+
+  function setWikiStatus(msg, isError) {
+    const el = document.getElementById("wiki-status");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("wiki-error", Boolean(isError));
+  }
+
+  function renderWikiTagOptions() {
+    const select = document.getElementById("wiki-tag-filter");
+    if (!select) return;
+    const prev = select.value;
+    select.innerHTML =
+      '<option value="">All tags</option>' +
+      wikiState.tags.map((t) => '<option value="' + esc(t) + '">' + esc(t) + "</option>").join("");
+    if (wikiState.tags.includes(prev)) select.value = prev;
+  }
+
+  function renderWikiSidebarList() {
+    const listEl = document.getElementById("wiki-page-list");
+    if (!listEl) return;
+    if (!wikiState.pages.length) {
+      listEl.innerHTML = '<p class="small" style="padding:4px 2px;">No matching wiki pages.</p>';
+      return;
+    }
+    listEl.innerHTML = wikiState.pages
+      .map((p) => {
+        const active = p.slug === wikiState.currentSlug;
+        const meta = p.slug + " · r" + (p.revision || 1) + (p.tags && p.tags.length ? " · " + p.tags.join(", ") : "");
+        return (
+          '<button type="button" class="wiki-page-item" data-wiki-open="' + esc(p.slug) + '"' +
+          (active ? ' aria-current="true"' : "") + ">" +
+          '<span class="wiki-page-item-title">' + esc(p.title) + "</span>" +
+          '<span class="wiki-page-item-meta">' + esc(meta) + "</span>" +
+          "</button>"
+        );
+      })
+      .join("");
+    listEl.querySelectorAll("[data-wiki-open]").forEach((btn) => {
+      btn.addEventListener("click", () => openWikiPage(btn.getAttribute("data-wiki-open")));
+    });
+  }
+
+  function bindWikiLinks(container) {
+    if (!container) return;
+    container.querySelectorAll("a[data-wiki-slug]").forEach((link) => {
+      link.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        const target = link.getAttribute("data-wiki-slug");
+        if (target) openWikiPage(target);
+      });
+    });
+  }
+
+  function renderWikiActivePage() {
+    const emptyEl = document.getElementById("wiki-empty-state");
+    const htmlPane = document.getElementById("wiki-pane-html");
+    const mdPane = document.getElementById("wiki-pane-markdown");
+    const jsonPane = document.getElementById("wiki-pane-json");
+    const headingEl = document.getElementById("wiki-heading");
+    const metaEl = document.getElementById("wiki-meta-line");
+    const editBtn = document.getElementById("wiki-edit-btn");
+    const deleteBtn = document.getElementById("wiki-delete-btn");
+
+    for (const mode of ["html", "markdown", "json"]) {
+      const tab = document.getElementById("wiki-mode-" + mode);
+      if (tab) {
+        tab.classList.toggle("active", wikiState.mode === mode);
+        tab.setAttribute("aria-selected", wikiState.mode === mode ? "true" : "false");
+      }
+    }
+
+    const rec = wikiState.currentRecord;
+    if (!rec || !rec.page) {
+      if (headingEl) headingEl.textContent = "Wiki";
+      if (metaEl) metaEl.textContent = "JSON-composed pages rendered as Markdown and safe HTML.";
+      if (emptyEl) emptyEl.classList.remove("hidden");
+      if (htmlPane) htmlPane.classList.add("hidden");
+      if (mdPane) mdPane.classList.add("hidden");
+      if (jsonPane) jsonPane.classList.add("hidden");
+      if (editBtn) editBtn.classList.add("hidden");
+      if (deleteBtn) deleteBtn.classList.add("hidden");
+      return;
+    }
+
+    if (headingEl) headingEl.textContent = rec.page.title;
+    if (metaEl) {
+      const updated = rec.page.updated_at ? new Date(rec.page.updated_at * 1000).toLocaleString() : "";
+      metaEl.textContent =
+        "slug: " + rec.page.slug +
+        " · rev " + (rec.page.revision || 1) +
+        " · " + (rec.page.blocks || []).length + " blocks" +
+        (updated ? " · updated " + updated : "");
+    }
+    if (emptyEl) emptyEl.classList.add("hidden");
+    if (editBtn) editBtn.classList.remove("hidden");
+    if (deleteBtn) deleteBtn.classList.remove("hidden");
+
+    if (htmlPane) {
+      htmlPane.innerHTML = rec.html || "";
+      bindWikiLinks(htmlPane);
+      htmlPane.classList.toggle("hidden", wikiState.mode !== "html");
+    }
+    const mdPre = document.getElementById("wiki-markdown-source");
+    if (mdPre) mdPre.textContent = rec.markdown || "";
+    if (mdPane) mdPane.classList.toggle("hidden", wikiState.mode !== "markdown");
+
+    const jsonPre = document.getElementById("wiki-json-source");
+    if (jsonPre) jsonPre.textContent = JSON.stringify(rec.page, null, 2);
+    if (jsonPane) jsonPane.classList.toggle("hidden", wikiState.mode !== "json");
+  }
+
+  function makeEditableEl(tag, text, className, onChange) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    el.contentEditable = "true";
+    el.spellcheck = true;
+    el.textContent = text == null ? "" : String(text);
+    el.addEventListener("input", () => {
+      onChange(el.innerText.replace(/\r\n/g, "\n"));
+      syncJsonTextareaFromDraft();
+    });
+    return el;
+  }
+
+  function buildBlockTools(idx, block) {
+    const tools = document.createElement("div");
+    tools.className = "wiki-edit-block-tools";
+    tools.contentEditable = "false";
+
+    if (block.type === "heading") {
+      const sel = document.createElement("select");
+      sel.title = "Heading level";
+      for (let lvl = 1; lvl <= 6; lvl++) {
+        const opt = document.createElement("option");
+        opt.value = String(lvl);
+        opt.textContent = "H" + lvl;
+        if ((block.level || 2) === lvl) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener("change", () => {
+        block.level = Number(sel.value) || 2;
+        syncJsonTextareaFromDraft();
+        renderWikiVisualEditor();
+      });
+      tools.appendChild(sel);
+    }
+
+    if (block.type === "list") {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.textContent = block.ordered ? "1." : "•";
+      toggle.title = "Toggle ordered/unordered list";
+      toggle.addEventListener("click", () => {
+        block.ordered = !block.ordered;
+        syncJsonTextareaFromDraft();
+        renderWikiVisualEditor();
+      });
+      tools.appendChild(toggle);
+    }
+
+    if (block.type === "callout") {
+      const sel = document.createElement("select");
+      sel.title = "Callout tone";
+      for (const tone of ["info", "tip", "warning", "danger"]) {
+        const opt = document.createElement("option");
+        opt.value = tone;
+        opt.textContent = tone;
+        if ((block.tone || "info") === tone) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener("change", () => {
+        block.tone = sel.value;
+        syncJsonTextareaFromDraft();
+        renderWikiVisualEditor();
+      });
+      tools.appendChild(sel);
+    }
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.textContent = "↑";
+    upBtn.title = "Move up";
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener("click", () => {
+      if (idx <= 0) return;
+      const arr = wikiState.draft.blocks;
+      const tmp = arr[idx - 1];
+      arr[idx - 1] = arr[idx];
+      arr[idx] = tmp;
+      syncJsonTextareaFromDraft();
+      renderWikiVisualEditor();
+    });
+    tools.appendChild(upBtn);
+
+    const dnBtn = document.createElement("button");
+    dnBtn.type = "button";
+    dnBtn.textContent = "↓";
+    dnBtn.title = "Move down";
+    dnBtn.disabled = idx >= wikiState.draft.blocks.length - 1;
+    dnBtn.addEventListener("click", () => {
+      const arr = wikiState.draft.blocks;
+      if (idx >= arr.length - 1) return;
+      const tmp = arr[idx + 1];
+      arr[idx + 1] = arr[idx];
+      arr[idx] = tmp;
+      syncJsonTextareaFromDraft();
+      renderWikiVisualEditor();
+    });
+    tools.appendChild(dnBtn);
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.textContent = "×";
+    delBtn.title = "Delete block";
+    delBtn.addEventListener("click", () => {
+      wikiState.draft.blocks.splice(idx, 1);
+      syncJsonTextareaFromDraft();
+      renderWikiVisualEditor();
+    });
+    tools.appendChild(delBtn);
+
+    return tools;
+  }
+
+  function renderWikiVisualEditor() {
+    const root = document.getElementById("wiki-visual-editor");
+    if (!root || !wikiState.draft) return;
+    const d = wikiState.draft;
+    if (!Array.isArray(d.tags)) d.tags = [];
+    if (!Array.isArray(d.blocks)) d.blocks = [];
+    root.innerHTML = "";
+
+    // Header (looks like .wiki-article-header)
+    const header = document.createElement("header");
+    header.className = "wiki-article-header";
+    const h1 = makeEditableEl("h1", d.title || "", "", (v) => { d.title = v.replace(/\n/g, " "); });
+    h1.setAttribute("aria-label", "Page title");
+    header.appendChild(h1);
+
+    const summary = makeEditableEl("p", d.summary || "", "wiki-summary", (v) => { d.summary = v; });
+    summary.setAttribute("aria-label", "Page summary");
+    if (!d.summary) summary.setAttribute("data-placeholder", "Add a summary...");
+    header.appendChild(summary);
+
+    const tagsWrap = document.createElement("div");
+    tagsWrap.className = "wiki-tags";
+    d.tags.forEach((tag, tIdx) => {
+      const pill = document.createElement("span");
+      pill.className = "wiki-tag-edit";
+      const txt = makeEditableEl("span", tag, "", (v) => { d.tags[tIdx] = v.replace(/\n/g, "").trim(); });
+      pill.appendChild(txt);
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.textContent = "×";
+      rm.title = "Remove tag";
+      rm.addEventListener("click", () => {
+        d.tags.splice(tIdx, 1);
+        syncJsonTextareaFromDraft();
+        renderWikiVisualEditor();
+      });
+      pill.appendChild(rm);
+      tagsWrap.appendChild(pill);
+    });
+    const addTagBtn = document.createElement("button");
+    addTagBtn.type = "button";
+    addTagBtn.className = "wiki-inline-btn";
+    addTagBtn.textContent = "+ tag";
+    addTagBtn.addEventListener("click", () => {
+      d.tags.push("tag");
+      syncJsonTextareaFromDraft();
+      renderWikiVisualEditor();
+    });
+    tagsWrap.appendChild(addTagBtn);
+    header.appendChild(tagsWrap);
+    root.appendChild(header);
+
+    // Blocks (rendered with the exact same classes/tags as view mode, directly mutable)
+    d.blocks.forEach((block, idx) => {
+      const wrap = document.createElement("div");
+      wrap.className = "wiki-edit-block";
+      wrap.appendChild(buildBlockTools(idx, block));
+
+      if (block.type === "heading") {
+        const lvl = Math.min(6, Math.max(1, Number(block.level) || 2));
+        wrap.appendChild(makeEditableEl("h" + lvl, block.text || "", "", (v) => { block.text = v.replace(/\n/g, " "); }));
+      } else if (block.type === "paragraph") {
+        wrap.appendChild(makeEditableEl("p", block.text || "", "", (v) => { block.text = v; }));
+      } else if (block.type === "quote") {
+        wrap.appendChild(makeEditableEl("blockquote", block.text || "", "wiki-quote", (v) => { block.text = v; }));
+      } else if (block.type === "callout") {
+        const tone = ["info", "tip", "warning", "danger"].includes(block.tone) ? block.tone : "info";
+        const aside = document.createElement("aside");
+        aside.className = "wiki-callout wiki-callout-" + tone;
+        const titleEl = makeEditableEl("strong", block.title || tone, "", (v) => { block.title = v.replace(/\n/g, " "); });
+        const bodyEl = makeEditableEl("p", block.text || "", "", (v) => { block.text = v; });
+        aside.appendChild(titleEl);
+        aside.appendChild(bodyEl);
+        wrap.appendChild(aside);
+      } else if (block.type === "list") {
+        if (!Array.isArray(block.items)) block.items = [];
+        const list = document.createElement(block.ordered ? "ol" : "ul");
+        block.items.forEach((item, iIdx) => {
+          const li = document.createElement("li");
+          const row = document.createElement("div");
+          row.className = "wiki-edit-list-item";
+          row.appendChild(makeEditableEl("span", item, "", (v) => { block.items[iIdx] = v.replace(/\n/g, " "); }));
+          const rm = document.createElement("button");
+          rm.type = "button";
+          rm.className = "wiki-edit-list-del";
+          rm.textContent = "×";
+          rm.title = "Remove item";
+          rm.addEventListener("click", () => {
+            block.items.splice(iIdx, 1);
+            syncJsonTextareaFromDraft();
+            renderWikiVisualEditor();
+          });
+          row.appendChild(rm);
+          li.appendChild(row);
+          list.appendChild(li);
+        });
+        wrap.appendChild(list);
+        const addItemBtn = document.createElement("button");
+        addItemBtn.type = "button";
+        addItemBtn.className = "wiki-inline-btn";
+        addItemBtn.textContent = "+ item";
+        addItemBtn.style.marginTop = "4px";
+        addItemBtn.addEventListener("click", () => {
+          block.items.push("New item");
+          syncJsonTextareaFromDraft();
+          renderWikiVisualEditor();
+        });
+        wrap.appendChild(addItemBtn);
+      } else if (block.type === "code") {
+        const langRow = document.createElement("div");
+        langRow.className = "wiki-edit-code-lang";
+        const langLbl = document.createElement("span");
+        langLbl.className = "small";
+        langLbl.textContent = "lang:";
+        const langInput = document.createElement("input");
+        langInput.type = "text";
+        langInput.value = block.language || "";
+        langInput.placeholder = "json";
+        langInput.addEventListener("input", () => {
+          block.language = langInput.value;
+          syncJsonTextareaFromDraft();
+        });
+        langRow.appendChild(langLbl);
+        langRow.appendChild(langInput);
+        wrap.appendChild(langRow);
+        const pre = document.createElement("pre");
+        pre.className = "wiki-code";
+        const code = makeEditableEl("code", block.code || "", "", (v) => { block.code = v; });
+        code.spellcheck = false;
+        pre.appendChild(code);
+        wrap.appendChild(pre);
+      } else if (block.type === "table") {
+        if (!Array.isArray(block.headers) || !block.headers.length) block.headers = ["Column 1"];
+        if (!Array.isArray(block.rows)) block.rows = [];
+        const tWrap = document.createElement("div");
+        tWrap.className = "wiki-table-wrap";
+        const table = document.createElement("table");
+        table.className = "wiki-table";
+        const thead = document.createElement("thead");
+        const htr = document.createElement("tr");
+        block.headers.forEach((h, hIdx) => {
+          const th = makeEditableEl("th", h, "", (v) => { block.headers[hIdx] = v.replace(/\n/g, " "); });
+          htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        table.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        block.rows.forEach((row, rIdx) => {
+          if (!Array.isArray(row)) block.rows[rIdx] = [];
+          const tr = document.createElement("tr");
+          for (let cIdx = 0; cIdx < block.headers.length; cIdx++) {
+            const td = makeEditableEl("td", block.rows[rIdx][cIdx] || "", "", (v) => {
+              while (block.rows[rIdx].length < block.headers.length) block.rows[rIdx].push("");
+              block.rows[rIdx][cIdx] = v;
+            });
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        tWrap.appendChild(table);
+        wrap.appendChild(tWrap);
+        const tActs = document.createElement("div");
+        tActs.className = "wiki-edit-table-actions";
+        const addRow = document.createElement("button");
+        addRow.type = "button";
+        addRow.textContent = "+ Row";
+        addRow.addEventListener("click", () => {
+          block.rows.push(block.headers.map(() => ""));
+          syncJsonTextareaFromDraft();
+          renderWikiVisualEditor();
+        });
+        const addCol = document.createElement("button");
+        addCol.type = "button";
+        addCol.textContent = "+ Column";
+        addCol.addEventListener("click", () => {
+          block.headers.push("Column " + (block.headers.length + 1));
+          block.rows.forEach((r) => r.push(""));
+          syncJsonTextareaFromDraft();
+          renderWikiVisualEditor();
+        });
+        tActs.appendChild(addRow);
+        tActs.appendChild(addCol);
+        wrap.appendChild(tActs);
+      } else if (block.type === "link") {
+        const lRow = document.createElement("div");
+        lRow.className = "wiki-edit-link-row";
+        const lblInput = document.createElement("input");
+        lblInput.type = "text";
+        lblInput.value = block.label || "";
+        lblInput.placeholder = "Link label";
+        lblInput.addEventListener("input", () => {
+          block.label = lblInput.value;
+          syncJsonTextareaFromDraft();
+        });
+        const urlInput = document.createElement("input");
+        urlInput.type = "text";
+        urlInput.value = block.url || "";
+        urlInput.placeholder = "https://... or wiki:slug";
+        urlInput.addEventListener("input", () => {
+          block.url = urlInput.value;
+          syncJsonTextareaFromDraft();
+        });
+        lRow.appendChild(lblInput);
+        lRow.appendChild(urlInput);
+        wrap.appendChild(lRow);
+      } else if (block.type === "divider") {
+        const hr = document.createElement("hr");
+        hr.className = "wiki-divider";
+        wrap.appendChild(hr);
+      }
+
+      root.appendChild(wrap);
+    });
+  }
+
+  window.updateWikiDraftSlug = function updateWikiDraftSlug(val) {
+    if (!wikiState.draft) return;
+    wikiState.draft.slug = String(val || "").trim().toLowerCase();
+    syncJsonTextareaFromDraft();
+  };
+
+  window.addWikiDraftBlock = function addWikiDraftBlock(type) {
+    if (!wikiState.draft) return;
+    const defaults = {
+      heading: { type: "heading", level: 2, text: "New heading" },
+      paragraph: { type: "paragraph", text: "Write something..." },
+      list: { type: "list", ordered: false, items: ["First item"] },
+      code: { type: "code", language: "json", code: "{}" },
+      quote: { type: "quote", text: "Quote text" },
+      callout: { type: "callout", tone: "info", title: "Note", text: "Callout text" },
+      table: { type: "table", headers: ["Column 1", "Column 2"], rows: [["", ""]] },
+      link: { type: "link", label: "Link", url: "https://example.com" },
+      divider: { type: "divider" },
+    };
+    const next = defaults[type];
+    if (!next) return;
+    if (!Array.isArray(wikiState.draft.blocks)) wikiState.draft.blocks = [];
+    wikiState.draft.blocks.push(next);
+    syncJsonTextareaFromDraft();
+    renderWikiVisualEditor();
+  };
+
+  window.syncWikiDraftFromJson = function syncWikiDraftFromJson() {
+    const errEl = document.getElementById("wiki-editor-error");
+    const raw = document.getElementById("wiki-json-editor")?.value || "";
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Root value must be a JSON object.");
+      }
+      wikiState.draft = parsed;
+      const slugInput = document.getElementById("wiki-edit-slug");
+      if (slugInput) slugInput.value = parsed.slug || "";
+      renderWikiVisualEditor();
+      if (errEl) errEl.textContent = "";
+    } catch (err) {
+      if (errEl) errEl.textContent = "Invalid JSON: " + err.message;
+    }
+  };
+
+  async function openWikiPage(slug) {
+    if (!slug) return;
+    setWikiStatus("Loading page…");
+    const { ok, data } = await apiJson("/api/wiki/page/" + encodeURIComponent(slug) + "?format=all");
+    if (!ok) {
+      setWikiStatus(data.error || "Could not load wiki page.", true);
+      return;
+    }
+    wikiState.currentSlug = data.slug;
+    wikiState.currentRecord = data;
+    if (location.hash.startsWith("#wiki")) {
+      const nextHash = "#wiki:" + data.slug;
+      if (location.hash !== nextHash) history.replaceState(null, "", nextHash);
+    }
+    renderWikiSidebarList();
+    renderWikiActivePage();
+    setWikiStatus("");
+  }
+
+  window.setWikiViewMode = function setWikiViewMode(mode) {
+    if (!["html", "markdown", "json"].includes(mode)) return;
+    wikiState.mode = mode;
+    renderWikiActivePage();
+  };
+
+  window.refreshCommuneWiki = async function refreshCommuneWiki(preferredSlug) {
+    const q = (document.getElementById("wiki-search-input")?.value || "").trim();
+    const tag = (document.getElementById("wiki-tag-filter")?.value || "").trim();
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (tag) params.set("tag", tag);
+    const qs = params.toString() ? "?" + params.toString() : "";
+    const { ok, data } = await apiJson("/api/wiki" + qs);
+    if (!ok) {
+      setWikiStatus(data.error || "Failed to load wiki pages.", true);
+      return;
+    }
+    wikiState.pages = Array.isArray(data.pages) ? data.pages : [];
+    wikiState.tags = Array.isArray(data.tags) ? data.tags : [];
+    renderWikiTagOptions();
+    renderWikiSidebarList();
+    const targetSlug = preferredSlug || wikiState.currentSlug || (wikiState.pages[0] && wikiState.pages[0].slug);
+    if (targetSlug) {
+      await openWikiPage(targetSlug);
+    } else {
+      wikiState.currentSlug = null;
+      wikiState.currentRecord = null;
+      renderWikiActivePage();
+    }
+  };
+
+  let wikiFilterTimer = null;
+  window.filterCommuneWikiList = function filterCommuneWikiList() {
+    clearTimeout(wikiFilterTimer);
+    wikiFilterTimer = setTimeout(() => window.refreshCommuneWiki(wikiState.currentSlug), 120);
+  };
+
+  function showWikiEditor(isNew, pageObj, expectedRev) {
+    const readerCard = document.getElementById("wiki-reader-card");
+    const card = document.getElementById("wiki-editor-card");
+    const heading = document.getElementById("wiki-editor-heading");
+    const slugInput = document.getElementById("wiki-edit-slug");
+    const errEl = document.getElementById("wiki-editor-error");
+    const preview = document.getElementById("wiki-preview-area");
+    wikiState.editorIsNew = isNew;
+    wikiState.editorExpectedRevision = expectedRev;
+    wikiState.draft = cloneWikiDraft(pageObj);
+    if (heading) heading.textContent = isNew ? "New wiki page" : "Editing: " + pageObj.slug;
+    if (slugInput) {
+      slugInput.value = pageObj.slug || "";
+      slugInput.readOnly = !isNew;
+    }
+    if (errEl) errEl.textContent = "";
+    if (preview) preview.classList.add("hidden");
+    renderWikiVisualEditor();
+    syncJsonTextareaFromDraft();
+    if (readerCard) readerCard.classList.add("hidden");
+    if (card) {
+      card.classList.remove("hidden");
+      card.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  window.openWikiEditorNew = function openWikiEditorNew() {
+    showWikiEditor(true, wikiDefaultTemplate(), null);
+  };
+
+  window.openWikiEditorCurrent = function openWikiEditorCurrent() {
+    const rec = wikiState.currentRecord;
+    if (!rec || !rec.page) return;
+    const editable = {
+      slug: rec.page.slug,
+      title: rec.page.title,
+      summary: rec.page.summary || "",
+      tags: rec.page.tags || [],
+      ...(rec.page.data && typeof rec.page.data === "object" ? { data: rec.page.data } : {}),
+      blocks: rec.page.blocks || [],
+    };
+    showWikiEditor(false, editable, rec.page.revision || 1);
+  };
+
+  window.closeWikiEditor = function closeWikiEditor() {
+    const card = document.getElementById("wiki-editor-card");
+    const readerCard = document.getElementById("wiki-reader-card");
+    if (card) card.classList.add("hidden");
+    if (readerCard) readerCard.classList.remove("hidden");
+  };
+
+  function getWikiDraftPayload() {
+    if (wikiState.draft && typeof wikiState.draft === "object") return wikiState.draft;
+    const errEl = document.getElementById("wiki-editor-error");
+    const raw = document.getElementById("wiki-json-editor")?.value || "";
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Root value must be a JSON object.");
+      }
+      if (errEl) errEl.textContent = "";
+      return parsed;
+    } catch (err) {
+      if (errEl) errEl.textContent = "Invalid JSON: " + err.message;
+      return null;
+    }
+  }
+
+  window.previewWikiDraft = async function previewWikiDraft() {
+    const parsed = getWikiDraftPayload();
+    if (!parsed) return;
+    const errEl = document.getElementById("wiki-editor-error");
+    const preview = document.getElementById("wiki-preview-area");
+    const { ok, data } = await apiJson("/api/wiki", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "preview", page: parsed }),
+    });
+    if (!ok) {
+      if (errEl) errEl.textContent = data.error || "Preview validation failed.";
+      return;
+    }
+    if (errEl) errEl.textContent = "";
+    const htmlEl = document.getElementById("wiki-preview-html");
+    const mdEl = document.getElementById("wiki-preview-markdown");
+    if (htmlEl) {
+      htmlEl.innerHTML = data.html || "";
+      bindWikiLinks(htmlEl);
+    }
+    if (mdEl) mdEl.textContent = data.markdown || "";
+    if (preview) preview.classList.remove("hidden");
+  };
+
+  window.saveWikiDraft = async function saveWikiDraft() {
+    const parsed = getWikiDraftPayload();
+    if (!parsed) return;
+    const errEl = document.getElementById("wiki-editor-error");
+    const payload = {
+      action: wikiState.editorIsNew ? "create" : "save",
+      page: parsed,
+    };
+    if (!wikiState.editorIsNew && wikiState.editorExpectedRevision !== null) {
+      payload.expected_revision = wikiState.editorExpectedRevision;
+    }
+    const { ok, data } = await apiJson("/api/wiki", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!ok) {
+      if (errEl) errEl.textContent = data.error || "Failed to save wiki page.";
+      return;
+    }
+    wikiState.currentSlug = data.slug;
+    wikiState.currentRecord = data;
+    window.closeWikiEditor();
+    await window.refreshCommuneWiki(data.slug);
+    setWikiStatus("Saved '" + data.slug + "' (rev " + (data.page?.revision || 1) + ").");
+  };
+
+  window.deleteCurrentWikiPage = async function deleteCurrentWikiPage() {
+    const slug = wikiState.currentSlug;
+    if (!slug) return;
+    if (!confirm("Delete wiki page '" + slug + "'?")) return;
+    const { ok, data } = await apiJson("/api/wiki/page/" + encodeURIComponent(slug), { method: "DELETE" });
+    if (!ok) {
+      setWikiStatus(data.error || "Failed to delete wiki page.", true);
+      return;
+    }
+    wikiState.currentSlug = null;
+    wikiState.currentRecord = null;
+    window.closeWikiEditor();
+    await window.refreshCommuneWiki();
+    setWikiStatus("Deleted '" + slug + "'.");
+  };
+
+  window.copyWikiSource = async function copyWikiSource(kind) {
+    const rec = wikiState.currentRecord;
+    if (!rec) return;
+    const text = kind === "json" ? JSON.stringify(rec.page, null, 2) : (rec.markdown || "");
+    try {
+      await navigator.clipboard.writeText(text);
+      setWikiStatus("Copied " + kind.toUpperCase() + " to clipboard.");
+    } catch {
+      setWikiStatus("Clipboard unavailable.", true);
+    }
+  };
+
 })();

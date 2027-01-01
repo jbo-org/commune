@@ -466,6 +466,54 @@ fancu .classify_route(req, m_end, p_start, p_end) namcu gasnu
         xruti 26.
     fanmo ganai.
 
+    # /api/wiki and /api/wiki/page/<slug> (100% pure-JBO routes: 45=GET, 46=POST/PUT, 47=DELETE)
+    q_wk = .cstr .find_byte(req, p_start, p_end, 63).
+    wk_end = p_end.
+    ganai q_wk >= 0 gi
+        wk_end = q_wk.
+    fanmo ganai.
+    wk_len = wk_end - p_start.
+    p_wk = "/api/wiki".
+    p_wkp = "/api/wiki/page/".
+    is_wk_path = 0.
+    ignored = memcpy(pb, p_wk, strlen(p_wk)).
+    ganai wk_len == strlen(p_wk) && .cstr .buf_eq_range(req, p_start, pb, 0, strlen(p_wk)) == 1 gi
+        is_wk_path = 1.
+    fanmo ganai.
+    ignored = memcpy(pb, p_wkp, strlen(p_wkp)).
+    ganai wk_len > strlen(p_wkp) && .cstr .buf_eq_range(req, p_start, pb, 0, strlen(p_wkp)) == 1 gi
+        is_wk_path = 1.
+    fanmo ganai.
+    ganai is_wk_path == 1 gi
+        ganai m_end == 3 && .cstr .buf_eq_range(req, 0, mb, 0, 3) == 1 gi
+            ffi_free(pb).
+            ffi_free(mb).
+            xruti 45.
+        fanmo ganai.
+        m_post_wk = "POST".
+        ignored = memcpy(mb, m_post_wk, 4).
+        ganai m_end == 4 && .cstr .buf_eq_range(req, 0, mb, 0, 4) == 1 gi
+            ffi_free(pb).
+            ffi_free(mb).
+            xruti 46.
+        fanmo ganai.
+        m_put_wk = "PUT".
+        ignored = memcpy(mb, m_put_wk, 3).
+        ganai m_end == 3 && .cstr .buf_eq_range(req, 0, mb, 0, 3) == 1 gi
+            ffi_free(pb).
+            ffi_free(mb).
+            xruti 46.
+        fanmo ganai.
+        m_del_wk = "DELETE".
+        ignored = memcpy(mb, m_del_wk, 6).
+        ganai m_end == 6 && .cstr .buf_eq_range(req, 0, mb, 0, 6) == 1 gi
+            ffi_free(pb).
+            ffi_free(mb).
+            xruti 47.
+        fanmo ganai.
+        ignored = memcpy(mb, m_get, strlen(m_get)).
+    fanmo ganai.
+
     # /api/pkg matches any HTTP method (501 Not Implemented)
     q = .cstr .find_byte(req, p_start, p_end, 63).
     actual_end = p_end.

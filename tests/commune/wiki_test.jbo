@@ -1,0 +1,153 @@
+# Executable unit tests for packages/commune/wiki.jbo and wiki HTTP route dispatch.
+
+buf = ffi_alloc(16384).
+out = ffi_alloc(65536).
+slug_out = ffi_alloc(128).
+err_out = ffi_alloc(512).
+fb = ffi_alloc(16).
+
+# 1. Slug validation
+s1 = "getting-started".
+ignored = memcpy(buf, s1, strlen(s1)).
+ok_slug_good = .cwiki .is_valid_slug(buf, 0, strlen(s1)) == 1.
+
+s2 = "../escape".
+ignored = memcpy(buf, s2, strlen(s2)).
+ok_slug_trav = .cwiki .is_valid_slug(buf, 0, strlen(s2)) == 0.
+
+s3 = "BAD-Slug".
+ignored = memcpy(buf, s3, strlen(s3)).
+ok_slug_case = .cwiki .is_valid_slug(buf, 0, strlen(s3)) == 0.
+
+s4 = "-leading".
+ignored = memcpy(buf, s4, strlen(s4)).
+ok_slug_lead = .cwiki .is_valid_slug(buf, 0, strlen(s4)) == 0.
+
+ok_slugs = ok_slug_good && ok_slug_trav && ok_slug_case && ok_slug_lead.
+
+# 2. Safe URL validation
+u1 = "https://example.com/docs".
+ignored = memcpy(buf, u1, strlen(u1)).
+ok_u1 = .cwiki .is_safe_url(buf, 0, strlen(u1)) == 1.
+
+u2 = "wiki:other-page".
+ignored = memcpy(buf, u2, strlen(u2)).
+ok_u2 = .cwiki .is_safe_url(buf, 0, strlen(u2)) == 1.
+
+u3 = "javascript:alert(1)".
+ignored = memcpy(buf, u3, strlen(u3)).
+ok_u3 = .cwiki .is_safe_url(buf, 0, strlen(u3)) == 0.
+
+u4 = "wiki:../bad".
+ignored = memcpy(buf, u4, strlen(u4)).
+ok_u4 = .cwiki .is_safe_url(buf, 0, strlen(u4)) == 0.
+
+ok_urls = ok_u1 && ok_u2 && ok_u3 && ok_u4.
+
+# 3. Full JSON page validation
+page_json = "{\"slug\":\"welcome\",\"title\":\"Welcome\",\"summary\":\"See [[other-page|Other]]\",\"tags\":[\"guide\"],\"blocks\":[{\"type\":\"heading\",\"level\":2,\"text\":\"Intro <script>alert(1)</script>\"},{\"type\":\"paragraph\",\"text\":\"See [[other-page]]\"},{\"type\":\"list\",\"ordered\":false,\"items\":[\"Alpha\",\"Beta\"]},{\"type\":\"list\",\"ordered\":true,\"items\":[\"One\"]},{\"type\":\"code\",\"language\":\"json\",\"code\":\"{}\"},{\"type\":\"quote\",\"text\":\"Line 1\\nLine 2\"},{\"type\":\"callout\",\"tone\":\"warning\",\"title\":\"Heads up\",\"text\":\"Validate JSON.\"},{\"type\":\"table\",\"headers\":[\"Key\",\"Val\"],\"rows\":[[\"a|b\",\"first\"]]},{\"type\":\"link\",\"label\":\"Docs\",\"url\":\"https://example.com\"},{\"type\":\"divider\"}]}".
+plen = strlen(page_json).
+ignored = memcpy(buf, page_json, plen).
+ok_valid = .cwiki .validate_page(buf, 0, plen, fb, 0, slug_out, err_out, 512) == 1.
+
+# Reject unknown block type
+bad1 = "{\"slug\":\"bad\",\"title\":\"Bad\",\"blocks\":[{\"type\":\"script\",\"text\":\"x\"}]}".
+b1len = strlen(bad1).
+ignored = memcpy(err_out, "", 0).
+ignored = memcpy(out, bad1, b1len).
+ok_bad_block = .cwiki .validate_page(out, 0, b1len, fb, 0, slug_out, err_out, 512) == 0.
+
+# Reject javascript: link
+bad2 = "{\"slug\":\"bad\",\"title\":\"Bad\",\"blocks\":[{\"type\":\"link\",\"label\":\"x\",\"url\":\"javascript:alert(1)\"}]}".
+b2len = strlen(bad2).
+ignored = memcpy(out, bad2, b2len).
+ok_bad_link = .cwiki .validate_page(out, 0, b2len, fb, 0, slug_out, err_out, 512) == 0.
+
+# Reject invalid heading level
+bad3 = "{\"slug\":\"bad\",\"title\":\"Bad\",\"blocks\":[{\"type\":\"heading\",\"level\":9,\"text\":\"hi\"}]}".
+b3len = strlen(bad3).
+ignored = memcpy(out, bad3, b3len).
+ok_bad_lvl = .cwiki .validate_page(out, 0, b3len, fb, 0, slug_out, err_out, 512) == 0.
+
+ok_validate = ok_valid && ok_bad_block && ok_bad_link && ok_bad_lvl.
+
+# 4. Markdown rendering checks
+mlen = .cwiki .render_markdown(buf, 0, plen, out, 65536).
+ok_md_len = mlen > 100.
+ok_md_h1 = .cwiki .contains_ci_lit(out, mlen, "# Welcome") == 1.
+ok_md_list = .cwiki .contains_ci_lit(out, mlen, "- Alpha") == 1.
+ok_md_ord = .cwiki .contains_ci_lit(out, mlen, "1. One") == 1.
+ok_md_code = .cwiki .contains_ci_lit(out, mlen, "```json") == 1.
+ok_md_tbl = .cwiki .contains_ci_lit(out, mlen, "a\\|b") == 1.
+ok_md_link = .cwiki .contains_ci_lit(out, mlen, "[other-page](#wiki:other-page)") == 1.
+ok_md_div = .cwiki .contains_ci_lit(out, mlen, "---") == 1.
+ok_md = ok_md_len && ok_md_h1 && ok_md_list && ok_md_ord && ok_md_code && ok_md_tbl && ok_md_link && ok_md_div.
+
+# 5. HTML rendering & XSS escaping checks
+hlen = .cwiki .render_html(buf, 0, plen, out, 65536).
+ok_html_len = hlen > 200.
+ok_html_no_script = .cwiki .contains_ci_lit(out, hlen, "<script>") == 0.
+ok_html_esc = .cwiki .contains_ci_lit(out, hlen, "&lt;script&gt;") == 1.
+ok_html_wlink = .cwiki .contains_ci_lit(out, hlen, "data-wiki-slug=\"other-page\"") == 1.
+ok_html_ext = .cwiki .contains_ci_lit(out, hlen, "rel=\"noopener noreferrer\"") == 1.
+ok_html_tbl = .cwiki .contains_ci_lit(out, hlen, "<table class=\"wiki-table\">") == 1.
+ok_html = ok_html_len && ok_html_no_script && ok_html_esc && ok_html_wlink && ok_html_ext && ok_html_tbl.
+
+# 6. Response envelope formats
+resp_all = .cwiki .build_page_response(buf, plen, 0, out, 65536).
+ok_resp_all = resp_all > 0 && .cwiki .contains_ci_lit(out, resp_all, "\"markdown\":") == 1 && .cwiki .contains_ci_lit(out, resp_all, "\"html\":") == 1 && .cwiki .contains_ci_lit(out, resp_all, "\"page\":") == 1.
+
+resp_md = .cwiki .build_page_response(buf, plen, 2, out, 65536).
+ok_resp_md = resp_md > 0 && .cwiki .contains_ci_lit(out, resp_md, "\"markdown\":") == 1 && .cwiki .contains_ci_lit(out, resp_md, "\"html\":") == 0.
+
+ok_resp = ok_resp_all && ok_resp_md.
+
+# 7. Data object variable interpolation ({{key}}, {{nested.key}}, numbers, bools, XSS escaping, non-object rejection)
+data_page = "{\"slug\":\"vars-demo\",\"title\":\"Hello {{app.name}}\",\"summary\":\"v{{app.version}} by {{author}}\",\"data\":{\"app\":{\"name\":\"Commune\",\"version\":\"0.0.8\"},\"author\":\"alice\",\"count\":42,\"ok\":true,\"xss\":\"<b>nope</b>\"},\"blocks\":[{\"type\":\"heading\",\"level\":2,\"text\":\"Count: {{count}}\"},{\"type\":\"paragraph\",\"text\":\"Enabled={{ok}} missing={{nope}} xss={{xss}}\"},{\"type\":\"list\",\"ordered\":false,\"items\":[\"Item {{app.name}}\"]},{\"type\":\"table\",\"headers\":[\"K\"],\"rows\":[[\"{{app.version}}\"]]}]}".
+dlen = strlen(data_page).
+ignored = memcpy(buf, data_page, dlen).
+ok_d_valid = .cwiki .validate_page(buf, 0, dlen, fb, 0, slug_out, err_out, 512) == 1.
+
+d_bad = "{\"slug\":\"bad-data\",\"title\":\"Bad\",\"data\":[1,2,3],\"blocks\":[]}".
+dblen = strlen(d_bad).
+ignored = memcpy(out, d_bad, dblen).
+ok_d_bad = .cwiki .validate_page(out, 0, dblen, fb, 0, slug_out, err_out, 512) == 0.
+
+d_md_len = .cwiki .render_markdown(buf, 0, dlen, out, 65536).
+ok_d_md = .cwiki .contains_ci_lit(out, d_md_len, "# Hello Commune") == 1 && .cwiki .contains_ci_lit(out, d_md_len, "v0.0.8 by alice") == 1 && .cwiki .contains_ci_lit(out, d_md_len, "Count: 42") == 1 && .cwiki .contains_ci_lit(out, d_md_len, "Enabled=true") == 1 && .cwiki .contains_ci_lit(out, d_md_len, "missing={{nope}}") == 1 && .cwiki .contains_ci_lit(out, d_md_len, "- Item Commune") == 1 && .cwiki .contains_ci_lit(out, d_md_len, "| 0.0.8 |") == 1.
+
+d_html_len = .cwiki .render_html(buf, 0, dlen, out, 65536).
+ok_d_html = .cwiki .contains_ci_lit(out, d_html_len, "<h1>Hello Commune</h1>") == 1 && .cwiki .contains_ci_lit(out, d_html_len, "&lt;b&gt;nope&lt;/b&gt;") == 1 && .cwiki .contains_ci_lit(out, d_html_len, "<b>nope</b>") == 0.
+
+ok_data_vars = ok_d_valid && ok_d_bad && ok_d_md && ok_d_html.
+
+# 8. HTTP route dispatch IDs (45=GET, 46=POST/PUT, 47=DELETE)
+r1 = "GET /api/wiki HTTP/1.1".
+ignored = memcpy(out, r1, strlen(r1)).
+ok_r1 = .chttp .classify_route(out, 3, 4, 13) == 45.
+
+r2 = "GET /api/wiki/page/welcome?format=html HTTP/1.1".
+ignored = memcpy(out, r2, strlen(r2)).
+ok_r2 = .chttp .classify_route(out, 3, 4, 38) == 45.
+
+r3 = "POST /api/wiki HTTP/1.1".
+ignored = memcpy(out, r3, strlen(r3)).
+ok_r3 = .chttp .classify_route(out, 4, 5, 14) == 46.
+
+r4 = "PUT /api/wiki/page/welcome HTTP/1.1".
+ignored = memcpy(out, r4, strlen(r4)).
+ok_r4 = .chttp .classify_route(out, 3, 4, 26) == 46.
+
+r5 = "DELETE /api/wiki/page/welcome HTTP/1.1".
+ignored = memcpy(out, r5, strlen(r5)).
+ok_r5 = .chttp .classify_route(out, 6, 7, 29) == 47.
+
+ok_routes = ok_r1 && ok_r2 && ok_r3 && ok_r4 && ok_r5.
+
+ffi_free(fb).
+ffi_free(err_out).
+ffi_free(slug_out).
+ffi_free(out).
+ffi_free(buf).
+
+ok_slugs && ok_urls && ok_validate && ok_md && ok_html && ok_resp && ok_data_vars && ok_routes.

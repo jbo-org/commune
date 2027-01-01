@@ -843,6 +843,71 @@
   .files-code-editor:focus-within { outline: 1px solid var(--accent); }
   .commune-local-path { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; margin: 0 1px; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 5px; background: rgba(14, 165, 233, 0.12); color: #7dd3fc; font: 0.92em/1.35 ui-monospace, SFMono-Regular, Consolas, monospace; cursor: pointer; vertical-align: baseline; text-decoration: none; }
   .commune-local-path:hover { background: rgba(14, 165, 233, 0.24); border-color: rgba(125, 211, 252, 0.65); color: #e0f2fe; }
+  .wiki-mode-tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .wiki-mode-tabs button { padding: 4px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.82rem; cursor: pointer; }
+  .wiki-mode-tabs button.active { background: var(--accent); color: #081220; font-weight: 700; }
+  .wiki-page-list { display: grid; gap: 4px; max-height: 55vh; overflow: auto; }
+  .wiki-page-item { display: grid; gap: 2px; width: 100%; padding: 7px 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+  .wiki-page-item:hover, .wiki-page-item[aria-current="true"] { border-color: var(--border); background: var(--panel); }
+  .wiki-page-item[aria-current="true"] { border-color: var(--accent); }
+  .wiki-page-item-title { font-size: 0.86rem; font-weight: 600; overflow-wrap: anywhere; }
+  .wiki-page-item-meta { font-size: 0.74rem; color: var(--muted); overflow-wrap: anywhere; }
+  .wiki-article { display: grid; gap: 10px; line-height: 1.6; color: var(--text); }
+  .wiki-article-header h1 { margin: 0; font-size: 1.55rem; }
+  .wiki-article h2 { margin: 10px 0 2px; font-size: 1.25rem; }
+  .wiki-article h3 { margin: 8px 0 2px; font-size: 1.08rem; }
+  .wiki-article p, .wiki-article ul, .wiki-article ol { margin: 0; }
+  .wiki-article ul, .wiki-article ol { padding-left: 1.4rem; }
+  .wiki-summary { color: var(--muted); font-size: 0.96rem; }
+  .wiki-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .wiki-tag { display: inline-block; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); color: #bae6fd; font-size: 0.75rem; font-family: var(--mono); }
+  .wiki-code { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; font: 13px/1.5 var(--mono); }
+  .wiki-quote { margin: 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: rgba(56, 189, 248, 0.06); color: #dbeafe; }
+  .wiki-callout { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px; background: var(--panel-2); }
+  .wiki-callout-info { border-left-color: #38bdf8; }
+  .wiki-callout-tip { border-left-color: #34d399; }
+  .wiki-callout-warning { border-left-color: #fbbf24; }
+  .wiki-callout-danger { border-left-color: #f87171; }
+  .wiki-table-wrap { overflow: auto; }
+  .wiki-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .wiki-table th, .wiki-table td { padding: 7px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .wiki-table th { background: var(--panel-2); font-weight: 700; }
+  .wiki-link, .wiki-link-ext { color: #7dd3fc; text-decoration: underline; text-underline-offset: 2px; }
+  .wiki-divider { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .wiki-source-pre { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; max-height: 62vh; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); }
+  #wiki-json-editor { min-height: 16rem; font: 13px/1.5 var(--mono); tab-size: 2; }
+  .wiki-error { color: #fca5a5; }
+  .wiki-preview-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+  .wiki-edit-article [contenteditable="true"] { outline: none; border-radius: 5px; transition: background 0.12s ease, box-shadow 0.12s ease; }
+  .wiki-edit-article [contenteditable="true"]:hover { background: rgba(56, 189, 248, 0.06); }
+  .wiki-edit-article [contenteditable="true"]:focus { background: rgba(56, 189, 248, 0.1); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45); }
+  .wiki-edit-block { position: relative; border-radius: 7px; padding: 2px 4px; margin: 0 -4px; }
+  .wiki-edit-block:hover, .wiki-edit-block:focus-within { background: rgba(148, 163, 184, 0.04); }
+  .wiki-edit-block-tools { display: inline-flex; gap: 3px; align-items: center; position: absolute; top: 2px; right: 2px; opacity: 0; pointer-events: none; transition: opacity 0.12s ease; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); z-index: 4; }
+  .wiki-edit-block:hover > .wiki-edit-block-tools, .wiki-edit-block:focus-within > .wiki-edit-block-tools { opacity: 1; pointer-events: auto; }
+  .wiki-edit-block-tools button, .wiki-edit-block-tools select { padding: 2px 6px; font-size: 0.72rem; line-height: 1.2; border-radius: 4px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); }
+  .wiki-edit-block-tools button:hover { border-color: var(--accent); }
+  .wiki-edit-slug-row { display: inline-flex; gap: 6px; align-items: center; font-size: 0.78rem; color: var(--muted); font-family: var(--mono); }
+  .wiki-edit-slug-row input { width: auto; min-width: 140px; padding: 2px 6px; font: 0.78rem var(--mono); }
+  .wiki-tag-edit { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); color: #bae6fd; font-size: 0.75rem; font-family: var(--mono); }
+  .wiki-tag-edit button { padding: 0 3px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.82rem; line-height: 1; }
+  .wiki-tag-edit button:hover { color: #fca5a5; }
+  .wiki-inline-btn { padding: 2px 8px; border: 1px dashed var(--border); border-radius: 999px; background: transparent; color: var(--muted); font-size: 0.75rem; cursor: pointer; }
+  .wiki-inline-btn:hover { border-color: var(--accent); color: var(--text); }
+  .wiki-edit-add-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+  .wiki-edit-add-bar button { padding: 3px 9px; font-size: 0.78rem; }
+  .wiki-edit-link-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .wiki-edit-link-row input { padding: 3px 7px; font-size: 0.82rem; max-width: 280px; }
+  .wiki-edit-code-lang { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .wiki-edit-code-lang input { padding: 2px 6px; width: 110px; font: 0.75rem var(--mono); }
+  .wiki-edit-list-item { display: flex; align-items: baseline; gap: 6px; }
+  .wiki-edit-list-item [contenteditable="true"] { flex: 1; min-width: 40px; }
+  .wiki-edit-list-del { opacity: 0.35; padding: 0 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8rem; }
+  .wiki-edit-list-item:hover .wiki-edit-list-del { opacity: 1; color: #fca5a5; }
+  .wiki-edit-table-actions { display: flex; gap: 6px; margin-top: 4px; }
+  .wiki-edit-table-actions button { padding: 2px 7px; font-size: 0.74rem; }
+  .wiki-edit-drawer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .wiki-edit-drawer > summary { cursor: pointer; font-size: 0.84rem; color: var(--muted); user-select: none; }
 </style>
 </head>
 <body class="auth-locked">
@@ -851,7 +916,7 @@
       <div class="brand">
         <button id="toggle-sidebar-btn" type="button" onclick="toggleLeftSidebar()" aria-controls="context-sidebar" aria-expanded="true" aria-label="Hide context sidebar" title="Hide context sidebar"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
         <span>Commune WebUI</span>
-        <span class="badge" id="commune-version-badge">v0.0.7</span>
+        <span class="badge" id="commune-version-badge">v0.0.8</span>
         <span class="badge" id="active-provider-badge">Checking route</span>
         <span class="badge" id="active-skills-badge">0 skills in use</span>
       </div>
@@ -860,6 +925,7 @@
         <button id="tab-tickets" onclick="switchView('tickets')">Tickets</button>
         <button id="tab-hierarchy" onclick="switchView('hierarchy')">Network</button>
         <button id="tab-rag" onclick="switchView('rag')">Knowledge</button>
+        <button id="tab-wiki" onclick="switchView('wiki')">Wiki</button>
         <button id="tab-agents" onclick="switchView('agents')">Agents</button>
         <button id="tab-files" onclick="switchView('files')">Files</button>
         <button id="tab-settings" onclick="switchView('settings')">Settings</button>
@@ -1010,6 +1076,19 @@
                   <option value="semantic">Semantic (Cosine)</option>
                   <option value="lexical">Lexical</option>
                 </select></label>
+          </section>
+        </div>
+
+        <div id="sidebar-wiki" class="context-menu hidden">
+          <section class="context-group" aria-label="Wiki pages">
+            <div class="files-tree-header">
+              <h2>Wiki pages</h2>
+              <button type="button" onclick="refreshCommuneWiki()" title="Refresh wiki" aria-label="Refresh wiki">↻</button>
+              <button type="button" class="primary" onclick="openWikiEditorNew()" title="New wiki page" aria-label="New wiki page">+</button>
+            </div>
+            <label>Search<input id="wiki-search-input" type="search" placeholder="Filter pages..." oninput="filterCommuneWikiList()" /></label>
+            <label>Tag<select id="wiki-tag-filter" onchange="filterCommuneWikiList()"><option value="">All tags</option></select></label>
+            <nav id="wiki-page-list" class="wiki-page-list" aria-label="Wiki page list"></nav>
           </section>
         </div>
 
@@ -1271,6 +1350,88 @@
               <div id="rag-search-results" class="stack" style="margin-top:8px;max-height:300px;overflow:auto;"></div>
             </div>
           </div>
+        </div>
+
+        <div id="view-wiki" class="stack hidden">
+          <section class="card library-panel" aria-labelledby="wiki-heading">
+            <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+              <div>
+                <h2 id="wiki-heading">Wiki</h2>
+                <p class="small" id="wiki-meta-line">JSON-composed pages rendered as Markdown and safe HTML.</p>
+              </div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+                <div class="wiki-mode-tabs" role="tablist" aria-label="Wiki display format">
+                  <button id="wiki-mode-html" type="button" role="tab" class="active" onclick="setWikiViewMode('html')">HTML</button>
+                  <button id="wiki-mode-markdown" type="button" role="tab" onclick="setWikiViewMode('markdown')">Markdown</button>
+                  <button id="wiki-mode-json" type="button" role="tab" onclick="setWikiViewMode('json')">JSON</button>
+                </div>
+                <button type="button" onclick="openWikiEditorNew()">New page</button>
+                <button id="wiki-edit-btn" type="button" class="hidden" onclick="openWikiEditorCurrent()">Edit JSON</button>
+                <button id="wiki-delete-btn" type="button" class="danger hidden" onclick="deleteCurrentWikiPage()">Delete</button>
+              </div>
+            </div>
+            <p id="wiki-status" class="small" role="status"></p>
+          </section>
+
+          <section id="wiki-reader-card" class="card">
+            <div id="wiki-empty-state" class="small">Select a wiki page from the sidebar or click <strong>New page</strong> to compose a JSON wiki page.</div>
+            <div id="wiki-pane-html" class="hidden"></div>
+            <div id="wiki-pane-markdown" class="hidden stack">
+              <div class="row" style="justify-content:flex-end;">
+                <button type="button" onclick="copyWikiSource('markdown')">Copy Markdown</button>
+              </div>
+              <pre id="wiki-markdown-source" class="wiki-source-pre"></pre>
+            </div>
+            <div id="wiki-pane-json" class="hidden stack">
+              <div class="row" style="justify-content:flex-end;">
+                <button type="button" onclick="copyWikiSource('json')">Copy JSON</button>
+              </div>
+              <pre id="wiki-json-source" class="wiki-source-pre"></pre>
+            </div>
+          </section>
+
+          <section id="wiki-editor-card" class="card library-panel hidden" aria-labelledby="wiki-editor-heading">
+            <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+              <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;">
+                <h2 id="wiki-editor-heading">Edit wiki page</h2>
+                <span id="wiki-edit-slug-wrap" class="wiki-edit-slug-row">slug: <input id="wiki-edit-slug" type="text" placeholder="my-page" oninput="updateWikiDraftSlug(this.value)" /></span>
+              </div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;">
+                <button type="button" onclick="previewWikiDraft()">Preview</button>
+                <button type="button" class="primary" onclick="saveWikiDraft()">Save page</button>
+                <button type="button" onclick="closeWikiEditor()">Cancel</button>
+              </div>
+            </div>
+            <div id="wiki-visual-editor" class="wiki-article wiki-edit-article"></div>
+            <div class="wiki-edit-add-bar" aria-label="Add block">
+              <span class="small">Add block:</span>
+              <button type="button" onclick="addWikiDraftBlock('heading')">+ Heading</button>
+              <button type="button" onclick="addWikiDraftBlock('paragraph')">+ Paragraph</button>
+              <button type="button" onclick="addWikiDraftBlock('list')">+ List</button>
+              <button type="button" onclick="addWikiDraftBlock('code')">+ Code</button>
+              <button type="button" onclick="addWikiDraftBlock('quote')">+ Quote</button>
+              <button type="button" onclick="addWikiDraftBlock('callout')">+ Callout</button>
+              <button type="button" onclick="addWikiDraftBlock('table')">+ Table</button>
+              <button type="button" onclick="addWikiDraftBlock('link')">+ Link</button>
+              <button type="button" onclick="addWikiDraftBlock('divider')">+ Divider</button>
+            </div>
+            <details id="wiki-raw-json-drawer" class="wiki-edit-drawer">
+              <summary>Data &amp; raw JSON source</summary>
+              <p class="small">Everything is saved strictly as JSON. Reference values from <code>"data"</code> with <code>{{key}}</code> or <code>{{nested.key}}</code>, and link pages with <code>[[slug]]</code> or <code>[[slug|Label]]</code>.</p>
+              <textarea id="wiki-json-editor" class="mono" spellcheck="false" oninput="syncWikiDraftFromJson()"></textarea>
+            </details>
+            <p id="wiki-editor-error" class="small wiki-error" role="alert"></p>
+            <div id="wiki-preview-area" class="wiki-preview-split hidden">
+              <div class="card">
+                <div class="card-title"><span>HTML Preview</span></div>
+                <div id="wiki-preview-html"></div>
+              </div>
+              <div class="card">
+                <div class="card-title"><span>Markdown Preview</span></div>
+                <pre id="wiki-preview-markdown" class="wiki-source-pre"></pre>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div id="view-agents" class="stack hidden">

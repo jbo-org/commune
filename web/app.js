@@ -398,10 +398,16 @@ function switchSettingsSubtab(sub) {
 let requestedTicket = new URLSearchParams(location.search).get("ticket");
 
 function switchView(name) {
+  let wikiSlug = null;
+  if (typeof name === "string" && name.startsWith("wiki:")) {
+    wikiSlug = name.slice(5);
+    name = "wiki";
+  }
   if (name === "markdown") name = "files";
-  const views = ["chat", "tickets", "hierarchy", "rag", "agents", "files", "settings"];
+  const views = ["chat", "tickets", "hierarchy", "rag", "wiki", "agents", "files", "settings"];
   const activeView = views.includes(name) ? name : "chat";
-  if (location.hash !== "#" + activeView) history.replaceState(null, "", "#" + activeView);
+  const targetHash = activeView === "wiki" && wikiSlug ? "#wiki:" + wikiSlug : "#" + activeView;
+  if (location.hash !== targetHash) history.replaceState(null, "", targetHash);
   for (const v of views) {
     const elView = document.getElementById("view-" + v);
     const elTab = document.getElementById("tab-" + v);
@@ -420,6 +426,8 @@ function switchView(name) {
     fetchAndHydrateSettings();
   } else if (activeView === "files") {
     window.loadMarkdownLibrary?.();
+  } else if (activeView === "wiki" && typeof window.refreshCommuneWiki === "function") {
+    window.refreshCommuneWiki(wikiSlug);
   } else if (activeView === "tickets" && typeof window.refreshCommuneTickets === "function") {
     const refresh = window.refreshCommuneTickets();
     if (requestedTicket) {

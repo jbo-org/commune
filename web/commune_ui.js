@@ -2639,15 +2639,351 @@
     if (jsonPane) jsonPane.classList.toggle("hidden", wikiState.mode !== "json");
   }
 
+  function flattenWikiDataKeys(data, prefix = "", out = []) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return out;
+    for (const [k, v] of Object.entries(data)) {
+      const path = prefix ? prefix + "." + k : k;
+      if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+        flattenWikiDataKeys(v, path, out);
+      } else {
+        out.push({ key: path, value: v });
+      }
+    }
+    return out;
+  }
+
+  function resolveWikiVar(key, data) {
+    const clean = String(key || "").trim();
+    if (!clean) return { status: "invalid", reason: "empty variable name" };
+    if (!data || typeof data !== "object") return { status: "invalid", reason: "no data object" };
+    const parts = clean.split(".");
+    let cur = data;
+    for (const part of parts) {
+      if (!part) return { status: "invalid", reason: "invalid path" };
+      if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, part)) {
+        cur = cur[part];
+      } else {
+        return { status: "invalid", reason: "unknown key" };
+      }
+    }
+    if (cur === null || cur === undefined) return { status: "valid", value: "" };
+    if (typeof cur === "object") return { status: "valid", value: JSON.stringify(cur) };
+    return { status: "valid", value: String(cur) };
+  }
+
+  function formatWikiVarValue(val) {
+    const s = String(val ?? "");
+    return s.length > 42 ? s.slice(0, 39) + "…" : s;
+  }
+
+  function collectWikiStringsFromDraft(d) {
+    if (!d || typeof d !== "object") return [];
+    const out = [d.title || "", d.summary || ""];
+    for (const b of Array.isArray(d.blocks) ? d.blocks : []) {
+      if (!b || typeof b !== "object") continue;
+      if (b.text) out.push(b.text);
+      if (b.title) out.push(b.title);
+      if (b.code) out.push(b.code);
+      if (Array.isArray(b.items)) out.push(...b.items);
+      if (Array.isArray(b.headers)) out.push(...b.headers);
+      if (Array.isArray(b.rows)) {
+        for (const r of b.rows) if (Array.isArray(r)) out.push(...r);
+      }
+    }
+    return out;
+  }
+
+  function renderWikiVarDiagnostics() {
+    const bar = document.getElementById("wiki-var-diagnostics");
+    if (!bar || !wikiState.draft) return;
+    const data = wikiState.draft.data || {};
+    const found = new Map();
+    let partials = 0;
+    const reClosed = /\{\{([^{}]*)\}\}/g;
+    for (const str of collectWikiStringsFromDraft(wikiState.draft)) {
+      const s = String(str ?? "");
+      let m;
+      reClosed.lastIndex = 0;
+      while ((m = reClosed.exec(s)) !== null) {
+        const key = m[1].trim();
+        if (!found.has(key)) found.set(key, resolveWikiVar(key, data));
+      }
+      const stripped = s.replace(/\{\{[^{}]*\}\}/g, "");
+      if (stripped.includes("{{")) partials++;
+    }
+    if (!found.size && !partials) {
+      bar.innerHTML = "";
+      return;
+    }
+    let validCount = 0;
+    let invalidCount = 0;
+    const chips = [];
+    for (const [key, res] of found.entries()) {
+      if (res.status === "valid") {
+        validCount++;
+        chips.push(
+          '<span class="wiki-var-chip wiki-var-valid" title="Resolved value">' +
+          esc("{{" + key + "}}") +
+          '<span class="wiki-var-val">→ ' + esc(formatWikiVarValue(res.value)) + "</span></span>"
+        );
+      } else {
+        invalidCount++;
+        chips.push(
+          '<span class="wiki-var-chip wiki-var-invalid" title="' + esc(res.reason) + '">' +
+          esc("{{" + key + "}}") +
+          '<span class="wiki-var-err">✕ ' + esc(res.reason) + "</span></span>"
+        );
+      }
+    }
+    if (partials > 0) {
+      chips.push(
+        '<span class="wiki-var-chip wiki-var-partial">' +
+        partials + " unclosed {{…</span>"
+      );
+    }
+    const summary =
+      '<span class="small" style="color:var(--muted);margin-right:4px;">Vars: ' +
+      validCount + " valid" +
+      (invalidCount ? ' · <strong style="color:#fca5a5;">' + invalidCount + " error" + (invalidCount === 1 ? "" : "s") + "</strong>" : "") +
+      "</span>";
+    bar.innerHTML = summary + chips.join("");
+  }
+
+  function renderHighlightedWikiText(el, rawText) {
+    const text = rawText == null ? "" : String(rawText);
+    const data = wikiState.draft?.data || {};
+    if (!text.includes("{{")) {
+      el.textContent = text;
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    const re = /\{\{([^{}]*)\}\}|\{\{([a-zA-Z0-9_.-]*)$/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m[1] !== undefined) {
+        const key = m[1].trim();
+        const res = resolveWikiVar(key, data);
+        const chip = document.createElement("span");
+        chip.className = "wiki-var-chip " + (res.status === "valid" ? "wiki-var-valid" : "wiki-var-invalid");
+        chip.title = res.status === "valid" ? "= " + res.value : "Error: " + res.reason;
+        chip.textContent = "{{" + key + "}}";
+        const badge = document.createElement("span");
+        badge.className = res.status === "valid" ? "wiki-var-val" : "wiki-var-err";
+        badge.textContent = res.status === "valid" ? "→ " + formatWikiVarValue(res.value) : "✕ " + res.reason;
+        chip.appendChild(badge);
+        frag.appendChild(chip);
+      } else {
+        const chip = document.createElement("span");
+        chip.className = "wiki-var-chip wiki-var-partial";
+        chip.textContent = m[0];
+        frag.appendChild(chip);
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    el.innerHTML = "";
+    el.appendChild(frag);
+  }
+
+  // Autocomplete controller for partial {{var tokens inside editable fields
+  const wikiAcState = {
+    el: null,
+    onChange: null,
+    items: [],
+    activeIndex: 0,
+    query: "",
+    openOffset: -1,
+    cursorOffset: -1,
+  };
+
+  function getAcPopup() {
+    return document.getElementById("wiki-var-autocomplete");
+  }
+
+  function hideWikiAutocomplete() {
+    const popup = getAcPopup();
+    if (popup) popup.classList.add("hidden");
+    wikiAcState.el = null;
+    wikiAcState.items = [];
+    wikiAcState.activeIndex = 0;
+  }
+
+  function getCaretOffsetInEl(el) {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return -1;
+    const range = sel.getRangeAt(0);
+    if (!el.contains(range.endContainer)) return -1;
+    const pre = range.cloneRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(range.endContainer, range.endOffset);
+    return pre.toString().length;
+  }
+
+  function setCaretOffsetInEl(el, offset) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    let remaining = Math.max(0, offset);
+    let node;
+    while ((node = walker.nextNode())) {
+      const len = node.textContent.length;
+      if (remaining <= len) {
+        const r = document.createRange();
+        r.setStart(node, remaining);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        return;
+      }
+      remaining -= len;
+    }
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+
+  function acceptWikiAutocomplete(index) {
+    const el = wikiAcState.el;
+    const item = wikiAcState.items[index];
+    if (!el || !item) return;
+    const raw = el.innerText.replace(/\r\n/g, "\n");
+    const before = raw.slice(0, wikiAcState.openOffset);
+    let after = raw.slice(wikiAcState.cursorOffset);
+    // Avoid duplicating closing braces if already present
+    if (after.startsWith("}}")) after = after.slice(2);
+    const insertion = "{{" + item.key + "}}";
+    const next = before + insertion + after;
+    el.textContent = next;
+    setCaretOffsetInEl(el, before.length + insertion.length);
+    if (typeof wikiAcState.onChange === "function") wikiAcState.onChange(next);
+    syncJsonTextareaFromDraft();
+    renderWikiVarDiagnostics();
+    hideWikiAutocomplete();
+  }
+
+  function renderWikiAutocompletePopup(anchorEl) {
+    const popup = getAcPopup();
+    if (!popup || !wikiAcState.items.length) {
+      hideWikiAutocomplete();
+      return;
+    }
+    popup.innerHTML = "";
+    wikiAcState.items.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wiki-var-ac-item" + (idx === wikiAcState.activeIndex ? " active" : "");
+      btn.setAttribute("role", "option");
+      const kSpan = document.createElement("span");
+      kSpan.textContent = item.key;
+      const vSpan = document.createElement("span");
+      vSpan.className = "wiki-var-ac-val";
+      vSpan.textContent = formatWikiVarValue(item.value);
+      btn.appendChild(kSpan);
+      btn.appendChild(vSpan);
+      btn.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        acceptWikiAutocomplete(idx);
+      });
+      popup.appendChild(btn);
+    });
+    const rect = anchorEl.getBoundingClientRect();
+    popup.style.left = Math.min(rect.left, window.innerWidth - 280) + "px";
+    popup.style.top = Math.min(rect.bottom + 4, window.innerHeight - 230) + "px";
+    popup.classList.remove("hidden");
+  }
+
+  function updateWikiAutocomplete(el, onChange) {
+    const cursor = getCaretOffsetInEl(el);
+    if (cursor < 2) {
+      hideWikiAutocomplete();
+      return;
+    }
+    const raw = el.innerText.replace(/\r\n/g, "\n");
+    const prefix = raw.slice(0, cursor);
+    const openIdx = prefix.lastIndexOf("{{");
+    if (openIdx < 0 || prefix.slice(openIdx + 2).includes("}}")) {
+      hideWikiAutocomplete();
+      return;
+    }
+    const query = prefix.slice(openIdx + 2).trim().toLowerCase();
+    const allKeys = flattenWikiDataKeys(wikiState.draft?.data || {});
+    const matches = allKeys.filter((k) => !query || k.key.toLowerCase().includes(query)).slice(0, 12);
+    if (!matches.length) {
+      hideWikiAutocomplete();
+      return;
+    }
+    wikiAcState.el = el;
+    wikiAcState.onChange = onChange;
+    wikiAcState.items = matches;
+    wikiAcState.activeIndex = 0;
+    wikiAcState.query = query;
+    wikiAcState.openOffset = openIdx;
+    wikiAcState.cursorOffset = cursor;
+    renderWikiAutocompletePopup(el);
+  }
+
   function makeEditableEl(tag, text, className, onChange) {
     const el = document.createElement(tag);
     if (className) el.className = className;
     el.contentEditable = "true";
     el.spellcheck = true;
-    el.textContent = text == null ? "" : String(text);
+    let rawValue = text == null ? "" : String(text);
+    renderHighlightedWikiText(el, rawValue);
+    el.addEventListener("focus", () => {
+      el.textContent = rawValue;
+      updateWikiAutocomplete(el, (v) => {
+        rawValue = v;
+        onChange(v);
+      });
+    });
     el.addEventListener("input", () => {
-      onChange(el.innerText.replace(/\r\n/g, "\n"));
+      rawValue = el.innerText.replace(/\r\n/g, "\n");
+      onChange(rawValue);
       syncJsonTextareaFromDraft();
+      renderWikiVarDiagnostics();
+      updateWikiAutocomplete(el, (v) => {
+        rawValue = v;
+        onChange(v);
+      });
+    });
+    el.addEventListener("keyup", (ev) => {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) {
+        updateWikiAutocomplete(el, (v) => {
+          rawValue = v;
+          onChange(v);
+        });
+      }
+    });
+    el.addEventListener("keydown", (ev) => {
+      const popup = getAcPopup();
+      const acOpen = popup && !popup.classList.contains("hidden") && wikiAcState.el === el;
+      if (!acOpen) return;
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        wikiAcState.activeIndex = (wikiAcState.activeIndex + 1) % wikiAcState.items.length;
+        renderWikiAutocompletePopup(el);
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        wikiAcState.activeIndex = (wikiAcState.activeIndex - 1 + wikiAcState.items.length) % wikiAcState.items.length;
+        renderWikiAutocompletePopup(el);
+      } else if (ev.key === "Enter" || ev.key === "Tab") {
+        ev.preventDefault();
+        acceptWikiAutocomplete(wikiAcState.activeIndex);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        hideWikiAutocomplete();
+      }
+    });
+    el.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (wikiAcState.el === el) hideWikiAutocomplete();
+      }, 120);
+      renderHighlightedWikiText(el, rawValue);
     });
     return el;
   }
@@ -2746,6 +3082,7 @@
       wikiState.draft.blocks.splice(idx, 1);
       syncJsonTextareaFromDraft();
       renderWikiVisualEditor();
+      renderWikiVarDiagnostics();
     });
     tools.appendChild(delBtn);
 
@@ -3007,6 +3344,7 @@
       const slugInput = document.getElementById("wiki-edit-slug");
       if (slugInput) slugInput.value = parsed.slug || "";
       renderWikiVisualEditor();
+      renderWikiVarDiagnostics();
       if (errEl) errEl.textContent = "";
     } catch (err) {
       if (errEl) errEl.textContent = "Invalid JSON: " + err.message;
@@ -3071,8 +3409,7 @@
   };
 
   function showWikiEditor(isNew, pageObj, expectedRev) {
-    const readerCard = document.getElementById("wiki-reader-card");
-    const card = document.getElementById("wiki-editor-card");
+    const modal = document.getElementById("wiki-editor-modal");
     const heading = document.getElementById("wiki-editor-heading");
     const slugInput = document.getElementById("wiki-edit-slug");
     const errEl = document.getElementById("wiki-editor-error");
@@ -3088,12 +3425,10 @@
     if (errEl) errEl.textContent = "";
     if (preview) preview.classList.add("hidden");
     renderWikiVisualEditor();
+    renderWikiVarDiagnostics();
     syncJsonTextareaFromDraft();
-    if (readerCard) readerCard.classList.add("hidden");
-    if (card) {
-      card.classList.remove("hidden");
-      card.scrollIntoView({ block: "nearest" });
-    }
+    hideWikiAutocomplete();
+    if (modal) modal.classList.remove("hidden");
   }
 
   window.openWikiEditorNew = function openWikiEditorNew() {
@@ -3115,11 +3450,24 @@
   };
 
   window.closeWikiEditor = function closeWikiEditor() {
-    const card = document.getElementById("wiki-editor-card");
-    const readerCard = document.getElementById("wiki-reader-card");
-    if (card) card.classList.add("hidden");
-    if (readerCard) readerCard.classList.remove("hidden");
+    hideWikiAutocomplete();
+    const modal = document.getElementById("wiki-editor-modal");
+    if (modal) modal.classList.add("hidden");
   };
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    const modal = document.getElementById("wiki-editor-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    const popup = getAcPopup();
+    if (popup && !popup.classList.contains("hidden")) {
+      ev.preventDefault();
+      hideWikiAutocomplete();
+      return;
+    }
+    ev.preventDefault();
+    window.closeWikiEditor();
+  });
 
   function getWikiDraftPayload() {
     if (wikiState.draft && typeof wikiState.draft === "object") return wikiState.draft;

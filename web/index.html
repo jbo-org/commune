@@ -908,6 +908,26 @@
   .wiki-edit-table-actions button { padding: 2px 7px; font-size: 0.74rem; }
   .wiki-edit-drawer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .wiki-edit-drawer > summary { cursor: pointer; font-size: 0.84rem; color: var(--muted); user-select: none; }
+  /* Wiki editor modal */
+  .wiki-modal-backdrop { position: fixed; inset: 0; z-index: 900; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .wiki-modal-backdrop.hidden { display: none; }
+  .wiki-modal-card { width: min(980px, 100%); max-height: min(90vh, 920px); overflow: auto; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); border: 1px solid rgba(56, 189, 248, 0.3); }
+  .wiki-modal-header { position: sticky; top: -14px; z-index: 12; background: var(--panel); margin: -14px -14px 0; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  /* Variable highlighting, diagnostics, and autocomplete */
+  .wiki-var-diagnostics { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); font-size: 0.76rem; }
+  .wiki-var-diagnostics:empty { display: none; }
+  .wiki-var-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 6px; border-radius: 5px; font-family: var(--mono); font-size: 0.86em; vertical-align: baseline; line-height: 1.35; }
+  .wiki-var-valid { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+  .wiki-var-invalid { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.55); color: #fca5a5; text-decoration: wavy underline rgba(248, 113, 113, 0.8); }
+  .wiki-var-partial { background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.45); color: #fde68a; }
+  .wiki-var-val { color: #a7f3d0; opacity: 0.9; font-size: 0.85em; }
+  .wiki-var-err { color: #fecaca; font-size: 0.85em; }
+  .wiki-field-var-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; font-size: 0.72rem; }
+  .wiki-var-autocomplete { position: fixed; z-index: 950; min-width: 240px; max-width: 380px; max-height: 220px; overflow: auto; background: var(--panel); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); padding: 4px; }
+  .wiki-var-autocomplete.hidden { display: none; }
+  .wiki-var-ac-item { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; font: 0.78rem var(--mono); cursor: pointer; }
+  .wiki-var-ac-item:hover, .wiki-var-ac-item.active { background: rgba(56, 189, 248, 0.18); color: #e0f2fe; }
+  .wiki-var-ac-val { color: #6ee7b7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; font-size: 0.74rem; }
 </style>
 </head>
 <body class="auth-locked">
@@ -1390,18 +1410,20 @@
             </div>
           </section>
 
-          <section id="wiki-editor-card" class="card library-panel hidden" aria-labelledby="wiki-editor-heading">
-            <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+          <div id="wiki-editor-modal" class="wiki-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wiki-editor-heading" onclick="if(event.target===this)closeWikiEditor()">
+          <section id="wiki-editor-card" class="card library-panel wiki-modal-card">
+            <div class="card-title wiki-modal-header" style="flex-wrap:wrap;gap:8px;">
               <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;">
                 <h2 id="wiki-editor-heading">Edit wiki page</h2>
                 <span id="wiki-edit-slug-wrap" class="wiki-edit-slug-row">slug: <input id="wiki-edit-slug" type="text" placeholder="my-page" oninput="updateWikiDraftSlug(this.value)" /></span>
               </div>
               <div class="row" style="gap:8px;flex-wrap:wrap;">
                 <button type="button" onclick="previewWikiDraft()">Preview</button>
-                <button type="button" class="primary" onclick="saveWikiDraft()">Save page</button>
+                <button id="wiki-save-btn" type="button" class="primary" onclick="saveWikiDraft()">Save page</button>
                 <button type="button" onclick="closeWikiEditor()">Cancel</button>
               </div>
             </div>
+            <div id="wiki-var-diagnostics" class="wiki-var-diagnostics" aria-live="polite"></div>
             <div id="wiki-visual-editor" class="wiki-article wiki-edit-article"></div>
             <div class="wiki-edit-add-bar" aria-label="Add block">
               <span class="small">Add block:</span>
@@ -1432,6 +1454,8 @@
               </div>
             </div>
           </section>
+          </div>
+          <div id="wiki-var-autocomplete" class="wiki-var-autocomplete hidden" role="listbox" aria-label="Wiki variable suggestions"></div>
         </div>
 
         <div id="view-agents" class="stack hidden">

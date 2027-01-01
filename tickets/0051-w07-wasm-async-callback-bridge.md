@@ -1,6 +1,6 @@
 # W-07: Async Callback / Promise Dispatch Bridge
 
-**Status:** IN_PROGRESS
+**Status:** COMPLETE
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-06

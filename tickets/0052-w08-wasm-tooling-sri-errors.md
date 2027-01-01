@@ -1,6 +1,6 @@
 # W-08: WASM Tooling, Source Maps, Error Surface & SRI
 
-**Status:** OPEN
+**Status:** COMPLETE
 **Priority:** MEDIUM
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-05, W-07

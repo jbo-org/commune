@@ -1,0 +1,26 @@
+# W-10: Same-origin HTTP/JSON API client wrapper for jbo_vm.wasm (packages/web/api.jbo).
+# Never sends external provider API keys from the browser.
+
+bartu_cuxna browser "".
+bartu_fancu browser jbo_fetch_start i32 ptr i32 ptr i32 ptr i32 -> void.
+
+cmene .wapi.
+
+fancu .request(req_id, method_ptr, method_len, url_ptr, url_len, body_ptr, body_len) namcu gasnu
+    jbo_fetch_start(req_id, method_ptr, method_len, url_ptr, url_len, body_ptr, body_len).
+    xruti req_id.
+fanmo fancu.
+
+fancu .is_http_ok(status) namcu gasnu
+    ganai status >= 200 && status < 300 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu .needs_auth(status) namcu gasnu
+    ganai status == 401 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

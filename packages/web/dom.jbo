@@ -1,0 +1,87 @@
+# W-09: Client-side DOM handle wrapper library for jbo_vm.wasm (packages/web/dom.jbo).
+# Uses the browser host import ABI defined in ../compiler/docs/wasm-abi.md.
+
+bartu_cuxna browser "".
+bartu_fancu browser jbo_dom_create ptr i32 -> i32.
+bartu_fancu browser jbo_dom_text ptr i32 -> i32.
+bartu_fancu browser jbo_dom_query ptr i32 -> i32.
+bartu_fancu browser jbo_dom_set_attr i32 ptr i32 ptr i32 -> void.
+bartu_fancu browser jbo_dom_remove_attr i32 ptr i32 -> void.
+bartu_fancu browser jbo_dom_set_text i32 ptr i32 -> void.
+bartu_fancu browser jbo_dom_set_html i32 ptr i32 -> void.
+bartu_fancu browser jbo_dom_class_toggle i32 ptr i32 i32 -> void.
+bartu_fancu browser jbo_dom_append i32 i32 -> void.
+bartu_fancu browser jbo_dom_remove i32 -> void.
+bartu_fancu browser jbo_dom_release i32 -> void.
+bartu_fancu browser jbo_dom_focus i32 -> void.
+bartu_fancu browser jbo_dom_scroll_into_view i32 -> void.
+bartu_fancu browser jbo_log ptr i32 -> void.
+
+cmene .wdom.
+
+fancu .create_el(tag_ptr, tag_len) namcu gasnu
+    xruti jbo_dom_create(tag_ptr, tag_len).
+fanmo fancu.
+
+fancu .create_text(txt_ptr, txt_len) namcu gasnu
+    xruti jbo_dom_text(txt_ptr, txt_len).
+fanmo fancu.
+
+fancu .query(sel_ptr, sel_len) namcu gasnu
+    xruti jbo_dom_query(sel_ptr, sel_len).
+fanmo fancu.
+
+fancu .set_attr(h, k_ptr, k_len, v_ptr, v_len) namcu gasnu
+    jbo_dom_set_attr(h, k_ptr, k_len, v_ptr, v_len).
+    xruti h.
+fanmo fancu.
+
+fancu .remove_attr(h, k_ptr, k_len) namcu gasnu
+    jbo_dom_remove_attr(h, k_ptr, k_len).
+    xruti h.
+fanmo fancu.
+
+fancu .set_text(h, v_ptr, v_len) namcu gasnu
+    jbo_dom_set_text(h, v_ptr, v_len).
+    xruti h.
+fanmo fancu.
+
+fancu .set_html(h, v_ptr, v_len) namcu gasnu
+    jbo_dom_set_html(h, v_ptr, v_len).
+    xruti h.
+fanmo fancu.
+
+fancu .class_toggle(h, c_ptr, c_len, on) namcu gasnu
+    jbo_dom_class_toggle(h, c_ptr, c_len, on).
+    xruti h.
+fanmo fancu.
+
+fancu .append(parent, child) namcu gasnu
+    jbo_dom_append(parent, child).
+    xruti parent.
+fanmo fancu.
+
+fancu .remove(h) namcu gasnu
+    jbo_dom_remove(h).
+    xruti 1.
+fanmo fancu.
+
+fancu .release(h) namcu gasnu
+    jbo_dom_release(h).
+    xruti 1.
+fanmo fancu.
+
+fancu .focus(h) namcu gasnu
+    jbo_dom_focus(h).
+    xruti h.
+fanmo fancu.
+
+fancu .scroll_into_view(h) namcu gasnu
+    jbo_dom_scroll_into_view(h).
+    xruti h.
+fanmo fancu.
+
+fancu .log(msg_ptr, msg_len) namcu gasnu
+    jbo_log(msg_ptr, msg_len).
+    xruti 1.
+fanmo fancu.

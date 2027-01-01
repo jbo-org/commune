@@ -1,6 +1,6 @@
 # W-11: State Store, `localStorage` Persistence & Hash Router
 
-**Status:** OPEN
+**Status:** IN_PROGRESS
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-09, W-10

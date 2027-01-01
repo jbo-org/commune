@@ -2967,6 +2967,21 @@
   function resolveWikiVar(key, data) {
     const clean = String(key || "").trim();
     if (!clean) return { status: "invalid", reason: "empty variable name" };
+    if (wikiReactiveStore && wikiState.draft && wikiState.draft.slug) {
+      wikiReactiveStore.setPage(wikiState.draft.slug, {
+        slug: wikiState.draft.slug,
+        namespaces: wikiState.draft.namespaces,
+        data: data || {},
+      });
+      const r = wikiReactiveStore.evaluate(wikiState.draft.slug, clean);
+      if (r.ok) {
+        const val = r.value === null || r.value === undefined ? ""
+          : typeof r.value === "object" ? JSON.stringify(r.value)
+          : String(r.value);
+        return { status: "valid", value: val };
+      }
+      return { status: "invalid", reason: r.error || "invalid reference" };
+    }
     if (!data || typeof data !== "object") return { status: "invalid", reason: "no data object" };
     const parts = clean.split(".");
     let cur = data;
@@ -3000,6 +3015,12 @@
       if (Array.isArray(b.headers)) out.push(...b.headers);
       if (Array.isArray(b.rows)) {
         for (const r of b.rows) if (Array.isArray(r)) out.push(...r);
+      }
+      if (Array.isArray(b.columns)) {
+        for (const c of b.columns) {
+          if (typeof c === "string") out.push(c);
+          else if (c && c.text) out.push(c.text);
+        }
       }
     }
     return out;

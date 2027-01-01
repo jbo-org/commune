@@ -789,8 +789,8 @@ ganai is_health == 0 gi
                             fanmo ganai.
                         fanmo ganai.
                     fanmo ganai.
-                    # Only respond in-process when id/agent/model/provider are present and host key exists
-                    ganai ag_ok10 == 1 && id_l10 > 0 && key_ok10 == 1 gi
+                    # Serve /api/status in pure JBO whether or not a host provider key is configured
+                    ganai id_l10 > 0 gi
                         out10 = ffi_alloc(4096).
                         seg10 = ffi_alloc(256).
                         ol10 = 0.
@@ -834,7 +834,10 @@ ganai is_health == 0 gi
                         ignored = memcpy(seg10, st_k, strlen(st_k)).
                         ol10 = ol10 + .cstr .copy_range(out10, ol10, seg10, 0, strlen(st_k)).
                         ol10 = ol10 + .cjson .write_escaped_string(out10, ol10, prv_b10, prv_l10).
-                        st_k = ", \"provider_ready\": true, \"usable\": true, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": 0, \"pending_proposals\": 0, \"rag_chunks\": ".
+                        st_k = ", \"provider_ready\": false, \"usable\": false, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": 0, \"pending_proposals\": 0, \"rag_chunks\": ".
+                        ganai key_ok10 == 1 && ag_ok10 == 1 gi
+                            st_k = ", \"provider_ready\": true, \"usable\": true, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": 0, \"pending_proposals\": 0, \"rag_chunks\": ".
+                        fanmo ganai.
                         ignored = memcpy(seg10, st_k, strlen(st_k)).
                         ol10 = ol10 + .cstr .copy_range(out10, ol10, seg10, 0, strlen(st_k)).
                         ol10 = ol10 + .cstr .write_uint(out10, ol10, rag_cnt10).

@@ -1,6 +1,6 @@
 # W-24: Build Pipeline Integration (`./build.sh` & `jbo build`)
 
-**Status:** OPEN
+**Status:** IN_PROGRESS
 **Priority:** MEDIUM
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-08, W-23

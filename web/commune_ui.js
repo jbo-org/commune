@@ -3271,6 +3271,68 @@
     renderWikiAutocompletePopup(el);
   }
 
+  let wikiDoneBtnEl = null;
+  let wikiActiveEditEl = null;
+
+  function ensureWikiDoneBtn() {
+    if (wikiDoneBtnEl) return wikiDoneBtnEl;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "wiki-edit-done-btn";
+    btn.className = "wiki-edit-done-btn hidden";
+    btn.textContent = "Done";
+    btn.title = "Finish editing this value";
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const target = wikiActiveEditEl;
+      hideWikiDoneBtn();
+      if (target) target.blur();
+    });
+    document.body.appendChild(btn);
+    wikiDoneBtnEl = btn;
+    return btn;
+  }
+
+  function positionWikiDoneBtn(el) {
+    const btn = ensureWikiDoneBtn();
+    if (!el || !el.isConnected) {
+      btn.classList.add("hidden");
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+      btn.classList.add("hidden");
+      return;
+    }
+    btn.classList.remove("hidden");
+    const bw = btn.offsetWidth || 48;
+    const left = Math.max(8, Math.min(window.innerWidth - bw - 8, r.right - bw));
+    const top = r.top >= 30 ? (r.top - 24) : (r.bottom + 4);
+    btn.style.left = left + "px";
+    btn.style.top = Math.max(6, Math.min(window.innerHeight - 28, top)) + "px";
+  }
+
+  function showWikiDoneBtn(el) {
+    wikiActiveEditEl = el;
+    positionWikiDoneBtn(el);
+  }
+
+  function hideWikiDoneBtn() {
+    wikiActiveEditEl = null;
+    if (wikiDoneBtnEl) wikiDoneBtnEl.classList.add("hidden");
+  }
+
+  window.addEventListener("scroll", () => {
+    if (wikiActiveEditEl) positionWikiDoneBtn(wikiActiveEditEl);
+  }, true);
+  window.addEventListener("resize", () => {
+    if (wikiActiveEditEl) positionWikiDoneBtn(wikiActiveEditEl);
+  });
+
   function makeEditableEl(tag, text, className, onChange) {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -3280,6 +3342,7 @@
     renderHighlightedWikiText(el, rawValue);
     el.addEventListener("focus", () => {
       el.textContent = rawValue;
+      showWikiDoneBtn(el);
       updateWikiAutocomplete(el, (v) => {
         rawValue = v;
         onChange(v);
@@ -3290,6 +3353,7 @@
       onChange(rawValue);
       syncJsonTextareaFromDraft();
       renderWikiVarDiagnostics();
+      positionWikiDoneBtn(el);
       updateWikiAutocomplete(el, (v) => {
         rawValue = v;
         onChange(v);
@@ -3327,6 +3391,7 @@
     el.addEventListener("blur", () => {
       setTimeout(() => {
         if (wikiAcState.el === el) hideWikiAutocomplete();
+        if (wikiActiveEditEl === el) hideWikiDoneBtn();
       }, 120);
       renderHighlightedWikiText(el, rawValue);
     });

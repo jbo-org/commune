@@ -853,6 +853,7 @@
   .wiki-page-item-title { font-size: 0.86rem; font-weight: 600; overflow-wrap: anywhere; }
   .wiki-page-item-meta { font-size: 0.74rem; color: var(--muted); overflow-wrap: anywhere; }
   .wiki-article { display: grid; gap: 10px; line-height: 1.6; color: var(--text); }
+  .wiki-article-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 16px; padding-bottom: 12px; border-bottom: 2px solid rgba(148, 163, 184, 0.35); }
   .wiki-article-header h1 { margin: 0; font-size: 1.55rem; }
   .wiki-article h2 { margin: 10px 0 2px; font-size: 1.25rem; }
   .wiki-article h3 { margin: 8px 0 2px; font-size: 1.08rem; }
@@ -873,11 +874,11 @@
   .wiki-table th, .wiki-table td { padding: 7px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
   .wiki-table th { background: var(--panel-2); font-weight: 700; }
   .wiki-link, .wiki-link-ext { color: #7dd3fc; text-decoration: underline; text-underline-offset: 2px; }
-  .wiki-divider { border: 0; border-top: 2px solid rgba(148, 163, 184, 0.35); margin: 14px 0; width: 100%; }
-  .wiki-edit-divider-wrap { position: relative; padding: 10px 4px; display: flex; align-items: center; gap: 8px; }
-  .wiki-edit-divider-wrap .wiki-divider { margin: 0; }
-  .wiki-edit-divider-label { font: 0.68rem var(--mono); color: var(--muted); opacity: 0; transition: opacity 0.12s ease; white-space: nowrap; }
-  .wiki-edit-block:hover .wiki-edit-divider-label, .wiki-edit-block:focus-within .wiki-edit-divider-label { opacity: 0.85; }
+  .wiki-divider { border: 0; border-top: 2px solid rgba(148, 163, 184, 0.65); margin: 14px 0; width: 100%; height: 0; }
+  .wiki-edit-divider-wrap { position: relative; padding: 10px 4px; display: flex; align-items: center; gap: 10px; width: 100%; }
+  .wiki-edit-divider-wrap .wiki-divider { margin: 0; flex: 1 1 auto; }
+  .wiki-edit-divider-label { font: 0.68rem var(--mono); color: #94a3b8; opacity: 0.55; transition: opacity 0.12s ease; white-space: nowrap; }
+  .wiki-edit-block:hover .wiki-edit-divider-label, .wiki-edit-block:focus-within .wiki-edit-divider-label { opacity: 1; }
   .wiki-source-pre { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; max-height: 62vh; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); }
   #wiki-json-editor { min-height: 16rem; font: 13px/1.5 var(--mono); tab-size: 2; }
   .wiki-error { color: #fca5a5; }
@@ -1737,7 +1738,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=0.0.8-r5"></script>
-  <script src="commune_ui.js?v=0.0.8-r5"></script>
+  <script src="app.js?v=0.0.8-r6"></script>
+  <script src="commune_ui.js?v=0.0.8-r6"></script>
 </body>
 </html>

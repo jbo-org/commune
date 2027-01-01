@@ -3891,34 +3891,12 @@ ganai is_health == 0 gi
                 fanmo cabna.
                 ffi_free(k34b).
                 ffi_free(k34a).
-                ganai has_fr34 == 0 && unsafe34 == 0 && tid_len34 > 0 gi
-                    tp34 = ffi_alloc(4096).
-                    repo34 = getenv("COMMUNE_REPO_ROOT").
-                    ganai repo34 != 0 gi
-                        tn34 = snprintf(tp34, 4096, "%s/tickets/", repo34).
-                        ganai tn34 > 0 && tn34 + tid_len34 < 4090 gi
-                            ignored = .cstr .copy_range(tp34, tn34, tid34, 0, tid_len34).
-                            ignored = .cstr .set_byte(tp34, tn34 + tid_len34, 0).
-                            ganai .cfs .exists(tp34) == 0 gi
-                                body34 = "{\"ok\": false, \"error\": \"Ticket not found\"}".
-                                hdr34 = ffi_alloc(256).
-                                seg34 = ffi_alloc(64).
-                                hp34a = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ".
-                                hl34 = strlen(hp34a).
-                                ignored = memcpy(hdr34, hp34a, hl34).
-                                hl34 = hl34 + .cstr .write_uint(hdr34, hl34, strlen(body34)).
-                                hp34b = "\r\nConnection: close\r\n\r\n".
-                                ignored = memcpy(seg34, hp34b, strlen(hp34b)).
-                                hl34 = hl34 + .cstr .copy_range(hdr34, hl34, seg34, 0, strlen(hp34b)).
-                                sh34 = send(peer, hdr34, hl34, nosignal).
-                                sb34 = send(peer, body34, strlen(body34), nosignal).
-                                ffi_free(seg34).
-                                ffi_free(hdr34).
-                                handled_s34 = 1.
-                            fanmo ganai.
-                        fanmo ganai.
-                    fanmo ganai.
-                    ffi_free(tp34).
+                ganai unsafe34 == 0 && tid_len34 > 0 gi
+                    handled_s34 = .cnative .handle_tickets_get(peer, tid34, tid_len34, workspace_path, nosignal).
+                fanmo ganai.
+                ganai handled_s34 == 0 && unsafe34 == 1 gi
+                    ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid ticket id\"}", nosignal).
+                    handled_s34 = 1.
                 fanmo ganai.
                 ffi_free(tid34).
             fanmo ganai.

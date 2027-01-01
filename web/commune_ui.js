@@ -3326,11 +3326,46 @@
     if (wikiDoneBtnEl) wikiDoneBtnEl.classList.add("hidden");
   }
 
+  function positionWikiAddBar() {
+    const bar = document.querySelector(".wiki-edit-add-bar");
+    const modal = document.getElementById("wiki-editor-modal");
+    if (!bar) return;
+    if (!modal || modal.classList.contains("hidden")) {
+      bar.classList.remove("is-floating");
+      bar.style.left = "";
+      bar.style.top = "";
+      return;
+    }
+    const target = document.querySelector("#wiki-visual-editor .wiki-column.is-active") ||
+      document.querySelector("#wiki-visual-editor .wiki-row-wrap.is-active");
+    if (!target || !target.isConnected) {
+      bar.classList.remove("is-floating");
+      bar.style.left = "";
+      bar.style.top = "";
+      return;
+    }
+    const r = target.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+      bar.classList.remove("is-floating");
+      return;
+    }
+    bar.classList.add("is-floating");
+    const bw = bar.offsetWidth || 520;
+    const bh = bar.offsetHeight || 40;
+    const left = Math.max(12, Math.min(window.innerWidth - bw - 12, r.left));
+    const above = r.top - bh - 10;
+    const top = above >= 12 ? above : Math.min(window.innerHeight - bh - 12, r.bottom + 10);
+    bar.style.left = left + "px";
+    bar.style.top = Math.max(12, top) + "px";
+  }
+
   window.addEventListener("scroll", () => {
     if (wikiActiveEditEl) positionWikiDoneBtn(wikiActiveEditEl);
+    positionWikiAddBar();
   }, true);
   window.addEventListener("resize", () => {
     if (wikiActiveEditEl) positionWikiDoneBtn(wikiActiveEditEl);
+    positionWikiAddBar();
   });
 
   function makeEditableEl(tag, text, className, onChange) {
@@ -3834,6 +3869,7 @@
             rowWrap.classList.add("is-active");
             root.querySelectorAll(".wiki-column").forEach(el => el.classList.remove("is-active"));
             cell.classList.add("is-active");
+            positionWikiAddBar();
           };
           const head = document.createElement("div");
           head.className = "wiki-column-head";
@@ -3914,6 +3950,7 @@
           body.addEventListener("focus", () => {
             wikiState.activeRowIdx = idx;
             wikiState.activeColIdx = ci;
+            positionWikiAddBar();
           });
           body.dataset.placeholder = "Column " + (ci + 1) + " (1/" + denom + ")";
           cell.appendChild(body);
@@ -3926,6 +3963,7 @@
       root.appendChild(wrap);
     });
     syncWikiAddBlockButtons();
+    requestAnimationFrame(positionWikiAddBar);
   }
 
   function hasWikiRowBlock() {

@@ -876,14 +876,17 @@
   .wiki-link, .wiki-link-ext { color: #7dd3fc; text-decoration: underline; text-underline-offset: 2px; }
   .wiki-divider { border: 0; border-top: 2px solid rgba(148, 163, 184, 0.65); margin: 14px 0; width: 100%; height: 0; }
   .wiki-columns { display: grid; gap: 12px; width: 100%; align-items: stretch; margin: 6px 0; }
-  .wiki-column { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: rgba(15, 23, 42, 0.35); display: flex; flex-direction: column; gap: 6px; }
+  .wiki-row-wrap { border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 10px; padding: 10px; background: rgba(15, 23, 42, 0.25); margin: 4px 0; }
+  .wiki-row-wrap.is-active { border-color: rgba(56, 189, 248, 0.65); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25); }
+  .wiki-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font: 0.7rem var(--mono); color: #7dd3fc; text-transform: uppercase; letter-spacing: 0.04em; }
+  .wiki-row-head button { padding: 2px 8px; font-size: 0.72rem; text-transform: none; letter-spacing: 0; }
+  .wiki-column { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: rgba(15, 23, 42, 0.45); display: flex; flex-direction: column; gap: 6px; }
   .wiki-column p { margin: 0; }
   .wiki-column-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 0.68rem var(--mono); color: var(--muted); }
   .wiki-column-del { padding: 0 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8rem; line-height: 1; }
   .wiki-column-del:hover { color: #fca5a5; }
   .wiki-column-body { min-height: 1.6em; outline: none; }
-  .wiki-columns-actions { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
-  .wiki-columns-actions button { padding: 2px 8px; font-size: 0.74rem; }
+  .wiki-edit-add-bar button:disabled { opacity: 0.4; cursor: not-allowed; }
   .wiki-edit-divider-wrap { position: relative; padding: 10px 4px; display: flex; align-items: center; gap: 10px; width: 100%; }
   .wiki-edit-divider-wrap .wiki-divider { margin: 0; flex: 1 1 auto; }
   .wiki-edit-divider-label { font: 0.68rem var(--mono); color: #94a3b8; opacity: 0.55; transition: opacity 0.12s ease; white-space: nowrap; }
@@ -1460,17 +1463,19 @@
             <div id="wiki-var-diagnostics" class="wiki-var-diagnostics" aria-live="polite"></div>
             <div id="wiki-visual-editor" class="wiki-article wiki-edit-article"></div>
             <div class="wiki-edit-add-bar" aria-label="Add block">
-              <span class="small">Add block:</span>
-              <button type="button" onclick="addWikiDraftBlock('heading')">+ Heading</button>
-              <button type="button" onclick="addWikiDraftBlock('paragraph')">+ Paragraph</button>
-              <button type="button" onclick="addWikiDraftBlock('list')">+ List</button>
-              <button type="button" onclick="addWikiDraftBlock('code')">+ Code</button>
-              <button type="button" onclick="addWikiDraftBlock('quote')">+ Quote</button>
-              <button type="button" onclick="addWikiDraftBlock('callout')">+ Callout</button>
-              <button type="button" onclick="addWikiDraftBlock('table')">+ Table</button>
-              <button type="button" onclick="addWikiDraftBlock('link')">+ Link</button>
-              <button type="button" onclick="addWikiDraftBlock('divider')" title="Insert horizontal rule line">+ Rule</button>
-              <button type="button" onclick="addWikiDraftBlock('columns')" title="Add a horizontal divider splitting a row into equal columns (adds 1 to the denominator)">+ Horizontal divider</button>
+              <span class="small">Add:</span>
+              <button type="button" onclick="addWikiDraftBlock('row')" title="Add a row container">+ Row</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('column')" title="Add a column inside the selected row (increases denominator)">+ Column</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('heading')">+ Heading</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('paragraph')">+ Paragraph</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('list')">+ List</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('code')">+ Code</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('quote')">+ Quote</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('callout')">+ Callout</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('table')">+ Table</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('link')">+ Link</button>
+              <button type="button" data-requires-row="1" onclick="addWikiDraftBlock('divider')" title="Insert horizontal rule line">+ Rule</button>
+              <span id="wiki-add-row-hint" class="small" style="color:var(--muted);"></span>
             </div>
             <details id="wiki-raw-json-drawer" class="wiki-edit-drawer">
               <summary>Data &amp; raw JSON source</summary>
@@ -1748,7 +1753,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=0.0.8-r7"></script>
-  <script src="commune_ui.js?v=0.0.8-r7"></script>
+  <script src="app.js?v=0.0.8-r8"></script>
+  <script src="commune_ui.js?v=0.0.8-r8"></script>
 </body>
 </html>

@@ -3681,9 +3681,34 @@
         wrap.appendChild(dWrap);
       } else if (block.type === "columns") {
         if (!Array.isArray(block.columns) || block.columns.length === 0) {
-          block.columns = [{ text: "" }, { text: "" }];
+          block.columns = [{ text: "" }];
         }
         const denom = block.columns.length;
+        const rowWrap = document.createElement("div");
+        rowWrap.className = "wiki-row-wrap" + (wikiState.activeRowIdx === idx ? " is-active" : "");
+        rowWrap.onclick = () => {
+          wikiState.activeRowIdx = idx;
+          root.querySelectorAll(".wiki-row-wrap").forEach(el => el.classList.remove("is-active"));
+          rowWrap.classList.add("is-active");
+        };
+        const rowHead = document.createElement("div");
+        rowHead.className = "wiki-row-head";
+        const rowLabel = document.createElement("span");
+        rowLabel.textContent = "Row · " + denom + (denom === 1 ? " column (1/1)" : " columns (1/" + denom + " each)");
+        rowHead.appendChild(rowLabel);
+        const addColBtn = document.createElement("button");
+        addColBtn.type = "button";
+        addColBtn.textContent = "+ Column (→ 1/" + (denom + 1) + ")";
+        addColBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          wikiState.activeRowIdx = idx;
+          block.columns.push({ text: "" });
+          syncJsonTextareaFromDraft();
+          renderWikiVisualEditor();
+        };
+        rowHead.appendChild(addColBtn);
+        rowWrap.appendChild(rowHead);
+
         const grid = document.createElement("div");
         grid.className = "wiki-columns";
         grid.style.gridTemplateColumns = "repeat(" + denom + ", minmax(0, 1fr))";
@@ -3695,7 +3720,7 @@
           const head = document.createElement("div");
           head.className = "wiki-column-head";
           const frac = document.createElement("span");
-          frac.textContent = (ci + 1) + "/" + denom;
+          frac.textContent = "col " + (ci + 1) + "/" + denom;
           head.appendChild(frac);
           if (denom > 1) {
             const delBtn = document.createElement("button");
@@ -3703,7 +3728,8 @@
             delBtn.className = "wiki-column-del";
             delBtn.textContent = "×";
             delBtn.title = "Remove column (reduces denominator)";
-            delBtn.onclick = () => {
+            delBtn.onclick = (ev) => {
+              ev.stopPropagation();
               block.columns.splice(ci, 1);
               syncJsonTextareaFromDraft();
               renderWikiVisualEditor();
@@ -3711,30 +3737,36 @@
             head.appendChild(delBtn);
           }
           cell.appendChild(head);
-          const body = makeEditable("div", textVal, (v) => {
+          const body = makeEditableEl("div", textVal, "wiki-column-body", (v) => {
             block.columns[ci].text = v;
-            syncJsonTextareaFromDraft();
-          }, { className: "wiki-column-body", placeholder: "Column " + (ci + 1) + " (1/" + denom + ")", multiline: true });
+          });
+          body.dataset.placeholder = "Column " + (ci + 1) + " (1/" + denom + ")";
           cell.appendChild(body);
           grid.appendChild(cell);
         });
-        wrap.appendChild(grid);
-        const actions = document.createElement("div");
-        actions.className = "wiki-columns-actions";
-        const addCol = document.createElement("button");
-        addCol.type = "button";
-        addCol.textContent = "+ Horizontal divider (→ 1/" + (denom + 1) + ")";
-        addCol.onclick = () => {
-          block.columns.push({ text: "" });
-          syncJsonTextareaFromDraft();
-          renderWikiVisualEditor();
-        };
-        actions.appendChild(addCol);
-        wrap.appendChild(actions);
+        rowWrap.appendChild(grid);
+        wrap.appendChild(rowWrap);
       }
 
       root.appendChild(wrap);
     });
+    syncWikiAddBlockButtons();
+  }
+
+  function hasWikiRowBlock() {
+    const blocks = wikiState.draft?.blocks;
+    return Array.isArray(blocks) && blocks.some(b => b && b.type === "columns");
+  }
+
+  function syncWikiAddBlockButtons() {
+    const hasRow = hasWikiRowBlock();
+    document.querySelectorAll('.wiki-edit-add-bar button[data-requires-row="1"]').forEach(btn => {
+      btn.disabled = !hasRow;
+    });
+    const hint = document.getElementById("wiki-add-row-hint");
+    if (hint) {
+      hint.textContent = hasRow ? "" : "Add a + Row first (all blocks require a row/column).";
+    }
   }
 
   window.updateWikiDraftSlug = function updateWikiDraftSlug(val) {
@@ -3745,6 +3777,42 @@
 
   window.addWikiDraftBlock = function addWikiDraftBlock(type) {
     if (!wikiState.draft) return;
+    if (!Array.isArray(wikiState.draft.blocks)) wikiState.draft.blocks = [];
+    if (type === "row") {
+      const idx = wikiState.draft.blocks.length;
+      wikiState.draft.blocks.push({ type: "columns", columns: [{ text: "" }] });
+      wikiState.activeRowIdx = idx;
+      syncJsonTextareaFromDraft();
+      renderWikiVisualEditor();
+      return;
+    }
+    // Every other block (including + Column) requires a row container.
+    let targetRowIdx = -1;
+    if (typeof wikiState.activeRowIdx === "number" &&
+        wikiState.draft.blocks[wikiState.activeRowIdx]?.type === "columns") {
+      targetRowIdx = wikiState.activeRowIdx;
+    } else {
+      for (let i = wikiState.draft.blocks.length - 1; i >= 0; i--) {
+        if (wikiState.draft.blocks[i]?.type === "columns") {
+          targetRowIdx = i;
+          break;
+        }
+      }
+    }
+    if (targetRowIdx < 0) {
+      const errEl = document.getElementById("wiki-editor-error");
+      if (errEl) errEl.textContent = "Add a Row first — all blocks require a row/column container.";
+      return;
+    }
+    if (type === "column" || type === "columns") {
+      const row = wikiState.draft.blocks[targetRowIdx];
+      if (!Array.isArray(row.columns)) row.columns = [{ text: "" }];
+      row.columns.push({ text: "" });
+      wikiState.activeRowIdx = targetRowIdx;
+      syncJsonTextareaFromDraft();
+      renderWikiVisualEditor();
+      return;
+    }
     const defaults = {
       heading: { type: "heading", level: 2, text: "New heading" },
       paragraph: { type: "paragraph", text: "Write something..." },
@@ -3755,21 +3823,9 @@
       table: { type: "table", headers: ["Column 1", "Column 2"], rows: [["", ""]] },
       link: { type: "link", label: "Link", url: "https://example.com" },
       divider: { type: "divider" },
-      columns: { type: "columns", columns: [{ text: "" }, { text: "" }] },
     };
     const next = defaults[type];
     if (!next) return;
-    if (!Array.isArray(wikiState.draft.blocks)) wikiState.draft.blocks = [];
-    if (type === "columns") {
-      const last = wikiState.draft.blocks[wikiState.draft.blocks.length - 1];
-      if (last && last.type === "columns") {
-        if (!Array.isArray(last.columns)) last.columns = [{ text: "" }];
-        last.columns.push({ text: "" });
-        syncJsonTextareaFromDraft();
-        renderWikiVisualEditor();
-        return;
-      }
-    }
     wikiState.draft.blocks.push(next);
     syncJsonTextareaFromDraft();
     renderWikiVisualEditor();

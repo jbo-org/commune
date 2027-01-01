@@ -3829,6 +3829,8 @@
           const body = makeEditableEl("div", textVal, "wiki-column-body", (v) => {
             block.columns[ci].text = v;
           });
+          body.dataset.rowIdx = String(idx);
+          body.dataset.colIdx = String(ci);
           body.addEventListener("focus", () => {
             wikiState.activeRowIdx = idx;
             wikiState.activeColIdx = ci;
@@ -3868,6 +3870,33 @@
     syncJsonTextareaFromDraft();
   };
 
+  function focusWikiColAndSelect(rowIdx, colIdx, startOff, endOff) {
+    requestAnimationFrame(() => {
+      const el = document.querySelector(
+        '.wiki-column-body[data-row-idx="' + rowIdx + '"][data-col-idx="' + colIdx + '"]'
+      );
+      if (!el) return;
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      el.focus();
+      if (typeof startOff === "number" && typeof endOff === "number" && endOff > startOff) {
+        const textNode = el.firstChild;
+        if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+          const maxLen = textNode.textContent.length;
+          const s = Math.max(0, Math.min(startOff, maxLen));
+          const e = Math.max(s, Math.min(endOff, maxLen));
+          const range = document.createRange();
+          range.setStart(textNode, s);
+          range.setEnd(textNode, e);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+      }
+    });
+  }
+
   window.addWikiDraftBlock = function addWikiDraftBlock(type) {
     if (!wikiState.draft) return;
     if (!Array.isArray(wikiState.draft.blocks)) wikiState.draft.blocks = [];
@@ -3875,8 +3904,10 @@
       const idx = wikiState.draft.blocks.length;
       wikiState.draft.blocks.push({ type: "columns", columns: [{ text: "" }] });
       wikiState.activeRowIdx = idx;
+      wikiState.activeColIdx = 0;
       syncJsonTextareaFromDraft();
       renderWikiVisualEditor();
+      focusWikiColAndSelect(idx, 0);
       return;
     }
     // Every other block (including + Column) requires a row container.
@@ -3900,10 +3931,13 @@
     if (type === "column" || type === "columns") {
       const row = wikiState.draft.blocks[targetRowIdx];
       if (!Array.isArray(row.columns)) row.columns = [{ text: "" }];
+      const newColIdx = row.columns.length;
       row.columns.push({ text: "" });
       wikiState.activeRowIdx = targetRowIdx;
+      wikiState.activeColIdx = newColIdx;
       syncJsonTextareaFromDraft();
       renderWikiVisualEditor();
+      focusWikiColAndSelect(targetRowIdx, newColIdx);
       return;
     }
     const snippets = {
@@ -3930,11 +3964,14 @@
     const col = typeof row.columns[colIdx] === "string"
       ? (row.columns[colIdx] = { text: row.columns[colIdx] })
       : row.columns[colIdx];
+    const startOff = col.text ? (col.text.length + 1) : 0;
     col.text = col.text ? (col.text + "\n" + snippet) : snippet;
+    const endOff = startOff + snippet.length;
     wikiState.activeRowIdx = targetRowIdx;
     wikiState.activeColIdx = colIdx;
     syncJsonTextareaFromDraft();
     renderWikiVisualEditor();
+    focusWikiColAndSelect(targetRowIdx, colIdx, startOff, endOff);
   };
 
   window.syncWikiDraftFromJson = function syncWikiDraftFromJson() {

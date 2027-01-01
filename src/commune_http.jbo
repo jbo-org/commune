@@ -4605,6 +4605,11 @@ ganai is_health == 0 gi
                 is_cfile43 = rl43 > 8 && .cstr .byte_at(rel43, 0) == 99 && .cstr .byte_at(rel43, 7) == 47.
                 cmp43 = ffi_alloc(32).
                 is_w43 = 0.
+                is_sw43 = 0.
+                ignored = memcpy(cmp43, "switch_branch", 13).
+                ganai al43 == 13 && .cstr .buf_eq_range(act43, 0, cmp43, 0, 13) == 1 gi
+                    is_sw43 = 1.
+                fanmo ganai.
                 ignored = memcpy(cmp43, "write_file", 10).
                 ganai al43 == 10 && .cstr .buf_eq_range(act43, 0, cmp43, 0, 10) == 1 gi
                     is_w43 = 1.
@@ -4618,7 +4623,43 @@ ganai is_health == 0 gi
                     is_w43 = 1.
                 fanmo ganai.
                 ffi_free(cmp43).
-                ganai is_cfile43 == 1 && is_w43 == 1 && .cnative .is_safe_rel_path(rel43, rl43) == 1 gi
+                ganai is_sw43 == 1 gi
+                    ignored = .cnative .git_ensure_main(workspace_path).
+                    sw_act43 = ffi_alloc(128).
+                    sw_al43 = .cnative .json_str_field(bbuf43, 0, blen43, "actor", sw_act43).
+                    ganai sw_al43 <= 0 gi
+                        sw_al43 = .cwiki .append_lit(sw_act43, 0, 128, "user").
+                    fanmo ganai.
+                    sw_br43 = ffi_alloc(280).
+                    sw_bl43 = .cnative .json_str_field(bbuf43, 0, blen43, "branch", sw_br43).
+                    ganai sw_bl43 <= 0 gi
+                        ffi_free(sw_br43).
+                        ffi_free(sw_act43).
+                        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"branch is required\"}", nosignal).
+                        handled_s43 = 1.
+                    fanmo ganai.
+                    ganai handled_s43 == 0 && .cnative .git_branch_exists(workspace_path, sw_br43, sw_bl43) == 0 gi
+                        ffi_free(sw_br43).
+                        ffi_free(sw_act43).
+                        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"branch does not exist\"}", nosignal).
+                        handled_s43 = 1.
+                    fanmo ganai.
+                    ganai handled_s43 == 0 gi
+                        ignored = .cnative .write_actor_branch(workspace_path, sw_act43, sw_al43, sw_br43, sw_bl43).
+                        out43 = ffi_alloc(1024).
+                        ol43 = .cwiki .append_lit(out43, 0, 1024, "{\"ok\":true,\"actor\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, sw_act43, sw_al43).
+                        ol43 = .cwiki .append_lit(out43, ol43, 1024, ",\"branch\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, sw_br43, sw_bl43).
+                        ol43 = .cwiki .append_byte(out43, ol43, 1024, 125).
+                        ffi_free(sw_br43).
+                        ffi_free(sw_act43).
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out43, ol43, nosignal).
+                        ffi_free(out43).
+                        handled_s43 = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai handled_s43 == 0 && is_cfile43 == 1 && is_w43 == 1 && .cnative .is_safe_rel_path(rel43, rl43) == 1 gi
                     in_rel43 = ffi_alloc(600).
                     in_rl43 = .cstr .copy_range(in_rel43, 0, rel43, 8, rl43 - 8).
                     cnt43 = ffi_alloc(65536).
@@ -4631,17 +4672,40 @@ ganai is_health == 0 gi
                     ganai acl43 <= 0 gi
                         acl43 = .cwiki .append_lit(actor43, 0, 128, "user").
                     fanmo ganai.
+                    base_ov43 = ffi_alloc(280).
+                    bovl43 = .cnative .json_str_field(bbuf43, 0, blen43, "base_branch", base_ov43).
+                    ganai bovl43 < 0 gi
+                        bovl43 = 0.
+                    fanmo ganai.
                     verb43 = ffi_alloc(32).
                     vl43 = .cwiki .append_lit(verb43, 0, 32, "edit").
                     ganai al43 == 11 gi
                         vl43 = .cwiki .append_lit(verb43, 0, 32, "create").
                     fanmo ganai.
                     br43 = ffi_alloc(280).
-                    ms43 = .cnative .git_branch_commit_and_merge(workspace_path, actor43, acl43, verb43, vl43, in_rel43, in_rl43, in_rel43, in_rl43, cnt43, cl43, 0, br43, 280).
+                    base_out43 = ffi_alloc(280).
+                    asg_out43 = ffi_alloc(128).
+                    ms43 = .cnative .git_branch_commit_and_merge_ex(workspace_path, actor43, acl43, verb43, vl43, in_rel43, in_rl43, in_rel43, in_rl43, cnt43, cl43, 0, base_ov43, bovl43, br43, 280, base_out43, 280, asg_out43, 128).
+                    ffi_free(base_ov43).
                     ffi_free(verb43).
                     ffi_free(actor43).
                     ffi_free(cnt43).
-                    ganai ms43 == 1 && .cnative .is_debug_screens_on(workspace_path) == 0 gi
+                    ganai ms43 == 4 gi
+                        ffi_free(in_rel43).
+                        out43 = ffi_alloc(2048).
+                        ol43 = .cwiki .append_lit(out43, 0, 2048, "{\"ok\":false,\"error\":\"Refused to write file before branch change succeeded\",\"branch\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, br43, strlen(br43)).
+                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"base_branch\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, base_out43, strlen(base_out43)).
+                        ol43 = .cwiki .append_byte(out43, ol43, 2048, 125).
+                        ffi_free(asg_out43).
+                        ffi_free(base_out43).
+                        ffi_free(br43).
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 409 Conflict", out43, ol43, nosignal).
+                        ffi_free(out43).
+                        handled_s43 = 1.
+                    fanmo ganai.
+                    ganai handled_s43 == 0 && ms43 == 1 && .cnative .is_debug_screens_on(workspace_path) == 0 gi
                         abs43 = ffi_alloc(4200).
                         asl43 = .cwiki .append_slice(abs43, 0, 4200, workspace_path, 0, strlen(workspace_path)).
                         asl43 = .cwiki .append_byte(abs43, asl43, 4200, 47).
@@ -4655,30 +4719,38 @@ ganai is_health == 0 gi
                         fanmo ganai.
                         ffi_free(rb43).
                     fanmo ganai.
-                    ver43 = .cnative .git_file_version(workspace_path, in_rel43, in_rl43).
-                    ffi_free(in_rel43).
-                    out43 = ffi_alloc(2048).
-                    ol43 = .cwiki .append_lit(out43, 0, 2048, "{\"ok\":true,\"kind\":\"file\",\"revision\":").
-                    ol43 = .cwiki .append_uint(out43, ol43, 2048, ver43).
-                    ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"path\":").
-                    ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, rel43, rl43).
-                    ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"branch\":").
-                    ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, br43, strlen(br43)).
-                    ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"ticket_id\":").
-                    ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, br43, strlen(br43)).
-                    ganai ms43 == 1 gi
-                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"merge_status\":\"merged\"}").
+                    ganai handled_s43 == 0 gi
+                        ver43 = .cnative .git_file_version(workspace_path, in_rel43, in_rl43).
+                        ffi_free(in_rel43).
+                        out43 = ffi_alloc(2048).
+                        ol43 = .cwiki .append_lit(out43, 0, 2048, "{\"ok\":true,\"kind\":\"file\",\"revision\":").
+                        ol43 = .cwiki .append_uint(out43, ol43, 2048, ver43).
+                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"path\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, rel43, rl43).
+                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"branch\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, br43, strlen(br43)).
+                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"base_branch\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, base_out43, strlen(base_out43)).
+                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"assigned\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, asg_out43, strlen(asg_out43)).
+                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"ticket_id\":").
+                        ol43 = ol43 + .cjson .write_escaped_string(out43, ol43, br43, strlen(br43)).
+                        ganai ms43 == 1 gi
+                            ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"ticket_status\":\"COMPLETE\",\"merge_status\":\"merged\"}").
+                        fanmo ganai.
+                        ganai ms43 == 2 gi
+                            ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"ticket_status\":\"NEEDS_INPUT\",\"merge_status\":\"conflict\"}").
+                        fanmo ganai.
+                        ganai ms43 == 3 gi
+                            ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"ticket_status\":\"OPEN\",\"merge_status\":\"needs-git-agent\"}").
+                        fanmo ganai.
+                        ffi_free(asg_out43).
+                        ffi_free(base_out43).
+                        ffi_free(br43).
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out43, ol43, nosignal).
+                        ffi_free(out43).
+                        handled_s43 = 1.
                     fanmo ganai.
-                    ganai ms43 == 2 gi
-                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"merge_status\":\"conflict\"}").
-                    fanmo ganai.
-                    ganai ms43 == 3 gi
-                        ol43 = .cwiki .append_lit(out43, ol43, 2048, ",\"merge_status\":\"needs-git-agent\"}").
-                    fanmo ganai.
-                    ffi_free(br43).
-                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out43, ol43, nosignal).
-                    ffi_free(out43).
-                    handled_s43 = 1.
                 fanmo ganai.
                 ffi_free(act43).
                 ffi_free(rel43).
@@ -4856,15 +4928,34 @@ ganai is_health == 0 gi
                 ignored = memcpy(seg48, p48b, bl48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).
                 ganai .cnative .is_debug_screens_on(workspace_path) == 1 gi
-                    p48d = "true}".
+                    p48d = "true,".
                     ignored = memcpy(seg48, p48d, 5).
                     ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, 5).
                 fanmo ganai.
                 ganai .cnative .is_debug_screens_on(workspace_path) == 0 gi
-                    p48d = "false}".
+                    p48d = "false,".
                     ignored = memcpy(seg48, p48d, 6).
                     ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, 6).
                 fanmo ganai.
+                p48ab = "\"actor_branches\":".
+                abl48 = strlen(p48ab).
+                ignored = memcpy(seg48, p48ab, abl48).
+                ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, abl48).
+                abp48 = ffi_alloc(4200).
+                abpl48 = .cwiki .append_slice(abp48, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+                abpl48 = .cwiki .append_lit(abp48, abpl48, 4200, "/data/actor_branches.json").
+                ignored = .cstr .set_byte(abp48, abpl48, 0).
+                abb48 = ffi_alloc(8192).
+                abfl48 = .cfs .read_all(abp48, abb48, 8191).
+                ffi_free(abp48).
+                ganai abfl48 > 1 && .cstr .byte_at(abb48, 0) == 123 gi
+                    ol48 = ol48 + .cstr .copy_range(out48, ol48, abb48, 0, abfl48).
+                fanmo ganai.
+                ganai abfl48 <= 1 || .cstr .byte_at(abb48, 0) != 123 gi
+                    ol48 = .cwiki .append_lit(out48, ol48, 200000, "{}").
+                fanmo ganai.
+                ffi_free(abb48).
+                ol48 = .cwiki .append_byte(out48, ol48, 200000, 125).
                 ffi_free(seg48).
                 ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out48, ol48, nosignal).
                 ffi_free(out48).

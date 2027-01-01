@@ -6142,8 +6142,151 @@ fancu .git_file_version(workspace_path, rel_b, rel_l) namcu gasnu
     xruti ver.
 fanmo fancu.
 
+# Read primary agent name from <workspace>/commune.json (agent.name), defaulting to "primary-agent".
+fancu .get_primary_agent_name(workspace_path, out_b, max_out) namcu gasnu
+    cfg_p = ffi_alloc(4200).
+    cl = .cwiki .append_slice(cfg_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cl = .cwiki .append_lit(cfg_p, cl, 4200, "/commune.json").
+    ignored = .cstr .set_byte(cfg_p, cl, 0).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    got = 0.
+    ganai cfg_l > 0 gi
+        agp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "agent").
+        ganai agp >= 0 && .cstr .byte_at(cfg_b, agp) == 123 gi
+            got = .cnative .json_str_field(cfg_b, agp, cfg_l, "name", out_b).
+        fanmo ganai.
+        ganai got <= 0 gi
+            got = .cnative .json_str_field(cfg_b, 0, cfg_l, "agent_name", out_b).
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfg_b).
+    ganai got <= 0 gi
+        got = .cwiki .append_lit(out_b, 0, max_out, "primary-agent").
+    fanmo ganai.
+    ganai got >= max_out gi
+        got = max_out - 1.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_b, got, 0).
+    xruti got.
+fanmo fancu.
+
+# Read the current Git branch of <workspace>/content/.git via rev-parse.
+fancu .git_head_branch(workspace_path, out_b, max_out) namcu gasnu
+    ignored = .cstr .set_byte(out_b, 0, 0).
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    tmp_p = ffi_alloc(4250).
+    tl = .cwiki .append_slice(tmp_p, 0, 4250, workspace_path, 0, strlen(workspace_path)).
+    tl = .cwiki .append_lit(tmp_p, tl, 4250, "/data/git-head.tmp").
+    ignored = .cstr .set_byte(tmp_p, tl, 0).
+    cmd = ffi_alloc(12000).
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' rev-parse --abbrev-ref HEAD > '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, tmp_p, 0, tl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' 2>/dev/null").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    rc = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    ganai rc != 0 gi
+        ignored = unlink(tmp_p).
+        ffi_free(tmp_p).
+        xruti 0.
+    fanmo ganai.
+    buf = ffi_alloc(300).
+    bl = .cfs .read_all(tmp_p, buf, 299).
+    ignored = unlink(tmp_p).
+    ffi_free(tmp_p).
+    hl = 0.
+    ganai bl > 0 gi
+        bs = .cstr .trim_start(buf, 0, bl).
+        be = .cstr .trim_end(buf, bs, bl).
+        hl = be - bs.
+        ganai hl >= max_out gi
+            hl = max_out - 1.
+        fanmo ganai.
+        ganai hl > 0 gi
+            ignored = .cstr .copy_range(out_b, 0, buf, bs, hl).
+            ignored = .cstr .set_byte(out_b, hl, 0).
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(buf).
+    xruti hl.
+fanmo fancu.
+
+# Read an actor's current branch from <workspace>/data/actor_branches.json (defaults to "main").
+fancu .read_actor_branch(workspace_path, actor_b, actor_l, out_b, max_out) namcu gasnu
+    a_s = ffi_alloc(64).
+    a_l = .cnative .slugify_name(actor_b, actor_l, a_s, 64).
+    ignored = .cstr .set_byte(a_s, a_l, 0).
+    bp = ffi_alloc(4200).
+    bpl = .cwiki .append_slice(bp, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    bpl = .cwiki .append_lit(bp, bpl, 4200, "/data/actor_branches.json").
+    ignored = .cstr .set_byte(bp, bpl, 0).
+    buf = ffi_alloc(16384).
+    fl = .cfs .read_all(bp, buf, 16383).
+    ffi_free(bp).
+    got = 0.
+    ganai fl > 0 gi
+        got = .cnative .json_str_field(buf, 0, fl, a_s, out_b).
+    fanmo ganai.
+    ffi_free(buf).
+    ffi_free(a_s).
+    ganai got > 0 && .cnative .git_branch_exists(workspace_path, out_b, got) == 1 gi
+        ganai got >= max_out gi
+            got = max_out - 1.
+        fanmo ganai.
+        ignored = .cstr .set_byte(out_b, got, 0).
+        xruti got.
+    fanmo ganai.
+    ml = .cwiki .append_lit(out_b, 0, max_out, "main").
+    ignored = .cstr .set_byte(out_b, ml, 0).
+    xruti ml.
+fanmo fancu.
+
+# Persist an actor's current branch into <workspace>/data/actor_branches.json.
+fancu .write_actor_branch(workspace_path, actor_b, actor_l, br_b, br_l) namcu gasnu
+    a_s = ffi_alloc(64).
+    a_l = .cnative .slugify_name(actor_b, actor_l, a_s, 64).
+    ignored = .cstr .set_byte(a_s, a_l, 0).
+    ddir = ffi_alloc(4200).
+    ddl = .cwiki .append_slice(ddir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    ddl = .cwiki .append_lit(ddir, ddl, 4200, "/data").
+    ignored = .cstr .set_byte(ddir, ddl, 0).
+    ignored = mkdir(ddir, 448).
+    ffi_free(ddir).
+
+    bp = ffi_alloc(4200).
+    bpl = .cwiki .append_slice(bp, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    bpl = .cwiki .append_lit(bp, bpl, 4200, "/data/actor_branches.json").
+    ignored = .cstr .set_byte(bp, bpl, 0).
+    orig = ffi_alloc(16384).
+    ol = .cfs .read_all(bp, orig, 16383).
+    ganai ol < 0 gi
+        ol = 0.
+    fanmo ganai.
+    vbuf = ffi_alloc(320).
+    vl = .cjson .write_escaped_string(vbuf, 0, br_b, br_l).
+    out = ffi_alloc(16384).
+    nout = .cnative .json_set_top_key(orig, ol, a_s, a_l, vbuf, vl, out, 16380).
+    ffi_free(vbuf).
+    ffi_free(orig).
+    ffi_free(a_s).
+    ganai nout > 0 gi
+        ignored = .cfs .write_all(bp, out, nout).
+    fanmo ganai.
+    ffi_free(out).
+    ffi_free(bp).
+    xruti 1.
+fanmo fancu.
+
 # Write an auto-merge ticket to <workspace>/tickets/<branch>.md.
-fancu .write_git_merge_ticket(workspace_path, br_b, br_l, status_lit, assigned_lit, detail_b, detail_l) namcu gasnu
+fancu .write_git_merge_ticket_ex(workspace_path, br_b, br_l, base_b, base_l, status_lit, assigned_b, assigned_l, detail_b, detail_l) namcu gasnu
     tdir = ffi_alloc(4200).
     tdl = .cwiki .append_slice(tdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
     tdl = .cwiki .append_lit(tdir, tdl, 4200, "/tickets").
@@ -6164,8 +6307,10 @@ fancu .write_git_merge_ticket(workspace_path, br_b, br_l, status_lit, assigned_l
     bl = .cwiki .append_lit(body, bl, 8192, "` into `main`\n\n**Status:** ").
     bl = .cwiki .append_lit(body, bl, 8192, status_lit).
     bl = .cwiki .append_lit(body, bl, 8192, "\n**Priority:** HIGH\n**Assigned:** ").
-    bl = .cwiki .append_lit(body, bl, 8192, assigned_lit).
-    bl = .cwiki .append_lit(body, bl, 8192, "\n**Branch:** `").
+    bl = .cwiki .append_slice(body, bl, 8192, assigned_b, 0, assigned_l).
+    bl = .cwiki .append_lit(body, bl, 8192, "\n**Started:** yes\n**Base branch:** `").
+    bl = .cwiki .append_slice(body, bl, 8192, base_b, 0, base_l).
+    bl = .cwiki .append_lit(body, bl, 8192, "`\n**Branch:** `").
     bl = .cwiki .append_slice(body, bl, 8192, br_b, 0, br_l).
     bl = .cwiki .append_lit(body, bl, 8192, "`\n\n## Details\n").
     bl = .cwiki .append_slice(body, bl, 8192, detail_b, 0, detail_l).
@@ -6216,9 +6361,24 @@ fanmo fancu.
 
 # Execute full branch-based write + auto-merge ticket workflow in <workspace>/content/.git.
 # rel_inside_content is relative to <workspace>/content/ (e.g. "wiki/home.json" or "notes/a.md").
-# Returns branch status code: 1 = merged, 2 = conflict, 3 = needs-git-agent.
-fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, rel_inside_b, rel_inside_l, cnt_b, cnt_l, is_delete, out_br, max_br) namcu gasnu
+# Returns branch status code:
+#   1 = merged (actor reset to main, branch deleted, ticket COMPLETE)
+#   2 = conflict (main clean, branch preserved, actor stays on branch, ticket NEEDS_INPUT)
+#   3 = needs-git-agent (branch preserved, actor stays on branch, ticket OPEN)
+#   4 = branch switch failed / HEAD remained main (NO file written)
+fancu .git_branch_commit_and_merge_ex(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, rel_inside_b, rel_inside_l, cnt_b, cnt_l, is_delete, base_ov_b, base_ov_l, out_br, max_br, out_base, max_base, out_assigned, max_assigned) namcu gasnu
     ignored = .cnative .git_ensure_main(workspace_path).
+
+    # Resolve base branch for this actor at request time
+    base_l = 0.
+    ganai base_ov_l > 0 && .cnative .git_branch_exists(workspace_path, base_ov_b, base_ov_l) == 1 gi
+        base_l = .cwiki .append_slice(out_base, 0, max_base, base_ov_b, 0, base_ov_l).
+        ignored = .cstr .set_byte(out_base, base_l, 0).
+    fanmo ganai.
+    ganai base_l <= 0 gi
+        base_l = .cnative .read_actor_branch(workspace_path, actor_b, actor_l, out_base, max_base).
+    fanmo ganai.
+
     br_l = .cnative .git_pick_branch_name(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, out_br, max_br).
 
     cdir = ffi_alloc(4200).
@@ -6226,17 +6386,42 @@ fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, ver
     cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
     ignored = .cstr .set_byte(cdir, cdl, 0).
 
-    # Checkout new branch off main
+    # Step 1: Checkout new branch based on the actor's current branch
     cmd = ffi_alloc(12000).
     cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
     cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
     cl = .cwiki .append_lit(cmd, cl, 12000, "' checkout -q -B '").
     cl = .cwiki .append_slice(cmd, cl, 12000, out_br, 0, br_l).
-    cl = .cwiki .append_lit(cmd, cl, 12000, "' main >/dev/null 2>&1").
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, out_base, 0, base_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' >/dev/null 2>&1").
     ignored = .cstr .set_byte(cmd, cl, 0).
-    ignored = system(cmd).
+    crc = system(cmd).
 
-    # Write or remove file on branch
+    # Step 2: STRICT verify HEAD switched to target branch and is NOT main BEFORE touching disk
+    head_b = ffi_alloc(300).
+    head_l = .cnative .git_head_branch(workspace_path, head_b, 299).
+    main_cmp = ffi_alloc(8).
+    ignored = memcpy(main_cmp, "main", 4).
+    on_target = 0.
+    ganai crc == 0 && head_l == br_l && .cstr .buf_eq_range(head_b, 0, out_br, 0, br_l) == 1 gi
+        on_target = 1.
+    fanmo ganai.
+    ganai head_l == 4 && .cstr .buf_eq_range(head_b, 0, main_cmp, 0, 4) == 1 gi
+        on_target = 0.
+    fanmo ganai.
+    ffi_free(main_cmp).
+    ffi_free(head_b).
+    ganai on_target == 0 gi
+        ffi_free(cmd).
+        ffi_free(cdir).
+        xruti 4.
+    fanmo ganai.
+
+    # Record actor's current branch as the newly checked-out branch
+    ignored = .cnative .write_actor_branch(workspace_path, actor_b, actor_l, out_br, br_l).
+
+    # Step 3: ONLY AFTER branch change succeeds, write or remove file on branch
     abs_f = ffi_alloc(4600).
     afl = .cwiki .append_slice(abs_f, 0, 4600, cdir, 0, cdl).
     afl = .cwiki .append_byte(abs_f, afl, 4600, 47).
@@ -6251,7 +6436,7 @@ fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, ver
     fanmo ganai.
     ffi_free(abs_f).
 
-    # Stage & commit on branch, then switch back to main so reads stay on main
+    # Stage & commit on branch, then switch back to main so default reads stay on main
     cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
     cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
     cl = .cwiki .append_lit(cmd, cl, 12000, "' add -A >/dev/null 2>&1 && git -C '").
@@ -6266,25 +6451,34 @@ fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, ver
     ignored = .cstr .set_byte(cmd, cl, 0).
     ignored = system(cmd).
 
-    # Check if an agent has git.merge permission
+    # Step 4: Resolve primary agent, create AND start merge ticket
+    asg_l = .cnative .get_primary_agent_name(workspace_path, out_assigned, max_assigned).
+    start_det = ffi_alloc(512).
+    sdl = .cwiki .append_lit(start_det, 0, 512, "Started by primary agent to attempt merge into `main`.\nFile: `content/").
+    sdl = .cwiki .append_slice(start_det, sdl, 512, rel_inside_b, 0, rel_inside_l).
+    sdl = .cwiki .append_byte(start_det, sdl, 512, 96).
+    ignored = .cnative .write_git_merge_ticket_ex(workspace_path, out_br, br_l, out_base, base_l, "IN_PROGRESS", out_assigned, asg_l, start_det, sdl).
+    ffi_free(start_det).
+
+    # Check if primary agent has git.merge permission
     can_merge = .cnative .has_git_merge_perm(workspace_path).
     ganai can_merge == 0 gi
         det = ffi_alloc(1024).
-        dl = .cwiki .append_lit(det, 0, 1024, "Branch is ready for merge into `main`. No local agent currently has `git.merge` permission.\nFile: `content/").
+        dl = .cwiki .append_lit(det, 0, 1024, "Branch is ready for merge into `main`. Primary agent needs `git.merge` permission to complete the merge.\nFile: `content/").
         dl = .cwiki .append_slice(det, dl, 1024, rel_inside_b, 0, rel_inside_l).
         dl = .cwiki .append_lit(det, dl, 1024, "`\nPreview via `GET /api/files?path=content/").
         dl = .cwiki .append_slice(det, dl, 1024, rel_inside_b, 0, rel_inside_l).
         dl = .cwiki .append_lit(det, dl, 1024, "&branch=").
         dl = .cwiki .append_slice(det, dl, 1024, out_br, 0, br_l).
         dl = .cwiki .append_byte(det, dl, 1024, 96).
-        ignored = .cnative .write_git_merge_ticket(workspace_path, out_br, br_l, "OPEN", "needs-git-agent", det, dl).
+        ignored = .cnative .write_git_merge_ticket_ex(workspace_path, out_br, br_l, out_base, base_l, "OPEN", out_assigned, asg_l, det, dl).
         ffi_free(det).
         ffi_free(cmd).
         ffi_free(cdir).
         xruti 3.
     fanmo ganai.
 
-    # Attempt clean --no-ff merge into main
+    # Step 5: Attempt clean --no-ff merge into main
     cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
     cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
     cl = .cwiki .append_lit(cmd, cl, 12000, "' merge --no-ff --no-edit '").
@@ -6293,7 +6487,7 @@ fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, ver
     ignored = .cstr .set_byte(cmd, cl, 0).
     mrc = system(cmd).
     ganai mrc == 0 gi
-        # Clean merge: delete feature branch ref
+        # Clean merge: delete feature branch ref and reset actor's current branch to main
         cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
         cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
         cl = .cwiki .append_lit(cmd, cl, 12000, "' branch -d '").
@@ -6301,18 +6495,22 @@ fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, ver
         cl = .cwiki .append_lit(cmd, cl, 12000, "' >/dev/null 2>&1").
         ignored = .cstr .set_byte(cmd, cl, 0).
         ignored = system(cmd).
+        mb = ffi_alloc(8).
+        ignored = memcpy(mb, "main", 4).
+        ignored = .cnative .write_actor_branch(workspace_path, actor_b, actor_l, mb, 4).
+        ffi_free(mb).
         det = ffi_alloc(512).
         dl = .cwiki .append_lit(det, 0, 512, "Clean `--no-ff` merge into `main` succeeded and feature branch was deleted.\nFile: `content/").
         dl = .cwiki .append_slice(det, dl, 512, rel_inside_b, 0, rel_inside_l).
         dl = .cwiki .append_byte(det, dl, 512, 96).
-        ignored = .cnative .write_git_merge_ticket(workspace_path, out_br, br_l, "COMPLETE", "git-agent", det, dl).
+        ignored = .cnative .write_git_merge_ticket_ex(workspace_path, out_br, br_l, out_base, base_l, "COMPLETE", out_assigned, asg_l, det, dl).
         ffi_free(det).
         ffi_free(cmd).
         ffi_free(cdir).
         xruti 1.
     fanmo ganai.
 
-    # Merge conflict: abort merge to keep main clean, keep feature branch, ask in ticket
+    # Merge conflict: abort merge to keep main clean, keep feature branch & actor branch, ask in ticket
     cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
     cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
     cl = .cwiki .append_lit(cmd, cl, 12000, "' merge --abort >/dev/null 2>&1").
@@ -6324,11 +6522,23 @@ fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, ver
     dl = .cwiki .append_lit(det, dl, 1024, "` on branch `").
     dl = .cwiki .append_slice(det, dl, 1024, out_br, 0, br_l).
     dl = .cwiki .append_lit(det, dl, 1024, "` be resolved?").
-    ignored = .cnative .write_git_merge_ticket(workspace_path, out_br, br_l, "NEEDS_INPUT", "git-agent", det, dl).
+    ignored = .cnative .write_git_merge_ticket_ex(workspace_path, out_br, br_l, out_base, base_l, "NEEDS_INPUT", out_assigned, asg_l, det, dl).
     ffi_free(det).
     ffi_free(cmd).
     ffi_free(cdir).
     xruti 2.
+fanmo fancu.
+
+# Convenience wrapper for callers that don't need base_branch / assigned out-buffers.
+fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, rel_inside_b, rel_inside_l, cnt_b, cnt_l, is_delete, out_br, max_br) namcu gasnu
+    empty_b = ffi_alloc(8).
+    out_base = ffi_alloc(280).
+    out_asg = ffi_alloc(128).
+    res = .cnative .git_branch_commit_and_merge_ex(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, rel_inside_b, rel_inside_l, cnt_b, cnt_l, is_delete, empty_b, 0, out_br, max_br, out_base, 280, out_asg, 128).
+    ffi_free(out_asg).
+    ffi_free(out_base).
+    ffi_free(empty_b).
+    xruti res.
 fanmo fancu.
 
 # Mirror a wiki page from wiki/pages/<slug>.json into content/wiki/<slug>.json via Git branch + ticket.

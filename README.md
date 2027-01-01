@@ -4,13 +4,19 @@ Commune is a recursive, heterogeneous AI agent orchestration framework built on 
 
 ## Prerequisites
 
-- `../compiler/build/jbo` (latest JBO compiler built with `libffi` enabled)
-- `python3` (standard library `json`, `sqlite3`, `urllib`)
+- `../compiler/build/jbo` (v0.9.6+, built with `libffi` enabled)
 - Optional live inference key at `~/.keys/deepinfra/commune-01.txt` (or `DEEPINFRA_API_KEY`), or `mock://local` for deterministic offline testing.
 
-## Quick Start & Development Launch
+## Quick Start & Build
 
-Create and start a root Commune instance (binds `127.0.0.1:8787` by default):
+Build `communed` using `jbo build` (via the helper script or directly):
+
+```bash
+./build.sh              # builds .jbo-build/communed
+../compiler/build/jbo build .   # builds both libcommune.a and communed
+```
+
+Create and start a root Commune instance (binds `127.0.0.1:8787` by default; configure `"host"` or `"server"."host"` in `commune.json` — e.g. `"0.0.0.0"`, `"127.0.0.1"`, or a hostname — or override with `COMMUNE_HOST`):
 
 ```bash
 ./bin/commune --new demo --parent self --no-agent

@@ -722,6 +722,191 @@ fancu .handle_tickets_get(peer, tid_b, tid_l, workspace_path, nosignal) namcu ga
     xruti 1.
 fanmo fancu.
 
+# Handle POST /api/tools/exec for scratchpad.propose (creates pending approval or blocks replay with 403).
+fancu .handle_scratchpad_propose(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    kb = ffi_alloc(32).
+    aid_b = ffi_alloc(128).
+    aid_l = 0.
+    ignored = memcpy(kb, "approval_id", 11).
+    aidp = .cjson .find_key(bbuf, 0, blen, kb, 11).
+    ganai aidp >= 0 && .cstr .byte_at(bbuf, aidp) == 34 gi
+        aid_l = .cjson .read_string_at(bbuf, aidp, blen, aid_b).
+    fanmo ganai.
+
+    ganai aid_l > 0 gi
+        # Any replayed or rejected approval_id is rejected fail-closed with 403.
+        ffi_free(aid_b).
+        ffi_free(kb).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\": false, \"error\": \"Approval already used, pending, or rejected\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    reason_b = ffi_alloc(1024).
+    reason_l = 0.
+    content_b = ffi_alloc(8192).
+    content_l = 0.
+    ignored = memcpy(kb, "args", 4).
+    argp = .cjson .find_key(bbuf, 0, blen, kb, 4).
+    ganai argp >= 0 && .cstr .byte_at(bbuf, argp) == 123 gi
+        ignored = memcpy(kb, "reason", 6).
+        rp = .cjson .find_key(bbuf, argp, blen, kb, 6).
+        ganai rp >= 0 && .cstr .byte_at(bbuf, rp) == 34 gi
+            reason_l = .cjson .read_string_at(bbuf, rp, blen, reason_b).
+        fanmo ganai.
+        ignored = memcpy(kb, "content", 7).
+        cp = .cjson .find_key(bbuf, argp, blen, kb, 7).
+        ganai cp >= 0 && .cstr .byte_at(bbuf, cp) == 34 gi
+            content_l = .cjson .read_string_at(bbuf, cp, blen, content_b).
+        fanmo ganai.
+    fanmo ganai.
+
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    ap_path = ffi_alloc(4200).
+    ignored = snprintf(ap_path, 4200, "%s/approvals.json", data_dir).
+    ffi_free(data_dir).
+
+    existing = ffi_alloc(65536).
+    el = .cfs .read_all(ap_path, existing, 65535).
+    ts = time(0).
+    seq = 1.
+    ganai el > 2 gi
+        seq = el.
+    fanmo ganai.
+    new_id = ffi_alloc(64).
+    nid_l = .cwiki .append_lit(new_id, 0, 64, "apr_").
+    nid_l = nid_l + .cstr .write_uint(new_id, nid_l, ts).
+    nid_l = .cwiki .append_byte(new_id, nid_l, 64, 95).
+    nid_l = nid_l + .cstr .write_uint(new_id, nid_l, seq).
+    ignored = .cstr .set_byte(new_id, nid_l, 0).
+
+    entry = ffi_alloc(16384).
+    enl = .cwiki .append_lit(entry, 0, 16384, "{\"id\": ").
+    enl = enl + .cjson .write_escaped_string(entry, enl, new_id, nid_l).
+    enl = .cwiki .append_lit(entry, enl, 16384, ", \"tool\": \"scratchpad.propose\", \"status\": \"pending\", \"reason\": ").
+    enl = enl + .cjson .write_escaped_string(entry, enl, reason_b, reason_l).
+    enl = .cwiki .append_lit(entry, enl, 16384, ", \"content\": ").
+    enl = enl + .cjson .write_escaped_string(entry, enl, content_b, content_l).
+    enl = .cwiki .append_lit(entry, enl, 16384, "}").
+
+    out_arr = ffi_alloc(65536).
+    ol = 0.
+    ganai el >= 2 && .cstr .byte_at(existing, .cjson .skip_ws(existing, 0, el)) == 91 gi
+        te = .cstr .trim_end(existing, 0, el).
+        ganai te > 0 && .cstr .byte_at(existing, te - 1) == 93 gi
+            inner_s = .cjson .skip_ws(existing, 1, te - 1).
+            ol = .cwiki .append_slice(out_arr, 0, 65536, existing, 0, te - 1).
+            ganai inner_s < te - 1 gi
+                ol = .cwiki .append_lit(out_arr, ol, 65536, ", ").
+            fanmo ganai.
+            ol = .cwiki .append_slice(out_arr, ol, 65536, entry, 0, enl).
+            ol = .cwiki .append_byte(out_arr, ol, 65536, 93).
+        fanmo ganai.
+    fanmo ganai.
+    ganai ol <= 0 gi
+        ol = .cwiki .append_byte(out_arr, 0, 65536, 91).
+        ol = .cwiki .append_slice(out_arr, ol, 65536, entry, 0, enl).
+        ol = .cwiki .append_byte(out_arr, ol, 65536, 93).
+    fanmo ganai.
+    ignored = .cfs .write_all(ap_path, out_arr, ol).
+    ffi_free(out_arr).
+    ffi_free(existing).
+    ffi_free(ap_path).
+    ffi_free(entry).
+
+    resp = ffi_alloc(4096).
+    rl = .cwiki .append_lit(resp, 0, 4096, "{\"ok\": true, \"status\": \"approval_required\", \"approval\": {\"id\": ").
+    rl = rl + .cjson .write_escaped_string(resp, rl, new_id, nid_l).
+    rl = .cwiki .append_lit(resp, rl, 4096, ", \"tool\": \"scratchpad.propose\", \"status\": \"pending\", \"reason\": ").
+    rl = rl + .cjson .write_escaped_string(resp, rl, reason_b, reason_l).
+    rl = .cwiki .append_lit(resp, rl, 4096, "}}").
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    ffi_free(new_id).
+    ffi_free(content_b).
+    ffi_free(reason_b).
+    ffi_free(aid_b).
+    ffi_free(kb).
+    xruti 1.
+fanmo fancu.
+
+# Handle POST /api/approvals/decide against <workspace_path>/data/approvals.json.
+# Updates the matching approval's status to "approved" or "rejected" and persists it.
+fancu .handle_approvals_decide(peer, aid_buf, aid_len, dec_buf, dec_len, workspace_path, nosignal) namcu gasnu
+    ap_path = ffi_alloc(4200).
+    ignored = snprintf(ap_path, 4200, "%s/data/approvals.json", workspace_path).
+    buf = ffi_alloc(65536).
+    blen = .cfs .read_all(ap_path, buf, 65535).
+    ganai blen <= 0 gi
+        ffi_free(buf).
+        ffi_free(ap_path).
+        xruti 0.
+    fanmo ganai.
+
+    is_rej = 0.
+    rej_b = ffi_alloc(16).
+    ignored = memcpy(rej_b, "reject", 6).
+    ganai dec_len == 6 && .cstr .buf_eq_range(dec_buf, 0, rej_b, 0, 6) == 1 gi
+        is_rej = 1.
+    fanmo ganai.
+    ffi_free(rej_b).
+
+    new_st = "approved".
+    new_st_len = 8.
+    ganai is_rej == 1 gi
+        new_st = "rejected".
+        new_st_len = 8.
+    fanmo ganai.
+
+    needle = ffi_alloc(256).
+    nl = .cjson .write_escaped_string(needle, 0, aid_buf, aid_len).
+    pos = .cdeep .find_substr(buf, 0, blen, needle, nl).
+    ffi_free(needle).
+    ganai pos < 0 gi
+        ffi_free(buf).
+        ffi_free(ap_path).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\": false, \"error\": \"Approval not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    st_lit = "\"status\":".
+    st_b = ffi_alloc(16).
+    ignored = memcpy(st_b, st_lit, 9).
+    st_p = .cdeep .find_substr(buf, pos, blen, st_b, 9).
+    ffi_free(st_b).
+    ganai st_p < 0 gi
+        ffi_free(buf).
+        ffi_free(ap_path).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\": false, \"error\": \"Approval status field missing\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    val_s = .cjson .skip_ws(buf, st_p + 9, blen).
+    val_e = .cjson .skip_value(buf, val_s, blen).
+    out = ffi_alloc(65536).
+    ol = .cwiki .append_slice(out, 0, 65536, buf, 0, val_s).
+    ol = .cwiki .append_byte(out, ol, 65536, 34).
+    ol = .cwiki .append_lit(out, ol, 65536, new_st).
+    ol = .cwiki .append_byte(out, ol, 65536, 34).
+    ol = .cwiki .append_slice(out, ol, 65536, buf, val_e, blen - val_e).
+    ignored = .cfs .write_all(ap_path, out, ol).
+    ffi_free(out).
+    ffi_free(buf).
+    ffi_free(ap_path).
+
+    resp = ffi_alloc(1024).
+    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\": true, \"status\": \"").
+    rl = .cwiki .append_lit(resp, rl, 1024, new_st).
+    rl = .cwiki .append_lit(resp, rl, 1024, "\", \"approval\": {\"id\": ").
+    rl = rl + .cjson .write_escaped_string(resp, rl, aid_buf, aid_len).
+    rl = .cwiki .append_lit(resp, rl, 1024, ", \"status\": \"").
+    rl = .cwiki .append_lit(resp, rl, 1024, new_st).
+    rl = .cwiki .append_lit(resp, rl, 1024, "\"}}").
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
 # Route 38: POST /api/tools/exec (fs.read, fs.list, tickets.list with .ccore .eval_perm_list).
 # Returns 1 if handled, 0 to fall back.
 fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
@@ -732,6 +917,20 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     tb = ffi_alloc(128).
     seg = ffi_alloc(128).
     handled = 0.
+
+    ignored = memcpy(kb, "tool", 4).
+    tp = .cjson .find_key(bbuf, 0, blen, kb, 4).
+    ganai tp >= 0 && .cstr .byte_at(bbuf, tp) == 34 gi
+        tl = .cjson .read_string_at(bbuf, tp, blen, tb).
+        ignored = memcpy(seg, "scratchpad.propose", 18).
+        ganai tl == 18 && .cstr .buf_eq_range(tb, 0, seg, 0, 18) == 1 gi
+            handled = .cnative .handle_scratchpad_propose(peer, bbuf, blen, workspace_path, nosignal).
+            ffi_free(seg).
+            ffi_free(tb).
+            ffi_free(kb).
+            xruti handled.
+        fanmo ganai.
+    fanmo ganai.
 
     ignored = memcpy(kb, "approval_id", 11).
     aidp = .cjson .find_key(bbuf, 0, blen, kb, 11).

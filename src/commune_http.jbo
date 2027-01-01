@@ -3173,6 +3173,9 @@ ganai is_health == 0 gi
                         ffi_free(out27).
                         handled_s27 = 1.
                     fanmo ganai.
+                    ganai is_empty27 == 0 && handled_s27 == 0 gi
+                        handled_s27 = .cnative .handle_approvals_decide(peer, aid27, aid_len27, dec27, dec_len27, workspace_path, nosignal).
+                    fanmo ganai.
                 fanmo ganai.
                 ffi_free(seg27).
                 ffi_free(dec27).

@@ -5852,8 +5852,358 @@ fancu .sync_content_file(workspace_path, rel_b, rel_l) namcu gasnu
     xruti 1.
 fanmo fancu.
 
-# Mirror a wiki page from wiki/pages/<slug>.json into content/wiki/<slug>.json and sync Git + Knowledge.
-fancu .mirror_wiki_to_content(workspace_path, slug_b, slug_l) namcu gasnu
+# Legacy placeholder removed — see .mirror_wiki_to_content_branch below.
+
+# Check agent.permissions for git.merge / git.* (explicit deny !git.merge wins).
+fancu .has_git_merge_perm(workspace_path) namcu gasnu
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    ganai cfg_l <= 0 gi
+        ffi_free(cfg_b).
+        xruti 0.
+    fanmo ganai.
+    agp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "agent").
+    ganai agp < 0 || .cstr .byte_at(cfg_b, agp) != 123 gi
+        ffi_free(cfg_b).
+        xruti 0.
+    fanmo ganai.
+    pmp = .cwiki .find_key_lit(cfg_b, agp, cfg_l, "permissions").
+    ganai pmp < 0 || .cstr .byte_at(cfg_b, pmp) != 91 gi
+        ffi_free(cfg_b).
+        xruti 0.
+    fanmo ganai.
+    pme = .cjson .skip_value(cfg_b, pmp, cfg_l).
+    cap_b = ffi_alloc(32).
+    cl = .cwiki .append_lit(cap_b, 0, 32, "git.merge").
+    tgt_b = ffi_alloc(8).
+    tl = .cwiki .append_lit(tgt_b, 0, 8, "*").
+    res = .ccore .eval_perm_list(cfg_b, pmp, pme, cap_b, cl, tgt_b, tl).
+    ffi_free(tgt_b).
+    ffi_free(cap_b).
+    ffi_free(cfg_b).
+    ganai res == 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Ensure <workspace>/content/.git exists on branch "main" with at least one commit.
+fancu .git_ensure_main(workspace_path) namcu gasnu
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    ignored = mkdir(cdir, 493).
+    cmd = ffi_alloc(20000).
+    cl = .cwiki .append_lit(cmd, 0, 20000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 20000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 20000, "' rev-parse --is-inside-work-tree >/dev/null 2>&1 || git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 20000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 20000, "' init -q -b main >/dev/null 2>&1 || git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 20000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 20000, "' init -q >/dev/null 2>&1; git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 20000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 20000, "' rev-parse --verify HEAD >/dev/null 2>&1 || (git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 20000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 20000, "' checkout -q -B main >/dev/null 2>&1 && git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 20000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 20000, "' -c user.name=Commune -c user.email=commune@local commit -q --allow-empty -m 'Initialize content repo' >/dev/null 2>&1)").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    xruti 1.
+fanmo fancu.
+
+# Returns 1 if git branch/ref exists in <workspace>/content/.git.
+fancu .git_branch_exists(workspace_path, br_b, br_l) namcu gasnu
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    cmd = ffi_alloc(8192).
+    cl = .cwiki .append_lit(cmd, 0, 8192, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 8192, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 8192, "' show-ref --verify --quiet 'refs/heads/").
+    cl = .cwiki .append_slice(cmd, cl, 8192, br_b, 0, br_l).
+    cl = .cwiki .append_lit(cmd, cl, 8192, "'").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    rc = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    ganai rc == 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Build unique branch name "<actor>-<verb>-<slug>" (appending -2, -3, ... on collision).
+fancu .git_pick_branch_name(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, out_b, max_out) namcu gasnu
+    a_s = ffi_alloc(64).
+    v_s = ffi_alloc(64).
+    s_s = ffi_alloc(128).
+    a_l = .cnative .slugify_name(actor_b, actor_l, a_s, 64).
+    v_l = .cnative .slugify_name(verb_b, verb_l, v_s, 64).
+    s_l = .cnative .slugify_name(slug_b, slug_l, s_s, 128).
+    base_b = ffi_alloc(280).
+    base_l = .cwiki .append_slice(base_b, 0, 280, a_s, 0, a_l).
+    base_l = .cwiki .append_byte(base_b, base_l, 280, 45).
+    base_l = .cwiki .append_slice(base_b, base_l, 280, v_s, 0, v_l).
+    base_l = .cwiki .append_byte(base_b, base_l, 280, 45).
+    base_l = .cwiki .append_slice(base_b, base_l, 280, s_s, 0, s_l).
+    ffi_free(s_s).
+    ffi_free(v_s).
+    ffi_free(a_s).
+
+    bl = .cwiki .append_slice(out_b, 0, max_out, base_b, 0, base_l).
+    ignored = .cstr .set_byte(out_b, bl, 0).
+    n = 2.
+    cabna .cnative .git_branch_exists(workspace_path, out_b, bl) == 1 && n < 1000 gasnu
+        bl = .cwiki .append_slice(out_b, 0, max_out, base_b, 0, base_l).
+        bl = .cwiki .append_byte(out_b, bl, max_out, 45).
+        bl = .cwiki .append_uint(out_b, bl, max_out, n).
+        ignored = .cstr .set_byte(out_b, bl, 0).
+        n = n + 1.
+    fanmo cabna.
+    ffi_free(base_b).
+    xruti bl.
+fanmo fancu.
+
+# Read file version count from git commit history on main for content/<rel>. Returns >= 1.
+fancu .git_file_version(workspace_path, rel_b, rel_l) namcu gasnu
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    tmp_p = ffi_alloc(4250).
+    tl = .cwiki .append_slice(tmp_p, 0, 4250, workspace_path, 0, strlen(workspace_path)).
+    tl = .cwiki .append_lit(tmp_p, tl, 4250, "/data/git-ver.tmp").
+    ignored = .cstr .set_byte(tmp_p, tl, 0).
+    cmd = ffi_alloc(12000).
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' rev-list --count main -- '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, rel_b, 0, rel_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' > '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, tmp_p, 0, tl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' 2>/dev/null || echo 0 > '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, tmp_p, 0, tl).
+    cl = .cwiki .append_byte(cmd, cl, 12000, 39).
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+
+    vb = ffi_alloc(64).
+    vl = .cfs .read_all(tmp_p, vb, 63).
+    ignored = unlink(tmp_p).
+    ffi_free(tmp_p).
+    ver = 1.
+    ganai vl > 0 gi
+        ve = .cstr .trim_end(vb, 0, vl).
+        pv = .cstr .parse_uint(vb, 0, ve).
+        ganai pv >= 1 gi
+            ver = pv.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(vb).
+    xruti ver.
+fanmo fancu.
+
+# Write an auto-merge ticket to <workspace>/tickets/<branch>.md.
+fancu .write_git_merge_ticket(workspace_path, br_b, br_l, status_lit, assigned_lit, detail_b, detail_l) namcu gasnu
+    tdir = ffi_alloc(4200).
+    tdl = .cwiki .append_slice(tdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    tdl = .cwiki .append_lit(tdir, tdl, 4200, "/tickets").
+    ignored = .cstr .set_byte(tdir, tdl, 0).
+    ignored = mkdir(tdir, 493).
+
+    tp = ffi_alloc(4600).
+    tpl = .cwiki .append_slice(tp, 0, 4600, tdir, 0, tdl).
+    tpl = .cwiki .append_byte(tp, tpl, 4600, 47).
+    tpl = .cwiki .append_slice(tp, tpl, 4600, br_b, 0, br_l).
+    tpl = .cwiki .append_lit(tp, tpl, 4600, ".md").
+    ignored = .cstr .set_byte(tp, tpl, 0).
+    ffi_free(tdir).
+
+    body = ffi_alloc(8192).
+    bl = .cwiki .append_lit(body, 0, 8192, "# Merge branch `").
+    bl = .cwiki .append_slice(body, bl, 8192, br_b, 0, br_l).
+    bl = .cwiki .append_lit(body, bl, 8192, "` into `main`\n\n**Status:** ").
+    bl = .cwiki .append_lit(body, bl, 8192, status_lit).
+    bl = .cwiki .append_lit(body, bl, 8192, "\n**Priority:** HIGH\n**Assigned:** ").
+    bl = .cwiki .append_lit(body, bl, 8192, assigned_lit).
+    bl = .cwiki .append_lit(body, bl, 8192, "\n**Branch:** `").
+    bl = .cwiki .append_slice(body, bl, 8192, br_b, 0, br_l).
+    bl = .cwiki .append_lit(body, bl, 8192, "`\n\n## Details\n").
+    bl = .cwiki .append_slice(body, bl, 8192, detail_b, 0, detail_l).
+    bl = .cwiki .append_byte(body, bl, 8192, 10).
+    ignored = .cfs .write_all(tp, body, bl).
+    ffi_free(body).
+    ffi_free(tp).
+    xruti 1.
+fanmo fancu.
+
+# Read a file from a specific git branch in <workspace>/content/.git via `git show <branch>:<rel>`.
+fancu .git_show_branch_file(workspace_path, br_b, br_l, rel_b, rel_l, out_buf, max_out) namcu gasnu
+    s_br = ffi_alloc(256).
+    s_bl = .cnative .slugify_name(br_b, br_l, s_br, 256).
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    tmp_p = ffi_alloc(4250).
+    tl = .cwiki .append_slice(tmp_p, 0, 4250, workspace_path, 0, strlen(workspace_path)).
+    tl = .cwiki .append_lit(tmp_p, tl, 4250, "/data/git-show.tmp").
+    ignored = .cstr .set_byte(tmp_p, tl, 0).
+    cmd = ffi_alloc(12000).
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' show '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, s_br, 0, s_bl).
+    cl = .cwiki .append_byte(cmd, cl, 12000, 58).
+    cl = .cwiki .append_slice(cmd, cl, 12000, rel_b, 0, rel_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' > '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, tmp_p, 0, tl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' 2>/dev/null").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    rc = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    ffi_free(s_br).
+    ganai rc != 0 gi
+        ignored = unlink(tmp_p).
+        ffi_free(tmp_p).
+        xruti -1.
+    fanmo ganai.
+    got = .cfs .read_all(tmp_p, out_buf, max_out).
+    ignored = unlink(tmp_p).
+    ffi_free(tmp_p).
+    xruti got.
+fanmo fancu.
+
+# Execute full branch-based write + auto-merge ticket workflow in <workspace>/content/.git.
+# rel_inside_content is relative to <workspace>/content/ (e.g. "wiki/home.json" or "notes/a.md").
+# Returns branch status code: 1 = merged, 2 = conflict, 3 = needs-git-agent.
+fancu .git_branch_commit_and_merge(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, rel_inside_b, rel_inside_l, cnt_b, cnt_l, is_delete, out_br, max_br) namcu gasnu
+    ignored = .cnative .git_ensure_main(workspace_path).
+    br_l = .cnative .git_pick_branch_name(workspace_path, actor_b, actor_l, verb_b, verb_l, slug_b, slug_l, out_br, max_br).
+
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+
+    # Checkout new branch off main
+    cmd = ffi_alloc(12000).
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' checkout -q -B '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, out_br, 0, br_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' main >/dev/null 2>&1").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+
+    # Write or remove file on branch
+    abs_f = ffi_alloc(4600).
+    afl = .cwiki .append_slice(abs_f, 0, 4600, cdir, 0, cdl).
+    afl = .cwiki .append_byte(abs_f, afl, 4600, 47).
+    afl = .cwiki .append_slice(abs_f, afl, 4600, rel_inside_b, 0, rel_inside_l).
+    ignored = .cstr .set_byte(abs_f, afl, 0).
+    ganai is_delete == 1 gi
+        ignored = unlink(abs_f).
+    fanmo ganai.
+    ganai is_delete == 0 gi
+        ignored = .cnative .ensure_dir_segments(abs_f, afl, 1).
+        ignored = .cfs .write_all(abs_f, cnt_b, cnt_l).
+    fanmo ganai.
+    ffi_free(abs_f).
+
+    # Stage & commit on branch, then switch back to main so reads stay on main
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' add -A >/dev/null 2>&1 && git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' -c user.name='").
+    cl = .cwiki .append_slice(cmd, cl, 12000, actor_b, 0, actor_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' -c user.email=commune@local commit -q -m '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, out_br, 0, br_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' >/dev/null 2>&1; git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' checkout -q main >/dev/null 2>&1").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+
+    # Check if an agent has git.merge permission
+    can_merge = .cnative .has_git_merge_perm(workspace_path).
+    ganai can_merge == 0 gi
+        det = ffi_alloc(1024).
+        dl = .cwiki .append_lit(det, 0, 1024, "Branch is ready for merge into `main`. No local agent currently has `git.merge` permission.\nFile: `content/").
+        dl = .cwiki .append_slice(det, dl, 1024, rel_inside_b, 0, rel_inside_l).
+        dl = .cwiki .append_lit(det, dl, 1024, "`\nPreview via `GET /api/files?path=content/").
+        dl = .cwiki .append_slice(det, dl, 1024, rel_inside_b, 0, rel_inside_l).
+        dl = .cwiki .append_lit(det, dl, 1024, "&branch=").
+        dl = .cwiki .append_slice(det, dl, 1024, out_br, 0, br_l).
+        dl = .cwiki .append_byte(det, dl, 1024, 96).
+        ignored = .cnative .write_git_merge_ticket(workspace_path, out_br, br_l, "OPEN", "needs-git-agent", det, dl).
+        ffi_free(det).
+        ffi_free(cmd).
+        ffi_free(cdir).
+        xruti 3.
+    fanmo ganai.
+
+    # Attempt clean --no-ff merge into main
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' merge --no-ff --no-edit '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, out_br, 0, br_l).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' >/dev/null 2>&1").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    mrc = system(cmd).
+    ganai mrc == 0 gi
+        # Clean merge: delete feature branch ref
+        cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+        cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+        cl = .cwiki .append_lit(cmd, cl, 12000, "' branch -d '").
+        cl = .cwiki .append_slice(cmd, cl, 12000, out_br, 0, br_l).
+        cl = .cwiki .append_lit(cmd, cl, 12000, "' >/dev/null 2>&1").
+        ignored = .cstr .set_byte(cmd, cl, 0).
+        ignored = system(cmd).
+        det = ffi_alloc(512).
+        dl = .cwiki .append_lit(det, 0, 512, "Clean `--no-ff` merge into `main` succeeded and feature branch was deleted.\nFile: `content/").
+        dl = .cwiki .append_slice(det, dl, 512, rel_inside_b, 0, rel_inside_l).
+        dl = .cwiki .append_byte(det, dl, 512, 96).
+        ignored = .cnative .write_git_merge_ticket(workspace_path, out_br, br_l, "COMPLETE", "git-agent", det, dl).
+        ffi_free(det).
+        ffi_free(cmd).
+        ffi_free(cdir).
+        xruti 1.
+    fanmo ganai.
+
+    # Merge conflict: abort merge to keep main clean, keep feature branch, ask in ticket
+    cl = .cwiki .append_lit(cmd, 0, 12000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 12000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 12000, "' merge --abort >/dev/null 2>&1").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+    det = ffi_alloc(1024).
+    dl = .cwiki .append_lit(det, 0, 1024, "Merge conflict detected when merging into `main`. The merge was aborted so `main` stays clean and the feature branch remains preserved.\n\n**Question:** How should the conflict in `content/").
+    dl = .cwiki .append_slice(det, dl, 1024, rel_inside_b, 0, rel_inside_l).
+    dl = .cwiki .append_lit(det, dl, 1024, "` on branch `").
+    dl = .cwiki .append_slice(det, dl, 1024, out_br, 0, br_l).
+    dl = .cwiki .append_lit(det, dl, 1024, "` be resolved?").
+    ignored = .cnative .write_git_merge_ticket(workspace_path, out_br, br_l, "NEEDS_INPUT", "git-agent", det, dl).
+    ffi_free(det).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    xruti 2.
+fanmo fancu.
+
+# Mirror a wiki page from wiki/pages/<slug>.json into content/wiki/<slug>.json via Git branch + ticket.
+fancu .mirror_wiki_to_content_branch(workspace_path, slug_b, slug_l) namcu gasnu
     ganai slug_l <= 0 || slug_l > 100 gi
         xruti 0.
     fanmo ganai.
@@ -5872,23 +6222,42 @@ fancu .mirror_wiki_to_content(workspace_path, slug_b, slug_l) namcu gasnu
         xruti 0.
     fanmo ganai.
 
+    in_rel = ffi_alloc(256).
+    irl = .cwiki .append_lit(in_rel, 0, 256, "wiki/").
+    irl = .cwiki .append_slice(in_rel, irl, 256, slug_b, 0, slug_l).
+    irl = .cwiki .append_lit(in_rel, irl, 256, ".json").
+
+    actor_b = ffi_alloc(32).
+    al = .cwiki .append_lit(actor_b, 0, 32, "user").
+    verb_b = ffi_alloc(32).
+    vl = .cwiki .append_lit(verb_b, 0, 32, "edit").
     dst_p = ffi_alloc(4200).
     dl = .cwiki .append_slice(dst_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
     dl = .cwiki .append_lit(dst_p, dl, 4200, "/content/wiki/").
     dl = .cwiki .append_slice(dst_p, dl, 4200, slug_b, 0, slug_l).
     dl = .cwiki .append_lit(dst_p, dl, 4200, ".json").
     ignored = .cstr .set_byte(dst_p, dl, 0).
-    ignored = .cnative .ensure_dir_segments(dst_p, dl, 1).
-    ignored = .cfs .write_all(dst_p, buf, fl).
+    ganai .cfs .exists(dst_p) == 0 gi
+        vl = .cwiki .append_lit(verb_b, 0, 32, "create").
+    fanmo ganai.
     ffi_free(dst_p).
-    ffi_free(buf).
 
-    rel_b = ffi_alloc(256).
-    rl = .cwiki .append_lit(rel_b, 0, 256, "content/wiki/").
-    rl = .cwiki .append_slice(rel_b, rl, 256, slug_b, 0, slug_l).
-    rl = .cwiki .append_lit(rel_b, rl, 256, ".json").
-    ignored = .cnative .sync_content_file(workspace_path, rel_b, rl).
-    ffi_free(rel_b).
+    br_b = ffi_alloc(280).
+    ms = .cnative .git_branch_commit_and_merge(workspace_path, actor_b, al, verb_b, vl, slug_b, slug_l, in_rel, irl, buf, fl, 0, br_b, 280).
+    ffi_free(br_b).
+    ffi_free(verb_b).
+    ffi_free(actor_b).
+    ffi_free(in_rel).
+
+    ganai ms == 1 && .cnative .is_debug_screens_on(workspace_path) == 0 gi
+        rel_b = ffi_alloc(256).
+        rl = .cwiki .append_lit(rel_b, 0, 256, "content/wiki/").
+        rl = .cwiki .append_slice(rel_b, rl, 256, slug_b, 0, slug_l).
+        rl = .cwiki .append_lit(rel_b, rl, 256, ".json").
+        ignored = .cnative .rag_upsert_content_doc(workspace_path, rel_b, rl, buf, fl).
+        ffi_free(rel_b).
+    fanmo ganai.
+    ffi_free(buf).
     xruti 1.
 fanmo fancu.
 

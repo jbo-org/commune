@@ -2057,7 +2057,10 @@
         }
         await window.loadMarkdownLibrary();
         if (file.current) await fetchAndHydrateSettings();
-        status.textContent = "Saved " + (file.path || "file") + " (v" + nextRev + (result.version_path ? " → " + result.version_path : "") + ").";
+        const brInfo = result.branch
+          ? " · branch " + result.branch + " (" + (result.merge_status || "saved") + (result.ticket_id ? ", ticket " + result.ticket_id : "") + ")"
+          : "";
+        status.textContent = "Saved " + (file.path || "file") + " (v" + nextRev + ")" + brInfo + ".";
       } finally {
         fileEditing = false;
       }

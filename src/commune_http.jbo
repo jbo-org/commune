@@ -128,7 +128,58 @@ ganai is_health == 0 gi
         native_route = 0.
         prefetched_buf = 0.
         prefetched_len = 0.
-        ganai admin_tok_env == 0 && host_ok == 1 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
+        admin_auth_ok = 1.
+        admin_tok_len = 0.
+        ganai admin_tok_env != 0 gi
+            admin_tok_len = strlen(admin_tok_env).
+            ganai admin_tok_len > 0 gi
+                admin_auth_ok = 0.
+                # Verify Authorization: Bearer <token> or ?token=<token> in constant time (pure JBO).
+                hbuf_tok = ffi_alloc(headerend + 4).
+                hi_tok = 0.
+                cabna hi_tok < headerend gasnu
+                    ignored = .cstr .set_byte(hbuf_tok, hi_tok, message[hi_tok]).
+                    hi_tok = hi_tok + 1.
+                fanmo cabna.
+                auth_val = ffi_alloc(512).
+                auth_len = .cnative .extract_header(hbuf_tok, lineend, headerend, "authorization", auth_val, 500).
+                ffi_free(hbuf_tok).
+                ganai auth_len > 7 gi
+                    bp_tok = ffi_alloc(16).
+                    ignored = memcpy(bp_tok, "Bearer ", 7).
+                    is_bearer = .cstr .buf_eq_ci_range(auth_val, 0, bp_tok, 0, 7) == 1.
+                    ffi_free(bp_tok).
+                    ganai is_bearer == 1 && (auth_len - 7) == admin_tok_len gi
+                        tok_slice = ffi_alloc(512).
+                        ignored = .cstr .copy_range(tok_slice, 0, auth_val, 7, admin_tok_len).
+                        ganai .cnative .ct_eq(tok_slice, admin_tok_env, admin_tok_len) == 1 gi
+                            admin_auth_ok = 1.
+                        fanmo ganai.
+                        ffi_free(tok_slice).
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(auth_val).
+                ganai admin_auth_ok == 0 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
+                    rline_tok = ffi_alloc(lineend + 4).
+                    ri_tok = 0.
+                    cabna ri_tok < lineend gasnu
+                        ignored = .cstr .set_byte(rline_tok, ri_tok, message[ri_tok]).
+                        ri_tok = ri_tok + 1.
+                    fanmo cabna.
+                    qtok_k = ffi_alloc(16).
+                    ignored = memcpy(qtok_k, "token", 5).
+                    qtok_v = ffi_alloc(512).
+                    qtok_l = .cnative .read_query_param(rline_tok, sp1, sp2, qtok_k, 5, qtok_v, 500).
+                    ffi_free(qtok_k).
+                    ffi_free(rline_tok).
+                    ganai qtok_l == admin_tok_len && .cnative .ct_eq(qtok_v, admin_tok_env, admin_tok_len) == 1 gi
+                        admin_auth_ok = 1.
+                    fanmo ganai.
+                    ffi_free(qtok_v).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ganai admin_auth_ok == 1 && host_ok == 1 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
             rline = ffi_alloc(lineend + 4).
             ri = 0.
             cabna ri < lineend gasnu
@@ -4486,10 +4537,10 @@ ganai is_health == 0 gi
             ganai host_ok == 0 gi
                 ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\":false,\"error\":\"Local API requires a loopback Host and same-origin request\"}", nosignal).
             fanmo ganai.
-            ganai host_ok == 1 && admin_tok_env != 0 gi
-                ignored = .cnative .send_json_lit(peer, "HTTP/1.1 501 Not Implemented", "{\"ok\":false,\"error\":\"Token-authenticated routes are not yet ported to pure JBO (Python backend removed)\"}", nosignal).
+            ganai host_ok == 1 && admin_auth_ok == 0 gi
+                ignored = .cnative .send_json_lit(peer, "HTTP/1.1 401 Unauthorized", "{\"ok\":false,\"error\":\"Unauthorized: valid COMMUNE_ADMIN_TOKEN required\"}", nosignal).
             fanmo ganai.
-            ganai host_ok == 1 && admin_tok_env == 0 gi
+            ganai host_ok == 1 && admin_auth_ok == 1 gi
                 ignored = .cnative .send_json_lit(peer, "HTTP/1.1 501 Not Implemented", "{\"ok\":false,\"error\":\"Endpoint not yet ported to pure JBO (Python backend removed)\"}", nosignal).
             fanmo ganai.
         fanmo ganai.

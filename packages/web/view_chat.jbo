@@ -1,12 +1,64 @@
 # W-15: Client-side Chat view module for WASM JBO (packages/web/view_chat.jbo).
 # Never calls external provider URLs directly; all inference goes through /api/session.
+
 fancu vchat_view_id() namcu gasnu
     xruti 1.
 fanmo fancu.
 
+# Returns 1 if response length is empty (triggers single proactive non-empty retry).
 fancu vchat_is_empty_or_done(len) namcu gasnu
     ganai len <= 0 gi
         xruti 1.
     fanmo ganai.
     xruti 0.
+fanmo fancu.
+
+# Returns 1 if text[0..len) is literally "done" (case-insensitive).
+fancu vchat_is_bare_done(src, s_len) namcu gasnu
+    ts = wreact_trim_start(src, 0, s_len).
+    te = wreact_trim_end(src, ts, s_len).
+    n = te - ts.
+    ganai n == 0 gi
+        xruti 1.
+    fanmo ganai.
+    ganai n == 4 gi
+        c0 = ffi_read_u8(src, ts).
+        c1 = ffi_read_u8(src, ts + 1).
+        c2 = ffi_read_u8(src, ts + 2).
+        c3 = ffi_read_u8(src, ts + 3).
+        # d/D=100/68, o/O=111/79, n/N=110/78, e/E=101/69
+        ganai (c0 == 100 || c0 == 68) && (c1 == 111 || c1 == 79) && (c2 == 110 || c2 == 78) && (c3 == 101 || c3 == 69) gi
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns index of "</think>" inside src[0..s_len), or -1 if absent.
+# Supports both <think>...</think> and un-opened ...</think> prefixes.
+fancu vchat_find_think_end(src, s_len) namcu gasnu
+    i = 0.
+    cabna i + 8 <= s_len gasnu
+        ganai ffi_read_u8(src, i) == 60 && ffi_read_u8(src, i + 1) == 47 && ffi_read_u8(src, i + 2) == 116 && ffi_read_u8(src, i + 3) == 104 && ffi_read_u8(src, i + 4) == 105 && ffi_read_u8(src, i + 5) == 110 && ffi_read_u8(src, i + 6) == 107 && ffi_read_u8(src, i + 7) == 62 gi
+            xruti i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Returns 1 only for newly sent messages (send-only bubble animation rule).
+fancu vchat_should_animate_bubble(just_sent_flag) namcu gasnu
+    ganai just_sent_flag == 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Real DOM helper to append a chat message bubble via wdom_* browser host imports.
+fancu vchat_mount_bubble(list_h, div_tag, div_len, text_ptr, text_len) namcu gasnu
+    el = wdom_create_el(div_tag, div_len).
+    wdom_set_text(el, text_ptr, text_len).
+    wdom_append(list_h, el).
+    xruti el.
 fanmo fancu.

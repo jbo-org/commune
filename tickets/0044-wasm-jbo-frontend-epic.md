@@ -1,6 +1,6 @@
 # Epic: Rewrite the ENTIRE Commune Frontend in Client-Side WebAssembly JBO
 
-**Status:** IN_PROGRESS (18/27 Complete, 8/27 In Progress, 1/27 Open)
+**Status:** IN_PROGRESS (21/27 Complete, 5/27 In Progress, 1/27 Open)
 **Priority:** HIGH
 
 ## Live Verified Artifacts

@@ -1,4 +1,5 @@
 # W-16: Client-side Tickets view module for WASM JBO (packages/web/view_tickets.jbo).
+
 fancu vtickets_view_id() namcu gasnu
     xruti 2.
 fanmo fancu.
@@ -9,4 +10,44 @@ fanmo fancu.
 
 fancu vtickets_offline_backoff_ms() namcu gasnu
     xruti 10000.
+fanmo fancu.
+
+# Validate ticket ID against path traversal ('/', '\\', '\0').
+fancu vtickets_is_safe_id(src, s_len) namcu gasnu
+    ganai s_len <= 0 || s_len > 200 gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src, i).
+        ganai c == 47 || c == 92 || c == 0 gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Map status codes: 0=OPEN, 1=IN_PROGRESS, 2=BLOCKED, 3=COMPLETE, 4=NEEDS_INPUT
+fancu vtickets_is_open_or_active(status_code) namcu gasnu
+    ganai status_code == 0 || status_code == 1 || status_code == 4 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if priority code is valid (0=LOW, 1=MEDIUM, 2=HIGH, 3=CRITICAL).
+fancu vtickets_is_valid_priority(prio_code) namcu gasnu
+    ganai prio_code >= 0 && prio_code <= 3 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Real DOM helper to append a ticket card via wdom_* host imports.
+fancu vtickets_mount_card(col_h, div_tag, div_len, title_ptr, title_len) namcu gasnu
+    card = wdom_create_el(div_tag, div_len).
+    wdom_set_text(card, title_ptr, title_len).
+    wdom_append(col_h, card).
+    xruti card.
 fanmo fancu.

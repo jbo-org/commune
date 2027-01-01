@@ -1,10 +1,62 @@
 # W-21: Client-side Files view module for WASM JBO (packages/web/view_files.jbo).
+# Covers Git revision badge rules, branch conflict 409 check, auto-format clean state,
+# and safe relative path validation.
+
 fancu vfiles_view_id() namcu gasnu
     xruti 7.
 fanmo fancu.
 
 fancu vfiles_is_branch_conflict(http_status) namcu gasnu
     ganai http_status == 409 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Safe relative path check (rejects empty, leading '/', '\\', and '..').
+fancu vfiles_is_safe_rel_path(src, s_len) namcu gasnu
+    ganai s_len <= 0 || s_len > 512 gi
+        xruti 0.
+    fanmo ganai.
+    ganai ffi_read_u8(src, 0) == 47 gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src, i).
+        ganai c == 92 || c == 0 gi
+            xruti 0.
+        fanmo ganai.
+        ganai c == 46 && i + 1 < s_len && ffi_read_u8(src, i + 1) == 46 gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Returns 1 if editor is dirty (never dirty when only auto-format ran on open/toggle).
+fancu vfiles_is_dirty(edited_by_user, cur_hash, baseline_hash) namcu gasnu
+    ganai edited_by_user == 0 gi
+        xruti 0.
+    fanmo ganai.
+    ganai cur_hash != baseline_hash gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if git_rev should be displayed directly instead of v<n>.
+fancu vfiles_prefer_git_rev(git_rev_len) namcu gasnu
+    ganai git_rev_len > 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if path starts with "content/".
+fancu vfiles_is_content_path(src, s_len) namcu gasnu
+    ganai s_len > 8 && ffi_read_u8(src, 0) == 99 && ffi_read_u8(src, 1) == 111 && ffi_read_u8(src, 2) == 110 && ffi_read_u8(src, 3) == 116 && ffi_read_u8(src, 4) == 101 && ffi_read_u8(src, 5) == 110 && ffi_read_u8(src, 6) == 116 && ffi_read_u8(src, 7) == 47 gi
         xruti 1.
     fanmo ganai.
     xruti 0.

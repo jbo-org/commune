@@ -3318,19 +3318,34 @@
     header.className = "wiki-article-header";
     const h1 = makeEditableEl("h1", d.title || "", "", (v) => { d.title = v.replace(/\n/g, " "); });
     h1.setAttribute("aria-label", "Page title");
+    h1.setAttribute("data-placeholder", "Page title…");
     header.appendChild(h1);
 
     const summary = makeEditableEl("p", d.summary || "", "wiki-summary", (v) => { d.summary = v; });
     summary.setAttribute("aria-label", "Page summary");
-    if (!d.summary) summary.setAttribute("data-placeholder", "Add a summary...");
+    summary.setAttribute("data-placeholder", "Subtitle / summary…");
     header.appendChild(summary);
 
     const tagsWrap = document.createElement("div");
     tagsWrap.className = "wiki-tags";
+    const tagEls = [];
     d.tags.forEach((tag, tIdx) => {
       const pill = document.createElement("span");
       pill.className = "wiki-tag-edit";
       const txt = makeEditableEl("span", tag, "", (v) => { d.tags[tIdx] = v.replace(/\n/g, "").trim(); });
+      txt.setAttribute("data-placeholder", "tag");
+      txt.setAttribute("aria-label", "Tag");
+      txt.addEventListener("focus", () => {
+        requestAnimationFrame(() => {
+          const sel = window.getSelection();
+          if (!sel) return;
+          const r = document.createRange();
+          r.selectNodeContents(txt);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        });
+      });
+      tagEls.push(txt);
       pill.appendChild(txt);
       const rm = document.createElement("button");
       rm.type = "button";
@@ -3349,9 +3364,12 @@
     addTagBtn.className = "wiki-inline-btn";
     addTagBtn.textContent = "+ tag";
     addTagBtn.addEventListener("click", () => {
-      d.tags.push("tag");
+      d.tags.push("");
       syncJsonTextareaFromDraft();
       renderWikiVisualEditor();
+      const inputs = root.querySelectorAll(".wiki-tag-edit [contenteditable='true']");
+      const last = inputs[inputs.length - 1];
+      if (last) last.focus();
     });
     tagsWrap.appendChild(addTagBtn);
     header.appendChild(tagsWrap);
@@ -3365,17 +3383,25 @@
 
       if (block.type === "heading") {
         const lvl = Math.min(6, Math.max(1, Number(block.level) || 2));
-        wrap.appendChild(makeEditableEl("h" + lvl, block.text || "", "", (v) => { block.text = v.replace(/\n/g, " "); }));
+        const hEl = makeEditableEl("h" + lvl, block.text || "", "", (v) => { block.text = v.replace(/\n/g, " "); });
+        hEl.setAttribute("data-placeholder", "Heading…");
+        wrap.appendChild(hEl);
       } else if (block.type === "paragraph") {
-        wrap.appendChild(makeEditableEl("p", block.text || "", "", (v) => { block.text = v; }));
+        const pEl = makeEditableEl("p", block.text || "", "", (v) => { block.text = v; });
+        pEl.setAttribute("data-placeholder", "Write paragraph…");
+        wrap.appendChild(pEl);
       } else if (block.type === "quote") {
-        wrap.appendChild(makeEditableEl("blockquote", block.text || "", "wiki-quote", (v) => { block.text = v; }));
+        const qEl = makeEditableEl("blockquote", block.text || "", "wiki-quote", (v) => { block.text = v; });
+        qEl.setAttribute("data-placeholder", "Quote…");
+        wrap.appendChild(qEl);
       } else if (block.type === "callout") {
         const tone = ["info", "tip", "warning", "danger"].includes(block.tone) ? block.tone : "info";
         const aside = document.createElement("aside");
         aside.className = "wiki-callout wiki-callout-" + tone;
-        const titleEl = makeEditableEl("strong", block.title || tone, "", (v) => { block.title = v.replace(/\n/g, " "); });
+        const titleEl = makeEditableEl("strong", block.title || "", "", (v) => { block.title = v.replace(/\n/g, " "); });
+        titleEl.setAttribute("data-placeholder", tone + " title…");
         const bodyEl = makeEditableEl("p", block.text || "", "", (v) => { block.text = v; });
+        bodyEl.setAttribute("data-placeholder", "Callout text…");
         aside.appendChild(titleEl);
         aside.appendChild(bodyEl);
         wrap.appendChild(aside);
@@ -3386,7 +3412,9 @@
           const li = document.createElement("li");
           const row = document.createElement("div");
           row.className = "wiki-edit-list-item";
-          row.appendChild(makeEditableEl("span", item, "", (v) => { block.items[iIdx] = v.replace(/\n/g, " "); }));
+          const liEl = makeEditableEl("span", item, "", (v) => { block.items[iIdx] = v.replace(/\n/g, " "); });
+          liEl.setAttribute("data-placeholder", "List item…");
+          row.appendChild(liEl);
           const rm = document.createElement("button");
           rm.type = "button";
           rm.className = "wiki-edit-list-del";

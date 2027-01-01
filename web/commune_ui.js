@@ -1724,14 +1724,118 @@
     fileLineNumbers.scrollTop = fileEditor.scrollTop;
   }
 
+  function readFilesJsonPref(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      return v === null ? fallback : v === "1";
+    } catch (_) {
+      return fallback;
+    }
+  }
+  const filesJsonPrefs = {
+    autoformat: readFilesJsonPref("commune.files.jsonAutoFormat", true),
+    autocheck: readFilesJsonPref("commune.files.jsonAutoCheck", true),
+  };
+  document.addEventListener("DOMContentLoaded", () => {
+    const af = document.getElementById("files-json-autoformat");
+    const ac = document.getElementById("files-json-autocheck");
+    if (af) af.checked = filesJsonPrefs.autoformat;
+    if (ac) ac.checked = filesJsonPrefs.autocheck;
+  });
+  window.toggleFilesJsonOption = function toggleFilesJsonOption(kind, enabled) {
+    if (kind === "autoformat") {
+      filesJsonPrefs.autoformat = Boolean(enabled);
+      try { localStorage.setItem("commune.files.jsonAutoFormat", enabled ? "1" : "0"); } catch (_) {}
+      if (enabled) maybeAutoFormatJson();
+    } else if (kind === "autocheck") {
+      filesJsonPrefs.autocheck = Boolean(enabled);
+      try { localStorage.setItem("commune.files.jsonAutoCheck", enabled ? "1" : "0"); } catch (_) {}
+    }
+    renderFileEditor();
+  };
+
+  function detectFileType(filePath, text) {
+    const name = String(filePath || "");
+    const dot = name.lastIndexOf(".");
+    const ext = dot >= 0 && dot > name.lastIndexOf("/") ? name.slice(dot + 1).toLowerCase() : "";
+    if (ext && languagesByExtension[ext]) {
+      return {
+        label: ext.toUpperCase(),
+        language: languagesByExtension[ext],
+        isJson: ext === "json",
+        auto: false,
+      };
+    }
+    const trimmed = String(text || "").trim();
+    if (trimmed) {
+      if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+        try {
+          JSON.parse(trimmed);
+          return { label: "JSON", language: "javascript", isJson: true, auto: true };
+        } catch (_) {
+          if (trimmed.startsWith("{\"") || trimmed.startsWith("[{")) {
+            return { label: "JSON", language: "javascript", isJson: true, auto: true };
+          }
+        }
+      }
+      if (/^#!\s*\S*(bash|sh)\b/.test(trimmed)) return { label: "BASH", language: "bash", isJson: false, auto: true };
+      if (/^#!\s*\S*python\b/.test(trimmed)) return { label: "PYTHON", language: "python", isJson: false, auto: true };
+      if (/^<!DOCTYPE html|^<html\b|^<[a-z]+[\s>]/i.test(trimmed)) return { label: "HTML", language: "html", isJson: false, auto: true };
+      if (/^(import|export|const|let|function)\s+/m.test(trimmed)) return { label: "JS", language: "javascript", isJson: false, auto: true };
+      if (/^#{1,6}\s+\S/m.test(trimmed)) return { label: "MD", language: "markdown", isJson: false, auto: true };
+      if (/^[a-zA-Z0-9_-]+:\s+\S/m.test(trimmed)) return { label: "YAML", language: "text", isJson: false, auto: true };
+    }
+    return { label: ext ? ext.toUpperCase() : "TEXT", language: "text", isJson: false, auto: !ext };
+  }
+
+  function maybeAutoFormatJson() {
+    if (!filesJsonPrefs.autoformat) return false;
+    const detected = detectFileType(markdownSelection?.path, fileEditor.value);
+    if (!detected.isJson) return false;
+    const raw = fileEditor.value.trim();
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw);
+      const formatted = JSON.stringify(parsed, null, 2);
+      if (formatted !== fileEditor.value) {
+        fileEditor.value = formatted;
+        return true;
+      }
+    } catch (_) {
+      // Leave invalid JSON untouched so user can fix it.
+    }
+    return false;
+  }
+
   function renderFileEditor() {
     const text = fileEditor.value;
     const preview = document.getElementById("files-json-preview");
     const json = parseJsonPreview(text);
     preview.classList.toggle("hidden", !json);
     preview.querySelector("div").innerHTML = json ? renderJsonPreview(json) : "";
-    const ext = markdownSelection?.path?.split(".").at(-1).toLowerCase() || "md";
-    const language = languagesByExtension[ext] || "text";
+    const detected = detectFileType(markdownSelection?.path, text);
+    const language = detected.language;
+    const jsonToolbar = document.getElementById("files-json-toolbar");
+    const jsonErrEl = document.getElementById("files-json-error");
+    if (jsonToolbar) jsonToolbar.classList.toggle("hidden", !detected.isJson);
+    if (jsonErrEl && detected.isJson) {
+      if (!filesJsonPrefs.autocheck) {
+        jsonErrEl.textContent = "";
+        jsonErrEl.className = "files-json-status";
+      } else if (!text.trim()) {
+        jsonErrEl.textContent = "Empty JSON";
+        jsonErrEl.className = "files-json-status";
+      } else {
+        try {
+          JSON.parse(text);
+          jsonErrEl.textContent = "✓ Valid JSON";
+          jsonErrEl.className = "files-json-status is-ok";
+        } catch (err) {
+          jsonErrEl.textContent = "✕ " + err.message;
+          jsonErrEl.className = "files-json-status is-err";
+        }
+      }
+    }
     const lines = text.split("\n");
     if (language === "markdown") {
       fileHighlight.innerHTML = lines.map(line => {
@@ -1761,13 +1865,17 @@
       span.style.height = (visualRows * lineHeight) + "px";
       return span;
     }));
-    document.getElementById("files-editor-language").textContent = ext.toUpperCase() + " · " + lines.length +
+    document.getElementById("files-editor-language").textContent =
+      detected.label + (detected.auto ? " (auto-detected)" : "") + " · " + lines.length +
       (lines.length === 1 ? " line" : " lines");
     scrollFileEditor();
   }
 
   fileEditor.addEventListener("input", renderFileEditor);
   fileEditor.addEventListener("input", updateFileSaveVisibility);
+  fileEditor.addEventListener("blur", () => {
+    if (maybeAutoFormatJson()) renderFileEditor();
+  });
   fileEditor.addEventListener("scroll", scrollFileEditor);
   fileEditor.addEventListener("keydown", event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -1953,6 +2061,7 @@
     document.getElementById("markdown-apply").classList.toggle("hidden", !file.id || file.kind === "other");
     document.getElementById("markdown-status").textContent = "";
     renderMarkdownTree();
+    maybeAutoFormatJson();
     renderFileEditor();
     return true;
   }
@@ -2039,6 +2148,7 @@
     await libraryAction("markdown-status", async status => {
       const file = markdownSelection;
       if (!file || (!file.current && (!file.plain || file.readonly))) return;
+      maybeAutoFormatJson();
       const content = fileEditor.value;
       const payload = file.current ? { action: "write_current", kind: file.kind }
         : file.path.startsWith("shared/") ? { action: "write", scope: "shared", path: file.path, revision: file.revision }

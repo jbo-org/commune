@@ -941,6 +941,14 @@
   .files-context-menu button { background: transparent; border: 0; border-radius: 5px; color: var(--text); text-align: left; padding: 6px 10px; font-size: 0.84rem; cursor: pointer; }
   .files-context-menu button:hover { background: rgba(56, 189, 248, 0.16); color: #e0f2fe; }
   .file-ver-badge { font: 0.7rem var(--mono); color: #93c5fd; opacity: 0.85; margin-left: 6px; }
+  .files-tree-header { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+  .files-tree-header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files-json-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel-2); font-size: 0.8rem; }
+  .files-json-toolbar.hidden { display: none; }
+  .files-json-toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-weight: 400; color: var(--text); }
+  .files-json-status { margin-left: auto; font-family: var(--mono); font-size: 0.76rem; }
+  .files-json-status.is-ok { color: #6ee7b7; }
+  .files-json-status.is-err { color: #fca5a5; }
 </style>
 </head>
 <body class="auth-locked">
@@ -1562,6 +1570,11 @@
               <label id="markdown-kind-row" class="hidden">Document type<select id="markdown-kind"></select></label>
               <label>Friendly name<input id="markdown-name" maxlength="100" placeholder="Research voice" /></label>
               <details id="files-json-preview" class="hidden" open><summary>JSON preview</summary><div></div></details>
+              <div id="files-json-toolbar" class="files-json-toolbar hidden" role="group" aria-label="JSON editor options">
+                <label><input id="files-json-autoformat" type="checkbox" checked onchange="toggleFilesJsonOption('autoformat', this.checked)" /> Auto-format JSON</label>
+                <label><input id="files-json-autocheck" type="checkbox" checked onchange="toggleFilesJsonOption('autocheck', this.checked)" /> Auto-error-check JSON</label>
+                <span id="files-json-error" class="files-json-status" aria-live="polite"></span>
+              </div>
               <label for="markdown-content">File contents <span class="small" id="files-editor-language"></span></label>
               <div class="files-code-editor">
                 <pre id="files-line-numbers" aria-hidden="true"></pre>

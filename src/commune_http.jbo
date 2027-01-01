@@ -4260,90 +4260,20 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 0 gi
-        # Parse Content-Length if present so large or multi-packet POST bodies are read completely.
-        clen = 0.
-        hcur = lineend + 2.
-        cabna headerend > 0 && hcur + 15 < headerend gasnu
-            ganai .http .lower(message[hcur]) == 99 && .http .lower(message[hcur + 1]) == 111 && .http .lower(message[hcur + 2]) == 110 && .http .lower(message[hcur + 3]) == 116 && .http .lower(message[hcur + 4]) == 101 && .http .lower(message[hcur + 5]) == 110 && .http .lower(message[hcur + 6]) == 116 && message[hcur + 7] == 45 && .http .lower(message[hcur + 8]) == 108 && .http .lower(message[hcur + 9]) == 101 && .http .lower(message[hcur + 10]) == 110 && .http .lower(message[hcur + 11]) == 103 && .http .lower(message[hcur + 12]) == 116 && .http .lower(message[hcur + 13]) == 104 && message[hcur + 14] == 58 gi
-                vcur = hcur + 15.
-                cabna vcur < headerend && (message[vcur] == 32 || message[vcur] == 9) gasnu
-                    vcur = vcur + 1.
-                fanmo cabna.
-                clen = 0.
-                cabna vcur < headerend && message[vcur] >= 48 && message[vcur] <= 57 gasnu
-                    clen = clen * 10 + (message[vcur] - 48).
-                    vcur = vcur + 1.
-                fanmo cabna.
-            fanmo ganai.
-            cabna hcur < headerend && message[hcur] != 10 gasnu
-                hcur = hcur + 1.
-            fanmo cabna.
-            hcur = hcur + 1.
-        fanmo cabna.
-
-        # Write raw request + any remaining body bytes to workspace request file.
-        req_f = fopen(req_path_buf, "w").
-        ganai req_f != 0 gi
-            used_prefetch = 0.
-            ganai prefetched_buf != 0 && prefetched_len > 0 && headerend > 0 gi
-                i = 0.
-                cabna i < headerend gasnu
-                    ffi_write_i32(chunk, 0, message[i]).
-                    w = fwrite(chunk, 1, 1, req_f).
-                    i = i + 1.
-                fanmo cabna.
-                bw = fwrite(prefetched_buf, 1, prefetched_len, req_f).
+            ganai prefetched_buf != 0 gi
                 ffi_free(prefetched_buf).
                 prefetched_buf = 0.
                 prefetched_len = 0.
-                used_prefetch = 1.
             fanmo ganai.
-            ganai used_prefetch == 0 gi
-                i = 0.
-                cabna i < total gasnu
-                    ffi_write_i32(chunk, 0, message[i]).
-                    w = fwrite(chunk, 1, 1, req_f).
-                    i = i + 1.
-                fanmo cabna.
-                have_body = 0.
-                ganai headerend > 0 && total >= headerend gi
-                    have_body = total - headerend.
-                fanmo ganai.
-                reading_body = headerend > 0 && have_body < clen.
-                body_deadline = time(null) + 10.
-                cabna reading_body && have_body < clen gasnu
-                    bready = .socket .readable(watch, peer, 1000).
-                    reading_body = bready > 0 && time(null) < body_deadline.
-                    ganai reading_body gi
-                        want = clen - have_body.
-                        ganai want > 4096 gi
-                            want = 4096.
-                        fanmo ganai.
-                        bgot = recv(peer, chunk, want, 0).
-                        reading_body = bgot > 0.
-                        ganai bgot > 0 gi
-                            bw = fwrite(chunk, 1, bgot, req_f).
-                            have_body = have_body + bgot.
-                        fanmo ganai.
-                    fanmo ganai.
-                fanmo cabna.
+            ganai host_ok == 0 gi
+                ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\":false,\"error\":\"Local API requires a loopback Host and same-origin request\"}", nosignal).
             fanmo ganai.
-            rc = fclose(req_f).
-        fanmo ganai.
-        rc_sys = system("python3 -B \"${COMMUNE_REPO_ROOT:-.}/src/api_handler.py\" --http").
-        resp_f = 0.
-        ganai rc_sys == 0 gi
-            resp_f = fopen(resp_path_buf, "r").
-        fanmo ganai.
-        ganai resp_f != 0 gi
-            n = fread(chunk, 1, 4096, resp_f).
-            cabna n > 0 gasnu
-                s1 = send(peer, chunk, n, nosignal).
-                n = fread(chunk, 1, 4096, resp_f).
-            fanmo cabna.
-            rc = fclose(resp_f).
-            removed_response = unlink(resp_path_buf).
-        fanmo ganai.
+            ganai host_ok == 1 && admin_tok_env != 0 gi
+                ignored = .cnative .send_json_lit(peer, "HTTP/1.1 501 Not Implemented", "{\"ok\":false,\"error\":\"Token-authenticated routes are not yet ported to pure JBO (Python backend removed)\"}", nosignal).
+            fanmo ganai.
+            ganai host_ok == 1 && admin_tok_env == 0 gi
+                ignored = .cnative .send_json_lit(peer, "HTTP/1.1 501 Not Implemented", "{\"ok\":false,\"error\":\"Endpoint not yet ported to pure JBO (Python backend removed)\"}", nosignal).
+            fanmo ganai.
         fanmo ganai.
     fanmo ganai.
 fanmo ganai.

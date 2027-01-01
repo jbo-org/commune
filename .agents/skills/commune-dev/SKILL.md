@@ -12,17 +12,11 @@ description: >-
 
 ## 1. Architecture Map
 - **JBO Daemon (`communed.sources`)**: Concatenates `packages/` networking/FFI modules, `packages/commune/*.jbo` domain modules (including `wiki.jbo`, `http_dispatch.jbo`, `http_native.jbo`), `src/communed.jbo` (binds `127.0.0.1:${COMMUNE_PORT:-8787}`), and `src/commune_http.jbo`.
-  - Pure-JBO routes serve `/health`, static WebUI assets (`/`, `/app.js`, `/commune_ui.js`, `/favicon.ico`), `/api/wiki` & `/api/wiki/page/<slug>` (routes `45`/`46`/`47`), and other native endpoints with loopback `Host` and loopback `Origin` checks.
-  - Non-native routes fall through to `python3 -B src/api_handler.py --http` via workspace-private `$COMMUNE_INSTANCE_DIR/data/http-request.bin` / `http-response.bin`.
+  - **Zero Python backend**: `src/api_handler.py` and Python helper modules have been removed. Native routes serve `/health`, static WebUI assets (`/`, `/app.js`, `/commune_ui.js`, `/favicon.ico`), `/api/wiki` & `/api/wiki/page/<slug>` (routes `45`/`46`/`47`), and other ported endpoints with loopback `Host` and loopback `Origin` checks.
+  - Non-loopback/cross-origin requests return explicit `403 Forbidden`; unported routes and token-gated requests return explicit `501 Not Implemented` JSON errors.
 - **Pure-JBO Wiki (`packages/commune/wiki.jbo`, `.cwiki`)**:
   - Stores pages strictly as JSON in `<instance>/wiki/pages/<slug>.json`.
   - Supports 9 validated block types (`heading`, `paragraph`, `list`, `code`, `quote`, `callout`, `table`, `link`, `divider`), top-level `"data"` object with `{{key}}` / `{{nested.key}}` interpolation (always HTML-escaped), `[[slug]]` / `[[slug|Label]]` cross-links, `preview` (no write), `format=all|json|markdown|html`, and `expected_revision` (`409 Conflict`).
-- **Python Backend Modules (`src/`)**:
-  - `api_handler.py` — HTTP router, auth/loopback checks, `/api/session` multi-turn tool loop, `/api/node` & `/api/peer`, `/api/inbox`.
-  - `commune_core.py` — `abspath` permission evaluation (`!` explicit deny override), SHA-256 argument-bound approval broker & audit log, scratchpad revisions (`409`), Markdown ticket parser (`tickets/*.md`), 64-dim hash-projection embeddings & hybrid RRF RAG search.
-  - `commune_peer.py` — Peer endpoint normalization (`http://127.0.0.1:<port>` or `https://<host>`), no-redirect/no-proxy opener, live `node_id` verification.
-  - `commune_address.py` — `agent@supervisor@node,` hierarchical directory resolution and `user,` / `user@<chat-id>,` upstream user addressing.
-  - `commune_library.py` — Reusable `/api/agent-setups`, active role docs in `markdown/current/`, versioned docs in `markdown/saved/`, hierarchy-root `shared/` files with revision checks, and automatic RAG indexing.
 - **WebUI (`web/`)**: `index.html`, `app.js`, `commune_ui.js` providing 8 views: **Chat**, **Tickets**, **Network** (`#view-hierarchy`), **Knowledge**, **Wiki** (`#wiki` / `#wiki:<slug>` with visual inline mutable editor over JSON), **Agents**, **Files**, and **Settings**.
 
 ## 2. Connecting Any Agent to a Commune Instance

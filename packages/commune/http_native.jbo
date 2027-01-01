@@ -5889,9 +5889,13 @@ fancu .ensure_content_agent_files(workspace_path) namcu gasnu
     cl = .cwiki .append_lit(cmd, cl, 14000, "if [ -d \"$ws/wiki/pages\" ]; then mkdir -p \"$ws/content/wiki\"; ").
     cl = .cwiki .append_lit(cmd, cl, 14000, "for wf in \"$ws/wiki/pages\"/*.json; do [ -f \"$wf\" ] || continue; ").
     cl = .cwiki .append_lit(cmd, cl, 14000, "bn=$(basename \"$wf\"); if [ ! -s \"$ws/content/wiki/$bn\" ]; then cp \"$wf\" \"$ws/content/wiki/$bn\"; fi; done; fi; ").
-    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ ! -d \"$ws/content/.git\" ]; then git -C \"$ws/content\" init -q -b main >/dev/null 2>&1 || (git -C \"$ws/content\" init -q >/dev/null 2>&1 && git -C \"$ws/content\" checkout -q -b main >/dev/null 2>&1); fi; ").
-    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ -n \"$(git -C \"$ws/content\" status --porcelain 2>/dev/null)\" ] && { ! git -C \"$ws/content\" rev-parse --verify -q HEAD >/dev/null 2>&1 || [ \"$(git -C \"$ws/content\" rev-parse --abbrev-ref HEAD 2>/dev/null)\" = \"main\" ]; }; then ").
-    cl = .cwiki .append_lit(cmd, cl, 14000, "git -C \"$ws/content\" add -A >/dev/null 2>&1 && git -C \"$ws/content\" -c user.name=commune -c user.email=commune@local commit -q -m 'Sync agent and wiki files into content' >/dev/null 2>&1 || true; fi").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ ! -d \"$ws/content/.git\" ]; then git -c safe.directory='*' -C \"$ws/content\" init -q >/dev/null 2>&1; fi; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if ! git -c safe.directory='*' -C \"$ws/content\" show-ref --verify --quiet refs/heads/main; then ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if git -c safe.directory='*' -C \"$ws/content\" rev-parse --verify -q HEAD >/dev/null 2>&1; then ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "git -c safe.directory='*' -C \"$ws/content\" branch -M main >/dev/null 2>&1; ");
+    cl = .cwiki .append_lit(cmd, cl, 14000, "else git -c safe.directory='*' -C \"$ws/content\" symbolic-ref HEAD refs/heads/main >/dev/null 2>&1; fi; fi; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ -n \"$(git -c safe.directory='*' -C \"$ws/content\" status --porcelain 2>/dev/null)\" ] && { ! git -c safe.directory='*' -C \"$ws/content\" rev-parse --verify -q HEAD >/dev/null 2>&1 || [ \"$(git -c safe.directory='*' -C \"$ws/content\" rev-parse --abbrev-ref HEAD 2>/dev/null)\" = \"main\" ]; }; then ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "git -c safe.directory='*' -C \"$ws/content\" add -A >/dev/null 2>&1 && git -c safe.directory='*' -C \"$ws/content\" -c user.name=commune -c user.email=commune@local commit -q -m 'Sync agent and wiki files into content' >/dev/null 2>&1 || true; fi").
     ignored = .cstr .set_byte(cmd, cl, 0).
     ignored = system(cmd).
     ffi_free(cmd).

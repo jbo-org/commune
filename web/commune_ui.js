@@ -2462,8 +2462,15 @@
   };
 
   function wikiDefaultTemplate() {
+    const existing = new Set((wikiState.pages || []).map((p) => p.slug));
+    let slug = "getting-started";
+    if (existing.has(slug)) {
+      let n = 2;
+      while (existing.has("new-page-" + n)) n++;
+      slug = n === 2 && !existing.has("new-page") ? "new-page" : "new-page-" + n;
+    }
     return {
-      slug: "getting-started",
+      slug,
       title: "Welcome to {{app.name}}",
       summary: "Version {{app.version}} — JSON-composed page with variables",
       tags: ["guide"],
@@ -3157,30 +3164,39 @@
   };
 
   window.saveWikiDraft = async function saveWikiDraft() {
+    if (wikiState.saving) return;
     const parsed = getWikiDraftPayload();
     if (!parsed) return;
-    const errEl = document.getElementById("wiki-editor-error");
-    const payload = {
-      action: wikiState.editorIsNew ? "create" : "save",
-      page: parsed,
-    };
-    if (!wikiState.editorIsNew && wikiState.editorExpectedRevision !== null) {
-      payload.expected_revision = wikiState.editorExpectedRevision;
+    wikiState.saving = true;
+    const saveBtn = document.getElementById("wiki-save-btn");
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const errEl = document.getElementById("wiki-editor-error");
+      const payload = {
+        action: wikiState.editorIsNew ? "create" : "save",
+        page: parsed,
+      };
+      if (!wikiState.editorIsNew && wikiState.editorExpectedRevision !== null) {
+        payload.expected_revision = wikiState.editorExpectedRevision;
+      }
+      const { ok, data } = await apiJson("/api/wiki", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!ok) {
+        if (errEl) errEl.textContent = data.error || "Failed to save wiki page.";
+        return;
+      }
+      wikiState.currentSlug = data.slug;
+      wikiState.currentRecord = data;
+      window.closeWikiEditor();
+      await window.refreshCommuneWiki(data.slug);
+      setWikiStatus("Saved '" + data.slug + "' (rev " + (data.page?.revision || 1) + ").");
+    } finally {
+      wikiState.saving = false;
+      if (saveBtn) saveBtn.disabled = false;
     }
-    const { ok, data } = await apiJson("/api/wiki", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!ok) {
-      if (errEl) errEl.textContent = data.error || "Failed to save wiki page.";
-      return;
-    }
-    wikiState.currentSlug = data.slug;
-    wikiState.currentRecord = data;
-    window.closeWikiEditor();
-    await window.refreshCommuneWiki(data.slug);
-    setWikiStatus("Saved '" + data.slug + "' (rev " + (data.page?.revision || 1) + ").");
   };
 
   window.deleteCurrentWikiPage = async function deleteCurrentWikiPage() {

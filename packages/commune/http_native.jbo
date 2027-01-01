@@ -5225,22 +5225,22 @@ fancu .role_kind_to_path(kb, kl, out_b, max_out) namcu gasnu
     ignored = memcpy(cmp, "soul", 4).
     ganai kl == 4 && .cstr .buf_eq_range(kb, 0, cmp, 0, 4) == 1 gi
         ffi_free(cmp).
-        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/SOUL.md").
+        xruti .cwiki .append_lit(out_b, 0, max_out, "content/SOUL.md").
     fanmo ganai.
     ignored = memcpy(cmp, "instructions", 12).
     ganai kl == 12 && .cstr .buf_eq_range(kb, 0, cmp, 0, 12) == 1 gi
         ffi_free(cmp).
-        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/INSTRUCTIONS.md").
+        xruti .cwiki .append_lit(out_b, 0, max_out, "content/INSTRUCTIONS.md").
     fanmo ganai.
     ignored = memcpy(cmp, "persona", 7).
     ganai kl == 7 && .cstr .buf_eq_range(kb, 0, cmp, 0, 7) == 1 gi
         ffi_free(cmp).
-        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/PERSONA.md").
+        xruti .cwiki .append_lit(out_b, 0, max_out, "content/PERSONA.md").
     fanmo ganai.
     ignored = memcpy(cmp, "system_prompt", 13).
     ganai kl == 13 && .cstr .buf_eq_range(kb, 0, cmp, 0, 13) == 1 gi
         ffi_free(cmp).
-        xruti .cwiki .append_lit(out_b, 0, max_out, "markdown/current/SYSTEM_PROMPT.md").
+        xruti .cwiki .append_lit(out_b, 0, max_out, "content/SYSTEM_PROMPT.md").
     fanmo ganai.
     ffi_free(cmp).
     xruti 0.
@@ -5710,12 +5710,33 @@ fancu .append_tree_entries(workspace_path, rel_prefix, rel_len, out_buf, ol, max
     xruti ol.
 fanmo fancu.
 
-# Ensure <workspace>/content exists and build the full entries JSON array for GET /api/files.
+# Ensure ALL requisite agent files (SOUL.md, INSTRUCTIONS.md, PERSONA.md, SYSTEM_PROMPT.md)
+# and any existing wiki/pages/*.json live inside <workspace>/content/ and are tracked in Git on main.
+fancu .ensure_content_agent_files(workspace_path) namcu gasnu
+    wl = strlen(workspace_path).
+    cmd = ffi_alloc(14000).
+    cl = .cwiki .append_lit(cmd, 0, 14000, "ws='").
+    cl = .cwiki .append_slice(cmd, cl, 14000, workspace_path, 0, wl).
+    cl = .cwiki .append_lit(cmd, cl, 14000, "'; mkdir -p \"$ws/content\"; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "for f in SOUL.md INSTRUCTIONS.md PERSONA.md SYSTEM_PROMPT.md; do ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ ! -f \"$ws/content/$f\" ]; then ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ -s \"$ws/markdown/current/$f\" ]; then cp \"$ws/markdown/current/$f\" \"$ws/content/$f\"; ");
+    cl = .cwiki .append_lit(cmd, cl, 14000, "else printf '# %s\\n' \"$f\" > \"$ws/content/$f\"; fi; fi; done; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ -d \"$ws/wiki/pages\" ]; then mkdir -p \"$ws/content/wiki\"; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "for wf in \"$ws/wiki/pages\"/*.json; do [ -f \"$wf\" ] || continue; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "bn=$(basename \"$wf\"); if [ ! -s \"$ws/content/wiki/$bn\" ]; then cp \"$wf\" \"$ws/content/wiki/$bn\"; fi; done; fi; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ ! -d \"$ws/content/.git\" ]; then git -C \"$ws/content\" init -q -b main >/dev/null 2>&1 || (git -C \"$ws/content\" init -q >/dev/null 2>&1 && git -C \"$ws/content\" checkout -q -b main >/dev/null 2>&1); fi; ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "if [ -n \"$(git -C \"$ws/content\" status --porcelain 2>/dev/null)\" ] && { ! git -C \"$ws/content\" rev-parse --verify -q HEAD >/dev/null 2>&1 || [ \"$(git -C \"$ws/content\" rev-parse --abbrev-ref HEAD 2>/dev/null)\" = \"main\" ]; }; then ").
+    cl = .cwiki .append_lit(cmd, cl, 14000, "git -C \"$ws/content\" add -A >/dev/null 2>&1 && git -C \"$ws/content\" -c user.name=commune -c user.email=commune@local commit -q -m 'Sync agent and wiki files into content' >/dev/null 2>&1 || true; fi").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+    ffi_free(cmd).
+    xruti 1.
+fanmo fancu.
+
+# Ensure <workspace>/content exists with all agent files tracked in Git and build the full entries JSON array.
 fancu .build_files_entries_json(workspace_path, out_buf, max_out) namcu gasnu
-    content_dir = ffi_alloc(4200).
-    ignored = snprintf(content_dir, 4200, "%s/content", workspace_path).
-    ignored = mkdir(content_dir, 493).
-    ffi_free(content_dir).
+    ignored = .cnative .ensure_content_agent_files(workspace_path).
 
     ol = .cwiki .append_lit(out_buf, 0, max_out, "[{\"name\":\"content\",\"path\":\"content\",\"folder\":true}").
     first_box = ffi_alloc(8).

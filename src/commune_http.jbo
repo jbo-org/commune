@@ -1753,17 +1753,17 @@ ganai is_health == 0 gi
                     inst_b18 = ffi_alloc(8192).
                     pers_b18 = ffi_alloc(8192).
                     sp_b18 = ffi_alloc(8192).
-                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/SOUL.md", workspace_path).
+                    n_r18 = snprintf(rp18, 4096, "%s/content/SOUL.md", workspace_path).
                     soul_l18 = .cfs .read_all(rp18, soul_b18, 8191).
                     ganai soul_l18 < 0 gi
                         soul_l18 = 0.
                     fanmo ganai.
-                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/INSTRUCTIONS.md", workspace_path).
+                    n_r18 = snprintf(rp18, 4096, "%s/content/INSTRUCTIONS.md", workspace_path).
                     inst_l18 = .cfs .read_all(rp18, inst_b18, 8191).
                     ganai inst_l18 < 0 gi
                         inst_l18 = 0.
                     fanmo ganai.
-                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/PERSONA.md", workspace_path).
+                    n_r18 = snprintf(rp18, 4096, "%s/content/PERSONA.md", workspace_path).
                     pers_l18 = .cfs .read_all(rp18, pers_b18, 8191).
                     ganai pers_l18 < 0 gi
                         pers_l18 = 0.
@@ -1787,7 +1787,7 @@ ganai is_health == 0 gi
                     fanmo ganai.
                     ffi_free(sm_b18).
                     # Ensure SYSTEM_PROMPT.md doesn't override config prompt (fall back if non-empty)
-                    n_r18 = snprintf(rp18, 4096, "%s/markdown/current/SYSTEM_PROMPT.md", workspace_path).
+                    n_r18 = snprintf(rp18, 4096, "%s/content/SYSTEM_PROMPT.md", workspace_path).
                     sy_b18 = ffi_alloc(4096).
                     sy_l18 = .cfs .read_all(rp18, sy_b18, 4095).
                     ganai sy_l18 < 0 gi
@@ -4622,6 +4622,15 @@ ganai is_health == 0 gi
                 ganai al43 == 5 && .cstr .buf_eq_range(act43, 0, cmp43, 0, 5) == 1 gi
                     is_w43 = 1.
                 fanmo ganai.
+                ignored = memcpy(cmp43, "write_current", 13).
+                ganai al43 == 13 && .cstr .buf_eq_range(act43, 0, cmp43, 0, 13) == 1 gi
+                    is_w43 = 1.
+                    wk43 = ffi_alloc(64).
+                    wkl43 = .cnative .json_str_field(bbuf43, 0, blen43, "kind", wk43).
+                    rl43 = .cnative .role_kind_to_path(wk43, wkl43, rel43, 590).
+                    ffi_free(wk43).
+                    is_cfile43 = rl43 > 8 && .cstr .byte_at(rel43, 0) == 99 && .cstr .byte_at(rel43, 7) == 47.
+                fanmo ganai.
                 ffi_free(cmp43).
                 ganai is_sw43 == 1 gi
                     ignored = .cnative .git_ensure_main(workspace_path).
@@ -4932,7 +4941,7 @@ ganai is_health == 0 gi
                 ignored = memcpy(seg48, p48e, el48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, el48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
-                p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"current\":{},\"current_paths\":{\"soul\":\"markdown/current/SOUL.md\",\"instructions\":\"markdown/current/INSTRUCTIONS.md\",\"persona\":\"markdown/current/PERSONA.md\",\"system_prompt\":\"markdown/current/SYSTEM_PROMPT.md\"},\"indexed_files\":0,\"versions\":[],\"debug_screens\":".
+                p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"current\":{},\"current_paths\":{\"soul\":\"content/SOUL.md\",\"instructions\":\"content/INSTRUCTIONS.md\",\"persona\":\"content/PERSONA.md\",\"system_prompt\":\"content/SYSTEM_PROMPT.md\"},\"indexed_files\":0,\"versions\":[],\"debug_screens\":".
                 bl48 = strlen(p48b).
                 ignored = memcpy(seg48, p48b, bl48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).

@@ -2020,7 +2020,12 @@
         if (entry.folder) {
           renderFolder(markdownFolder(parent, label, entry.path), entry.path);
         } else {
-          markdownFile(parent, label, known.get(entry.path) || {
+          const meta = known.get(entry.path);
+          markdownFile(parent, label, meta ? {
+            ...meta,
+            revision: entry.revision || meta.revision || 1,
+            git_rev: entry.git_rev || meta.git_rev || "",
+          } : {
             kind: "other", path: entry.path, plain: true, revision: entry.revision || 1,
             git_rev: entry.git_rev || "",
             readonly: entry.path.startsWith("markdown/saved/")

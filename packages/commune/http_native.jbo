@@ -5605,4 +5605,291 @@ fancu .build_files_entries_json(workspace_path, out_buf, max_out) namcu gasnu
     xruti ol.
 fanmo fancu.
 
+# Returns 1 if commune.json sets debug.debugScreens = true, else 0.
+fancu .is_debug_screens_on(workspace_path) namcu gasnu
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    res = 0.
+    ganai cfg_l > 0 gi
+        dp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "debug").
+        ganai dp >= 0 && .cstr .byte_at(cfg_b, dp) == 123 gi
+            dsp = .cwiki .find_key_lit(cfg_b, dp, cfg_l, "debugScreens").
+            ganai dsp >= 0 && .cstr .byte_at(cfg_b, dsp) == 116 gi
+                res = 1.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfg_b).
+    xruti res.
+fanmo fancu.
+
+# Initialize <workspace>/content/.git if needed and commit current changes locally (best-effort).
+fancu .git_commit_content(workspace_path) namcu gasnu
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    ignored = mkdir(cdir, 493).
+    cmd = ffi_alloc(18000).
+    cl = .cwiki .append_lit(cmd, 0, 18000, "git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 18000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 18000, "' rev-parse --is-inside-work-tree >/dev/null 2>&1 || git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 18000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 18000, "' init -q >/dev/null 2>&1; git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 18000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 18000, "' add -A >/dev/null 2>&1 && git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 18000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 18000, "' -c user.name=Commune -c user.email=commune@local commit -q -m 'Update content' >/dev/null 2>&1 || true").
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    xruti 1.
+fanmo fancu.
+
+# Upsert a content/ document into <workspace>/data/rag_store.json under collection "content".
+fancu .rag_upsert_content_doc(workspace_path, rel_b, rel_l, cnt_b, cnt_l) namcu gasnu
+    ganai cnt_l <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    rp = ffi_alloc(4200).
+    ignored = snprintf(rp, 4200, "%s/rag_store.json", data_dir).
+    ffi_free(data_dir).
+
+    rb = ffi_alloc(262144).
+    rl = .cfs .read_all(rp, rb, 262143).
+    ganai rl <= 0 gi
+        rl = .cwiki .append_lit(rb, 0, 262144, "{\"collections\":[],\"documents\":[],\"chunks\":[]}").
+    fanmo ganai.
+
+    st_box = ffi_alloc(8).
+    c_end = .cnative .rag_find_array_end(rb, rl, "collections", st_box).
+    c_start = ffi_read_i32(st_box, 0).
+    d_end = .cnative .rag_find_array_end(rb, rl, "documents", st_box).
+    d_start = ffi_read_i32(st_box, 0).
+    k_end = .cnative .rag_find_array_end(rb, rl, "chunks", st_box).
+    k_start = ffi_read_i32(st_box, 0).
+    ffi_free(st_box).
+
+    doc_id = ffi_alloc(512).
+    doc_id_l = .cwiki .append_lit(doc_id, 0, 512, "content:").
+    doc_id_l = .cwiki .append_slice(doc_id, doc_id_l, 512, rel_b, 0, rel_l).
+    col_id = ffi_alloc(32).
+    col_id_l = .cwiki .append_lit(col_id, 0, 32, "content").
+
+    # Check if "content" collection exists
+    has_col = 0.
+    ganai c_start >= 0 && c_end > c_start gi
+        cid_tmp = ffi_alloc(128).
+        cur = .cjson .skip_ws(rb, c_start + 1, c_end).
+        cabna cur < c_end && .cstr .byte_at(rb, cur) != 93 && has_col == 0 gasnu
+            ev = .cjson .skip_value(rb, cur, c_end).
+            ganai ev <= cur gi
+                cur = c_end.
+            fanmo ganai.
+            ganai ev > cur && cur < c_end gi
+                el = .cnative .json_str_field(rb, cur, ev, "id", cid_tmp).
+                ganai el == col_id_l && .cstr .buf_eq_range(cid_tmp, 0, col_id, 0, col_id_l) == 1 gi
+                    has_col = 1.
+                fanmo ganai.
+                cur = .cjson .skip_ws(rb, ev, c_end).
+                ganai cur < c_end && .cstr .byte_at(rb, cur) == 44 gi
+                    cur = .cjson .skip_ws(rb, cur + 1, c_end).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ffi_free(cid_tmp).
+    fanmo ganai.
+
+    out = ffi_alloc(327680).
+    ol = .cwiki .append_lit(out, 0, 327680, "{\"collections\":[").
+    c_has = 0.
+    ganai c_start >= 0 && c_end > c_start + 2 gi
+        cs_in = .cjson .skip_ws(rb, c_start + 1, c_end - 1).
+        ganai cs_in < c_end - 1 gi
+            ol = .cwiki .append_slice(out, ol, 327680, rb, cs_in, (c_end - 1) - cs_in).
+            c_has = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ganai has_col == 0 gi
+        ganai c_has == 1 gi
+            ol = .cwiki .append_byte(out, ol, 327680, 44).
+        fanmo ganai.
+        ol = .cwiki .append_lit(out, ol, 327680, "{\"id\":\"content\",\"name\":\"content\"}").
+    fanmo ganai.
+
+    # Filter out previous doc with same doc_id
+    ol = .cwiki .append_lit(out, ol, 327680, "],\"documents\":[").
+    eid = ffi_alloc(512).
+    em = 0.
+    ganai d_start >= 0 && d_end > d_start gi
+        cur = .cjson .skip_ws(rb, d_start + 1, d_end).
+        cabna cur < d_end && .cstr .byte_at(rb, cur) != 93 gasnu
+            ev = .cjson .skip_value(rb, cur, d_end).
+            ganai ev <= cur gi
+                cur = d_end.
+            fanmo ganai.
+            ganai ev > cur && cur < d_end gi
+                el = .cnative .json_str_field(rb, cur, ev, "id", eid).
+                is_same = el == doc_id_l && .cstr .buf_eq_range(eid, 0, doc_id, 0, doc_id_l) == 1.
+                ganai is_same == 0 gi
+                    ganai em > 0 gi
+                        ol = .cwiki .append_byte(out, ol, 327680, 44).
+                    fanmo ganai.
+                    ol = .cwiki .append_slice(out, ol, 327680, rb, cur, ev - cur).
+                    em = em + 1.
+                fanmo ganai.
+                cur = .cjson .skip_ws(rb, ev, d_end).
+                ganai cur < d_end && .cstr .byte_at(rb, cur) == 44 gi
+                    cur = .cjson .skip_ws(rb, cur + 1, d_end).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+    ganai em > 0 gi
+        ol = .cwiki .append_byte(out, ol, 327680, 44).
+    fanmo ganai.
+    now = time(null).
+    take_cnt = cnt_l.
+    ganai take_cnt > 16000 gi
+        take_cnt = 16000.
+    fanmo ganai.
+    ol = .cwiki .append_lit(out, ol, 327680, "{\"id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, doc_id, doc_id_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"collection_id\":\"content\",\"title\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, rel_b, rel_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"content\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, cnt_b, take_cnt).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"chunks_count\":1,\"created_at\":").
+    ol = .cwiki .append_uint(out, ol, 327680, now).
+    ol = .cwiki .append_byte(out, ol, 327680, 125).
+
+    # Filter out previous chunk(s) with same doc_id
+    ol = .cwiki .append_lit(out, ol, 327680, "],\"chunks\":[").
+    em = 0.
+    ganai k_start >= 0 && k_end > k_start gi
+        cur = .cjson .skip_ws(rb, k_start + 1, k_end).
+        cabna cur < k_end && .cstr .byte_at(rb, cur) != 93 gasnu
+            ev = .cjson .skip_value(rb, cur, k_end).
+            ganai ev <= cur gi
+                cur = k_end.
+            fanmo ganai.
+            ganai ev > cur && cur < k_end gi
+                el = .cnative .json_str_field(rb, cur, ev, "doc_id", eid).
+                is_same = el == doc_id_l && .cstr .buf_eq_range(eid, 0, doc_id, 0, doc_id_l) == 1.
+                ganai is_same == 0 gi
+                    ganai em > 0 gi
+                        ol = .cwiki .append_byte(out, ol, 327680, 44).
+                    fanmo ganai.
+                    ol = .cwiki .append_slice(out, ol, 327680, rb, cur, ev - cur).
+                    em = em + 1.
+                fanmo ganai.
+                cur = .cjson .skip_ws(rb, ev, k_end).
+                ganai cur < k_end && .cstr .byte_at(rb, cur) == 44 gi
+                    cur = .cjson .skip_ws(rb, cur + 1, k_end).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+    ffi_free(eid).
+    ffi_free(rb).
+    ganai em > 0 gi
+        ol = .cwiki .append_byte(out, ol, 327680, 44).
+    fanmo ganai.
+    chk_txt = take_cnt.
+    ganai chk_txt > 4000 gi
+        chk_txt = 4000.
+    fanmo ganai.
+    ol = .cwiki .append_lit(out, ol, 327680, "{\"id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, doc_id, doc_id_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"doc_id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, doc_id, doc_id_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"collection_id\":\"content\",\"title\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, rel_b, rel_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"text\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, cnt_b, chk_txt).
+    ol = .cwiki .append_lit(out, ol, 327680, "}]}").
+
+    ffi_free(col_id).
+    ffi_free(doc_id).
+    tmp_p = ffi_alloc(4250).
+    ignored = snprintf(tmp_p, 4250, "%s.tmp", rp).
+    wrote = .cfs .write_all(tmp_p, out, ol).
+    ffi_free(out).
+    ganai wrote == ol gi
+        ignored = rename(tmp_p, rp).
+    fanmo ganai.
+    ffi_free(tmp_p).
+    ffi_free(rp).
+    xruti 1.
+fanmo fancu.
+
+# Sync a saved content/ file to local Git (content/.git) and auto-import into Knowledge
+# unless debug.debugScreens is enabled in commune.json.
+fancu .sync_content_file(workspace_path, rel_b, rel_l) namcu gasnu
+    ignored = .cnative .git_commit_content(workspace_path).
+    ganai .cnative .is_debug_screens_on(workspace_path) == 1 gi
+        xruti 1.
+    fanmo ganai.
+    abs_p = ffi_alloc(4200).
+    al = .cwiki .append_slice(abs_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    al = .cwiki .append_byte(abs_p, al, 4200, 47).
+    al = .cwiki .append_slice(abs_p, al, 4200, rel_b, 0, rel_l).
+    ignored = .cstr .set_byte(abs_p, al, 0).
+    buf = ffi_alloc(65536).
+    fl = .cfs .read_all(abs_p, buf, 65535).
+    ffi_free(abs_p).
+    ganai fl > 0 gi
+        ignored = .cnative .rag_upsert_content_doc(workspace_path, rel_b, rel_l, buf, fl).
+    fanmo ganai.
+    ffi_free(buf).
+    xruti 1.
+fanmo fancu.
+
+# Mirror a wiki page from wiki/pages/<slug>.json into content/wiki/<slug>.json and sync Git + Knowledge.
+fancu .mirror_wiki_to_content(workspace_path, slug_b, slug_l) namcu gasnu
+    ganai slug_l <= 0 || slug_l > 100 gi
+        xruti 0.
+    fanmo ganai.
+    src_p = ffi_alloc(4200).
+    sl = .cwiki .append_slice(src_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    sl = .cwiki .append_lit(src_p, sl, 4200, "/wiki/pages/").
+    sl = .cwiki .append_slice(src_p, sl, 4200, slug_b, 0, slug_l).
+    sl = .cwiki .append_lit(src_p, sl, 4200, ".json").
+    ignored = .cstr .set_byte(src_p, sl, 0).
+
+    buf = ffi_alloc(131072).
+    fl = .cfs .read_all(src_p, buf, 131071).
+    ffi_free(src_p).
+    ganai fl <= 0 gi
+        ffi_free(buf).
+        xruti 0.
+    fanmo ganai.
+
+    dst_p = ffi_alloc(4200).
+    dl = .cwiki .append_slice(dst_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    dl = .cwiki .append_lit(dst_p, dl, 4200, "/content/wiki/").
+    dl = .cwiki .append_slice(dst_p, dl, 4200, slug_b, 0, slug_l).
+    dl = .cwiki .append_lit(dst_p, dl, 4200, ".json").
+    ignored = .cstr .set_byte(dst_p, dl, 0).
+    ignored = .cnative .ensure_dir_segments(dst_p, dl, 1).
+    ignored = .cfs .write_all(dst_p, buf, fl).
+    ffi_free(dst_p).
+    ffi_free(buf).
+
+    rel_b = ffi_alloc(256).
+    rl = .cwiki .append_lit(rel_b, 0, 256, "content/wiki/").
+    rl = .cwiki .append_slice(rel_b, rl, 256, slug_b, 0, slug_l).
+    rl = .cwiki .append_lit(rel_b, rl, 256, ".json").
+    ignored = .cnative .sync_content_file(workspace_path, rel_b, rl).
+    ffi_free(rel_b).
+    xruti 1.
+fanmo fancu.
+
 girzu .

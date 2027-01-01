@@ -1584,6 +1584,16 @@
           </div>
           <div class="card">
             <div class="card-title">
+              <span>Content &amp; Debug Screens</span>
+            </div>
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+              <input id="settings-debug-screens" type="checkbox" onchange="saveDebugScreensToggle(this.checked)" />
+              <span>Enable debug screens (pauses automatic Knowledge import of <code>content/</code> JSON files)</span>
+            </label>
+            <p id="settings-debug-screens-status" class="small" role="status"></p>
+          </div>
+          <div class="card">
+            <div class="card-title">
               <span>Current Objects (Live State JSON)</span>
               <button onclick="refreshObjectsInspector()">Refresh</button>
             </div>

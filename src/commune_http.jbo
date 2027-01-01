@@ -4629,6 +4629,14 @@ ganai is_health == 0 gi
             fanmo ganai.
             ganai handled_s43 == 0 && blen43 > 0 gi
                 handled_s43 = .cnative .handle_files_post(peer, bbuf43, blen43, workspace_path, nosignal).
+                ganai handled_s43 == 1 gi
+                    rel43 = ffi_alloc(600).
+                    rl43 = .cnative .json_str_field(bbuf43, 0, blen43, "path", rel43).
+                    ganai rl43 > 8 && .cstr .byte_at(rel43, 0) == 99 && .cstr .byte_at(rel43, 7) == 47 gi
+                        ignored = .cnative .sync_content_file(workspace_path, rel43, rl43).
+                    fanmo ganai.
+                    ffi_free(rel43).
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s43 == 0 gi
                 native_route = 0.
@@ -4699,6 +4707,19 @@ ganai is_health == 0 gi
             blen46 = .cnative .read_body(mbuf46, total, headerend, lineend, peer, watch, chunk, bbuf46, 260000).
             ffi_free(mbuf46).
             ignored = .cnative .handle_wiki_post(peer, rline46, sp1, sp2, bbuf46, blen46, workspace_path, nosignal).
+            # Mirror saved wiki page into content/wiki/<slug>.json (Git-tracked + Knowledge auto-import).
+            wslug46 = ffi_alloc(128).
+            wsl46 = .cnative .wiki_extract_path_slug(rline46, sp1, sp2, wslug46, 120).
+            ganai wsl46 <= 0 gi
+                wpp46 = .cwiki .find_key_lit(bbuf46, 0, blen46, "page").
+                ganai wpp46 >= 0 && .cstr .byte_at(bbuf46, wpp46) == 123 gi
+                    wsl46 = .cnative .json_str_field(bbuf46, wpp46, blen46, "slug", wslug46).
+                fanmo ganai.
+            fanmo ganai.
+            ganai wsl46 > 0 gi
+                ignored = .cnative .mirror_wiki_to_content(workspace_path, wslug46, wsl46).
+            fanmo ganai.
+            ffi_free(wslug46).
             ffi_free(bbuf46).
             ffi_free(rline46).
         fanmo ganai.
@@ -4755,10 +4776,20 @@ ganai is_health == 0 gi
                 ignored = memcpy(seg48, p48e, el48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, el48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
-                p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"current_paths\":{\"soul\":\"markdown/current/SOUL.md\",\"instructions\":\"markdown/current/INSTRUCTIONS.md\",\"persona\":\"markdown/current/PERSONA.md\",\"system_prompt\":\"markdown/current/SYSTEM_PROMPT.md\"},\"indexed_files\":0,\"versions\":[]}".
+                p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"current\":{},\"current_paths\":{\"soul\":\"markdown/current/SOUL.md\",\"instructions\":\"markdown/current/INSTRUCTIONS.md\",\"persona\":\"markdown/current/PERSONA.md\",\"system_prompt\":\"markdown/current/SYSTEM_PROMPT.md\"},\"indexed_files\":0,\"versions\":[],\"debug_screens\":".
                 bl48 = strlen(p48b).
                 ignored = memcpy(seg48, p48b, bl48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).
+                ganai .cnative .is_debug_screens_on(workspace_path) == 1 gi
+                    p48d = "true}".
+                    ignored = memcpy(seg48, p48d, 5).
+                    ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, 5).
+                fanmo ganai.
+                ganai .cnative .is_debug_screens_on(workspace_path) == 0 gi
+                    p48d = "false}".
+                    ignored = memcpy(seg48, p48d, 6).
+                    ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, 6).
+                fanmo ganai.
                 ffi_free(seg48).
                 ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out48, ol48, nosignal).
                 ffi_free(out48).

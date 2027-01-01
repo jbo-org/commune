@@ -1931,7 +1931,9 @@
     const editor = document.getElementById("markdown-content");
     if (checkDraft && markdownSelection && editor.value !== markdownSelection.content &&
         !window.confirm("Discard the unsaved edits in this Markdown editor?")) return false;
-    const currentText = file.current ? markdownLibrary.current[file.kind] : file.content;
+    const currentText = file.current
+      ? (markdownLibrary.current?.[file.kind] ?? file.content ?? "")
+      : (file.content ?? "");
     if (file.path) selectedFileFolder = file.path.slice(0, file.path.lastIndexOf("/"));
     markdownSelection = { ...file, content: currentText ?? "" };
     document.getElementById("markdown-content").value = markdownSelection.content;
@@ -2380,6 +2382,8 @@
     const cred = res.data.credential_status || {};
     const credEl = document.getElementById("cw-credential-status");
     const clearBtn = document.getElementById("cw-clear-token-btn");
+    const dbgChk = document.getElementById("settings-debug-screens");
+    if (dbgChk) dbgChk.checked = Boolean(cfg.debug?.debugScreens);
     if (credEl) {
       credEl.textContent = cred.configured
         ? "Provider token active on host (" + (cred.source || "configured") + "). Secret is never sent to the browser."
@@ -2454,6 +2458,20 @@
     await window.loadAgentSetups();
     window.refreshChatRecipientsBar();
     if (stEl) stEl.textContent = "Saved the current agent.";
+  };
+
+  window.saveDebugScreensToggle = async function saveDebugScreensToggle(enabled) {
+    const stEl = document.getElementById("settings-debug-screens-status");
+    const res = await apiJson("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: { debug: { debugScreens: Boolean(enabled) } } })
+    });
+    if (stEl) {
+      stEl.textContent = res.ok
+        ? (enabled ? "Debug screens enabled: automatic Knowledge import paused." : "Debug screens disabled: content/ changes auto-import into Knowledge.")
+        : "Failed to save setting: " + (res.data?.error || res.status);
+    }
   };
 
   window.clearWorkspaceProviderToken = async function clearWorkspaceProviderToken() {

@@ -206,6 +206,9 @@ start_daemon() {
     fi
 
     mkdir -p "$dir/data" "$dir/content"
+    if [ ! -d "$dir/content/.git" ] && command -v git >/dev/null 2>&1; then
+        git -C "$dir/content" init -q >/dev/null 2>&1 || true
+    fi
     (
         cd "$REPO_ROOT"
         cat $(cat communed.sources) > "$dir/communed.jbo"

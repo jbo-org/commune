@@ -1,6 +1,6 @@
 # W-02: Core WASM Codegen — Functions, Locals, Calls & Types
 
-**Status:** OPEN
+**Status:** COMPLETE
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-01

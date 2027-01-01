@@ -1,6 +1,6 @@
 # W-03: WASM Control Flow & Loops
 
-**Status:** OPEN
+**Status:** COMPLETE
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-02

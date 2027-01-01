@@ -1,6 +1,6 @@
 # W-06: Minimal Browser Host Import ABI (Thin JS Trampoline)
 
-**Status:** OPEN
+**Status:** COMPLETE
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-02, W-04

@@ -881,8 +881,15 @@
   .wiki-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding-right: 76px; font: 0.7rem var(--mono); color: #7dd3fc; text-transform: uppercase; letter-spacing: 0.04em; }
   .wiki-row-head button { padding: 2px 8px; font-size: 0.72rem; text-transform: none; letter-spacing: 0; }
   .wiki-column { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: rgba(15, 23, 42, 0.45); display: flex; flex-direction: column; gap: 6px; }
+  .wiki-column.is-active { border-color: rgba(56, 189, 248, 0.55); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2); }
   .wiki-column p { margin: 0; }
   .wiki-column-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 0.68rem var(--mono); color: var(--muted); }
+  .wiki-column-tools { display: inline-flex; align-items: center; gap: 3px; opacity: 0.55; transition: opacity 0.12s ease; }
+  .wiki-column:hover .wiki-column-tools, .wiki-column:focus-within .wiki-column-tools, .wiki-column.is-active .wiki-column-tools { opacity: 1; }
+  .wiki-column-tools button { padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 0.7rem; line-height: 1.2; }
+  .wiki-column-tools button:hover:not(:disabled) { border-color: var(--accent); }
+  .wiki-column-tools button:disabled { opacity: 0.3; cursor: not-allowed; }
+  .wiki-column-tools button.is-danger:hover:not(:disabled) { border-color: #f87171; color: #fca5a5; }
   .wiki-column-del { padding: 0 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8rem; line-height: 1; }
   .wiki-column-del:hover { color: #fca5a5; }
   .wiki-column-body { min-height: 1.6em; outline: none; }
@@ -1753,7 +1760,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=0.0.8-r9"></script>
-  <script src="commune_ui.js?v=0.0.8-r9"></script>
+  <script src="app.js?v=0.0.8-r10"></script>
+  <script src="commune_ui.js?v=0.0.8-r10"></script>
 </body>
 </html>

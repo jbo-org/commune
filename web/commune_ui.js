@@ -3745,26 +3745,86 @@
           const textVal = typeof col === "string" ? col : (col?.text || "");
           if (typeof col === "string") block.columns[ci] = { text: col };
           const cell = document.createElement("div");
-          cell.className = "wiki-column";
+          const isActiveCol = wikiState.activeRowIdx === idx && wikiState.activeColIdx === ci;
+          cell.className = "wiki-column" + (isActiveCol ? " is-active" : "");
+          cell.onclick = () => {
+            wikiState.activeRowIdx = idx;
+            wikiState.activeColIdx = ci;
+            root.querySelectorAll(".wiki-row-wrap").forEach(el => el.classList.remove("is-active"));
+            rowWrap.classList.add("is-active");
+            root.querySelectorAll(".wiki-column").forEach(el => el.classList.remove("is-active"));
+            cell.classList.add("is-active");
+          };
           const head = document.createElement("div");
           head.className = "wiki-column-head";
           const frac = document.createElement("span");
           frac.textContent = "col " + (ci + 1) + "/" + denom;
           head.appendChild(frac);
+          const colTools = document.createElement("div");
+          colTools.className = "wiki-column-tools";
+          const leftBtn = document.createElement("button");
+          leftBtn.type = "button";
+          leftBtn.textContent = "←";
+          leftBtn.title = "Move column left";
+          leftBtn.disabled = ci === 0;
+          leftBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            if (ci === 0) return;
+            const tmp = block.columns[ci - 1];
+            block.columns[ci - 1] = block.columns[ci];
+            block.columns[ci] = tmp;
+            wikiState.activeRowIdx = idx;
+            wikiState.activeColIdx = ci - 1;
+            syncJsonTextareaFromDraft();
+            renderWikiVisualEditor();
+          };
+          const rightBtn = document.createElement("button");
+          rightBtn.type = "button";
+          rightBtn.textContent = "→";
+          rightBtn.title = "Move column right";
+          rightBtn.disabled = ci === denom - 1;
+          rightBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            if (ci >= denom - 1) return;
+            const tmp = block.columns[ci + 1];
+            block.columns[ci + 1] = block.columns[ci];
+            block.columns[ci] = tmp;
+            wikiState.activeRowIdx = idx;
+            wikiState.activeColIdx = ci + 1;
+            syncJsonTextareaFromDraft();
+            renderWikiVisualEditor();
+          };
+          const dupBtn = document.createElement("button");
+          dupBtn.type = "button";
+          dupBtn.textContent = "+";
+          dupBtn.title = "Duplicate column (increases denominator)";
+          dupBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            block.columns.splice(ci + 1, 0, { text: textVal });
+            wikiState.activeRowIdx = idx;
+            wikiState.activeColIdx = ci + 1;
+            syncJsonTextareaFromDraft();
+            renderWikiVisualEditor();
+          };
+          colTools.appendChild(leftBtn);
+          colTools.appendChild(rightBtn);
+          colTools.appendChild(dupBtn);
           if (denom > 1) {
             const delBtn = document.createElement("button");
             delBtn.type = "button";
-            delBtn.className = "wiki-column-del";
+            delBtn.className = "is-danger";
             delBtn.textContent = "×";
             delBtn.title = "Remove column (reduces denominator)";
             delBtn.onclick = (ev) => {
               ev.stopPropagation();
               block.columns.splice(ci, 1);
+              wikiState.activeColIdx = Math.max(0, ci - 1);
               syncJsonTextareaFromDraft();
               renderWikiVisualEditor();
             };
-            head.appendChild(delBtn);
+            colTools.appendChild(delBtn);
           }
+          head.appendChild(colTools);
           cell.appendChild(head);
           const body = makeEditableEl("div", textVal, "wiki-column-body", (v) => {
             block.columns[ci].text = v;

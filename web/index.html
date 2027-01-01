@@ -944,6 +944,21 @@
   .wiki-edit-drawer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .wiki-edit-drawer > summary { cursor: pointer; font-size: 0.84rem; color: var(--muted); user-select: none; }
   /* Wiki editor modal */
+  .wiki-var-valid { color: #6ee7b7; background: rgba(16, 185, 129, 0.14); padding: 0 4px; border-radius: 4px; font-family: var(--mono); font-size: 0.92em; }
+  .wiki-var-err { color: #fca5a5; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.45); padding: 0 4px; border-radius: 4px; font-family: var(--mono); font-size: 0.85em; }
+  /* Ticket 11: Mobile A16-sized (~360-412px) responsive wiki layout */
+  @media (max-width: 640px) {
+    .wiki-columns { grid-template-columns: 1fr !important; gap: 8px; }
+    .wiki-article-header { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .wiki-article-header h1 { font-size: 1.25rem; }
+    .wiki-modal-backdrop { padding: 8px; align-items: flex-start; }
+    .wiki-modal-card { width: 100%; max-height: calc(100vh - 16px); padding: 12px; }
+    .wiki-row-head { flex-wrap: wrap; padding-right: 0; gap: 6px; }
+    .wiki-edit-add-bar { padding: 6px 8px; gap: 4px; }
+    .wiki-edit-add-bar.is-floating { max-width: calc(100vw - 16px); left: 8px !important; }
+    .wiki-edit-add-bar button { padding: 4px 7px; font-size: 0.74rem; }
+    .wiki-column-tools button { padding: 2px 6px; font-size: 0.75rem; }
+  }
   .wiki-modal-backdrop { position: fixed; inset: 0; z-index: 900; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; }
   .wiki-modal-backdrop.hidden { display: none; }
   .wiki-modal-card { width: min(980px, 100%); max-height: min(90vh, 920px); overflow: auto; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); border: 1px solid rgba(56, 189, 248, 0.3); }
@@ -1768,7 +1783,8 @@
     </div>
   </div>
 
-  <script src="app.js?v=0.0.8-r15"></script>
-  <script src="commune_ui.js?v=0.0.8-r15"></script>
+  <script src="app.js?v=0.0.8-r16"></script>
+  <script src="wiki_reactive.js?v=0.0.8-r16"></script>
+  <script src="commune_ui.js?v=0.0.8-r16"></script>
 </body>
 </html>

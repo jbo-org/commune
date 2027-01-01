@@ -2837,6 +2837,54 @@
     return out;
   }
 
+  const wikiReactiveStore = window.WikiReactive ? window.WikiReactive.createStore() : null;
+  const wikiPageDataCache = new Map();
+
+  function syncPageIntoReactiveStore(pageObj) {
+    if (!wikiReactiveStore || !pageObj || !pageObj.slug) return;
+    wikiPageDataCache.set(pageObj.slug, pageObj);
+    wikiReactiveStore.setPage(pageObj.slug, pageObj);
+  }
+
+  async function hydrateSiblingWikiPages(slugs) {
+    if (!wikiReactiveStore || !Array.isArray(slugs)) return;
+    let updated = false;
+    for (const s of slugs) {
+      if (!s || wikiPageDataCache.has(s)) continue;
+      try {
+        const res = await apiJson("/api/wiki/page/" + encodeURIComponent(s) + "?format=json");
+        if (res.ok && res.data && res.data.page) {
+          syncPageIntoReactiveStore(res.data.page);
+          updated = true;
+        }
+      } catch (_) {}
+    }
+    if (updated && wikiState.currentRecord) {
+      renderWikiActivePage();
+    }
+  }
+
+  function applyReactiveToWikiHtml(container, page) {
+    if (!wikiReactiveStore || !container || !page || !page.slug) return;
+    syncPageIntoReactiveStore(page);
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+    const targets = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.includes("{{")) {
+        targets.push(node);
+      }
+    }
+    for (const tn of targets) {
+      const res = wikiReactiveStore.expandTemplate(page.slug, tn.nodeValue, { track: true });
+      if (res.html !== tn.nodeValue) {
+        const span = document.createElement("span");
+        span.innerHTML = res.html;
+        tn.replaceWith(...span.childNodes);
+      }
+    }
+  }
+
   function renderWikiActivePage() {
     const emptyEl = document.getElementById("wiki-empty-state");
     const htmlPane = document.getElementById("wiki-pane-html");
@@ -2868,7 +2916,14 @@
       return;
     }
 
-    if (headingEl) headingEl.textContent = expandWikiVars(rec.page.title, rec.page.data);
+    if (headingEl) {
+      if (wikiReactiveStore && rec.page.slug) {
+        syncPageIntoReactiveStore(rec.page);
+        headingEl.textContent = wikiReactiveStore.expandTemplate(rec.page.slug, rec.page.title || "", { track: true }).text;
+      } else {
+        headingEl.textContent = expandWikiVars(rec.page.title, rec.page.data);
+      }
+    }
     if (metaEl) {
       const updated = rec.page.updated_at ? new Date(rec.page.updated_at * 1000).toLocaleString() : "";
       metaEl.textContent =
@@ -2883,6 +2938,7 @@
 
     if (htmlPane) {
       htmlPane.innerHTML = rec.html || "";
+      applyReactiveToWikiHtml(htmlPane, rec.page);
       bindWikiLinks(htmlPane);
       htmlPane.classList.toggle("hidden", wikiState.mode !== "html");
     }
@@ -4128,6 +4184,10 @@
     }
     wikiState.currentSlug = data.slug;
     wikiState.currentRecord = data;
+    if (data.page) {
+      syncPageIntoReactiveStore(data.page);
+      if (wikiReactiveStore) wikiReactiveStore.notifyChange(data.slug);
+    }
     if (location.hash.startsWith("#wiki")) {
       const nextHash = "#wiki:" + data.slug;
       if (location.hash !== nextHash) history.replaceState(null, "", nextHash);
@@ -4157,6 +4217,7 @@
     }
     wikiState.pages = Array.isArray(data.pages) ? data.pages : [];
     wikiState.tags = Array.isArray(data.tags) ? data.tags : [];
+    hydrateSiblingWikiPages(wikiState.pages.map(p => p.slug));
     renderWikiTagOptions();
     renderWikiSidebarList();
     const targetSlug = preferredSlug || wikiState.currentSlug || (wikiState.pages[0] && wikiState.pages[0].slug);

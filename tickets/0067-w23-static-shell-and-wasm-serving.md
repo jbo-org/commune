@@ -1,6 +1,6 @@
 # W-23: Static Shell, Stylesheet & `communed` WASM Serving
 
-**Status:** IN_PROGRESS
+**Status:** COMPLETE
 **Priority:** MEDIUM
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-08, W-15..W-22

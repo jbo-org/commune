@@ -13,4 +13,7 @@ if [[ ! -x "$JBO_BIN" ]]; then
     exit 1
 fi
 
-exec "$JBO_BIN" build --manifest "$REPO_ROOT/jbo.package.json" "${1:-communed}"
+"$JBO_BIN" build --manifest "$REPO_ROOT/jbo.package.json" "${1:-communed}"
+if [[ "${1:-communed}" == "communed" && -x "$REPO_ROOT/scripts/build-wasm-frontend.sh" ]]; then
+    JBO_BIN="$JBO_BIN" "$REPO_ROOT/scripts/build-wasm-frontend.sh" || true
+fi

@@ -3843,9 +3843,9 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 35 gi
-            # Native pure-JBO handler for POST /api/session local slash commands (/help and unknown /cmd -> 400).
+            # Native pure-JBO handler for POST /api/session (clear, slash commands, and chat completions).
             handled_s35 = 0.
-            bbuf35 = ffi_alloc(4096).
+            bbuf35 = ffi_alloc(65536).
             blen35 = 0.
             clen35 = 0.
             hcur35 = lineend + 2.
@@ -3866,7 +3866,7 @@ ganai is_health == 0 gi
                 fanmo cabna.
                 hcur35 = hcur35 + 1.
             fanmo cabna.
-            ganai headerend > 0 && clen35 <= 4000 gi
+            ganai headerend > 0 && clen35 <= 65000 gi
                 idx35 = headerend.
                 cabna idx35 < total && blen35 < clen35 gasnu
                     ignored = .cstr .set_byte(bbuf35, blen35, message[idx35]).
@@ -3959,6 +3959,13 @@ ganai is_health == 0 gi
                             ganai np35 >= 0 && .cstr .byte_at(cfgb35, np35) == 34 gi
                                 nlen35 = .cjson .read_string_at(cfgb35, np35, cl_f35, nid35).
                             fanmo ganai.
+                            ganai nlen35 <= 0 gi
+                                ignored = memcpy(kb35, "id", 2).
+                                np35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 2).
+                                ganai np35 >= 0 && .cstr .byte_at(cfgb35, np35) == 34 gi
+                                    nlen35 = .cjson .read_string_at(cfgb35, np35, cl_f35, nid35).
+                                fanmo ganai.
+                            fanmo ganai.
                         fanmo ganai.
                         ffi_free(cfgb35).
                         ffi_free(cfgp35).
@@ -4008,6 +4015,13 @@ ganai is_health == 0 gi
                             np35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 7).
                             ganai np35 >= 0 && .cstr .byte_at(cfgb35, np35) == 34 gi
                                 nlen35 = .cjson .read_string_at(cfgb35, np35, cl_f35, nid35).
+                            fanmo ganai.
+                            ganai nlen35 <= 0 gi
+                                ignored = memcpy(kb35, "id", 2).
+                                np35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 2).
+                                ganai np35 >= 0 && .cstr .byte_at(cfgb35, np35) == 34 gi
+                                    nlen35 = .cjson .read_string_at(cfgb35, np35, cl_f35, nid35).
+                                fanmo ganai.
                             fanmo ganai.
                             ignored = memcpy(kb35, "delegate", 8).
                             dp35 = .cjson .find_key(cfgb35, 0, cl_f35, kb35, 8).
@@ -4112,6 +4126,9 @@ ganai is_health == 0 gi
                         ffi_free(out35).
                         handled_s35 = 1.
                     fanmo ganai.
+                fanmo ganai.
+                ganai handled_s35 == 0 && has_clr35 == 0 && mlen35 > 0 && .cstr .byte_at(msg35, 0) != 47 gi
+                    handled_s35 = .cnative .handle_session_chat(peer, sid35, sid_len35, msg35, mlen35, workspace_path, nosignal).
                 fanmo ganai.
                 ffi_free(seg35).
                 ffi_free(sid35).

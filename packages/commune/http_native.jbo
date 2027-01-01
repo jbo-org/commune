@@ -2481,4 +2481,171 @@ fancu .handle_wiki_post(peer, rline, sp1, sp2, bbuf, blen, workspace_path, nosig
     xruti 1.
 fanmo fancu.
 
+# Pure-JBO handler for POST /api/session chat completions via .cdeep .chat_completion_clean.
+# Reads model/endpoint/persona from <workspace_path>/commune.json and host-only API key via .cdeep.
+# Returns 1 when a response was sent, 0 on unhandled.
+fancu .handle_session_chat(peer, sid_buf, sid_len, msg_buf, msg_len, workspace_path, nosignal) namcu gasnu
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    ganai cfg_l <= 0 gi
+        ffi_free(cfg_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 503 Service Unavailable", "{\"ok\":false,\"error\":\"Instance commune.json not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    nid_b = ffi_alloc(128).
+    nid_l = 0.
+    np = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "node_id").
+    ganai np >= 0 && .cstr .byte_at(cfg_b, np) == 34 gi
+        nid_l = .cjson .read_string_at(cfg_b, np, cfg_l, nid_b).
+    fanmo ganai.
+    ganai nid_l <= 0 gi
+        ip = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "id").
+        ganai ip >= 0 && .cstr .byte_at(cfg_b, ip) == 34 gi
+            nid_l = .cjson .read_string_at(cfg_b, ip, cfg_l, nid_b).
+        fanmo ganai.
+    fanmo ganai.
+    ganai nid_l <= 0 gi
+        nid_l = .cwiki .append_lit(nid_b, 0, 128, "local").
+    fanmo ganai.
+
+    aname_b = ffi_alloc(128).
+    aname_l = 0.
+    model_b = ffi_alloc(256).
+    model_l = 0.
+    ep_b = ffi_alloc(512).
+    ep_l = 0.
+    sys_b = ffi_alloc(4096).
+    sys_l = 0.
+
+    agp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "agent").
+    ganai agp >= 0 && .cstr .byte_at(cfg_b, agp) == 123 gi
+        anp = .cwiki .find_key_lit(cfg_b, agp, cfg_l, "name").
+        ganai anp >= 0 && .cstr .byte_at(cfg_b, anp) == 34 gi
+            aname_l = .cjson .read_string_at(cfg_b, anp, cfg_l, aname_b).
+        fanmo ganai.
+        mp = .cwiki .find_key_lit(cfg_b, agp, cfg_l, "model").
+        ganai mp >= 0 && .cstr .byte_at(cfg_b, mp) == 34 gi
+            model_l = .cjson .read_string_at(cfg_b, mp, cfg_l, model_b).
+        fanmo ganai.
+        epp = .cwiki .find_key_lit(cfg_b, agp, cfg_l, "endpoint").
+        ganai epp >= 0 && .cstr .byte_at(cfg_b, epp) == 34 gi
+            ep_l = .cjson .read_string_at(cfg_b, epp, cfg_l, ep_b).
+        fanmo ganai.
+    fanmo ganai.
+
+    prp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "provider").
+    ganai prp >= 0 && .cstr .byte_at(cfg_b, prp) == 123 gi
+        ganai model_l <= 0 gi
+            pmp = .cwiki .find_key_lit(cfg_b, prp, cfg_l, "model").
+            ganai pmp >= 0 && .cstr .byte_at(cfg_b, pmp) == 34 gi
+                model_l = .cjson .read_string_at(cfg_b, pmp, cfg_l, model_b).
+            fanmo ganai.
+        fanmo ganai.
+        ganai ep_l <= 0 gi
+            pup = .cwiki .find_key_lit(cfg_b, prp, cfg_l, "url").
+            ganai pup >= 0 && .cstr .byte_at(cfg_b, pup) == 34 gi
+                ep_l = .cjson .read_string_at(cfg_b, pup, cfg_l, ep_b).
+                ganai ep_l > 0 && ep_l < 480 gi
+                    ep_l = .cwiki .append_lit(ep_b, ep_l, 512, "/chat/completions").
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    per_p = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "persona").
+    ganai per_p >= 0 && .cstr .byte_at(cfg_b, per_p) == 123 gi
+        spp = .cwiki .find_key_lit(cfg_b, per_p, cfg_l, "systemPrompt").
+        ganai spp >= 0 && .cstr .byte_at(cfg_b, spp) == 34 gi
+            sys_l = .cjson .read_string_at(cfg_b, spp, cfg_l, sys_b).
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfg_b).
+
+    ganai ep_l <= 0 gi
+        ep_l = .cwiki .append_lit(ep_b, 0, 512, "https://api.deepinfra.com/v1/openai/chat/completions").
+    fanmo ganai.
+    ignored = .cstr .set_byte(ep_b, ep_l, 0).
+
+    ganai sys_l <= 0 gi
+        sys_l = .cwiki .append_lit(sys_b, 0, 4096, "You are a helpful, direct engineering collaborator.").
+    fanmo ganai.
+    ignored = .cstr .set_byte(sys_b, sys_l, 0).
+
+    ganai model_l <= 0 gi
+        ffi_free(sys_b).
+        ffi_free(ep_b).
+        ffi_free(model_b).
+        ffi_free(aname_b).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"No agent model configured in commune.json\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    key_chk = ffi_alloc(512).
+    klen = .cdeep .load_api_key(key_chk, 511).
+    ffi_free(key_chk).
+    ganai klen <= 0 gi
+        ffi_free(sys_b).
+        ffi_free(ep_b).
+        ffi_free(model_b).
+        ffi_free(aname_b).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 503 Service Unavailable", "{\"ok\":false,\"error\":\"Host provider API key not configured (set DEEPINFRA_API_KEY or ~/.keys/deepinfra/commune-01.txt)\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    tmp_p = ffi_alloc(4200).
+    ignored = snprintf(tmp_p, 4200, "%s/provider-resp.tmp", data_dir).
+    ffi_free(data_dir).
+
+    think_b = ffi_alloc(16384).
+    reply_b = ffi_alloc(32768).
+    rlen = .cdeep .chat_completion_clean(ep_b, model_b, model_l, sys_b, sys_l, msg_buf, msg_len, tmp_p, think_b, 16383, reply_b, 32767).
+    ffi_free(tmp_p).
+    ffi_free(sys_b).
+    ffi_free(ep_b).
+    ffi_free(model_b).
+
+    ganai rlen < 0 gi
+        ffi_free(reply_b).
+        ffi_free(think_b).
+        ffi_free(aname_b).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 502 Bad Gateway", "{\"ok\":false,\"error\":\"Provider chat completion failed\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    tlen = strlen(think_b).
+    out = ffi_alloc(131072).
+    ol = .cwiki .append_lit(out, 0, 131072, "{\"ok\":true,\"session_id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, sid_buf, sid_len).
+    ol = .cwiki .append_lit(out, ol, 131072, ",\"instance\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, nid_b, nid_l).
+    ol = .cwiki .append_lit(out, ol, 131072, ",\"agent\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, aname_b, aname_l).
+    ol = .cwiki .append_lit(out, ol, 131072, ",\"reply\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, reply_b, rlen).
+    ol = .cwiki .append_lit(out, ol, 131072, ",\"reasoning\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, think_b, tlen).
+    ol = .cwiki .append_lit(out, ol, 131072, ",\"tool_calls\":[],\"responder\":{\"agent\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, aname_b, aname_l).
+    ol = .cwiki .append_lit(out, ol, 131072, ",\"node_id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, nid_b, nid_l).
+    ol = .cwiki .append_lit(out, ol, 131072, "}}").
+    ffi_free(reply_b).
+    ffi_free(think_b).
+    ffi_free(aname_b).
+    ffi_free(nid_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+    ffi_free(out).
+    xruti 1.
+fanmo fancu.
+
 girzu .

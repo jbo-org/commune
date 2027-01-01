@@ -1,7 +1,16 @@
 # Epic: Rewrite the ENTIRE Commune Frontend in Client-Side WebAssembly JBO
 
-**Status:** OPEN (Planning Complete)
+**Status:** IN_PROGRESS (16/27 Complete, 10/27 In Progress, 1/27 Open — verified at `ac158f2`)
 **Priority:** HIGH
+
+## Live Verified Artifacts
+- `../compiler/docs/wasm-abi.md` (W-01 ADR: Strategy B `jbo_vm.c` via `emcc 3.1.69`)
+- `web/jbo_vm.wasm` (40 KB) + `web/jbo_vm.wasm.sri` (`sha256-3DDBUu4ZCGnfJQYFamvyWJP7WHx+l+1WIdVZcYxIdSQ=`)
+- `web/jbo_browser_host.js` (zero-`eval` browser host trampoline)
+- `web/jbo_boot.js` (SRI-verified non-blocking loader wired into `web/index.html`)
+- `web/commune_web.jbvm` (8.7 KB — all 17 `packages/web/*.jbo` modules compiled via `jbo --jbvm`)
+- `web/commune.css` (extracted 987-line stylesheet with fixed A16 mobile `@media (max-width: 640px)` cascade)
+- `scripts/build-wasm-frontend.sh`, `scripts/wasm-sri.sh`, `tests/wasm_runtime_test.mjs`, `tests/wiki_reactive_test.mjs`
 
 ## Ground-Truth Baseline (Verified)
 ### Commune frontend (`web/` — `10,451` lines, `8` views, `229` `window.*` handlers)

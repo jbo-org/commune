@@ -1285,6 +1285,96 @@ fancu .handle_tickets_post(peer, bbuf, blen, workspace_path, nosignal) namcu gas
             ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\": false, \"error\": \"filename or title required\"}", nosignal).
             handled = 1.
         fanmo ganai.
+        ganai handled == 0 && is_create == 1 gi
+            # Create ticket markdown file in <workspace>/tickets/
+            tdir = ffi_alloc(4200).
+            tdl = .cwiki .append_slice(tdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+            tdl = .cwiki .append_lit(tdir, tdl, 4200, "/tickets").
+            ignored = .cstr .set_byte(tdir, tdl, 0).
+            ignored = mkdir(tdir, 493).
+            cfn = ffi_alloc(260).
+            cfnl = 0.
+            ganai f_len > 0 gi
+                cfnl = .cstr .copy_range(cfn, 0, fname, 0, f_len).
+            fanmo ganai.
+            ganai cfnl <= 0 gi
+                si = 0.
+                cabna si < t_len && cfnl < 120 gasnu
+                    sc = .cstr .byte_at(title, si).
+                    ganai sc >= 65 && sc <= 90 gi
+                        sc = sc + 32.
+                    fanmo ganai.
+                    is_ok = (sc >= 97 && sc <= 122) || (sc >= 48 && sc <= 57).
+                    ganai is_ok == 1 gi
+                        ignored = .cstr .set_byte(cfn, cfnl, sc).
+                        cfnl = cfnl + 1.
+                    fanmo ganai.
+                    ganai is_ok == 0 && cfnl > 0 && .cstr .byte_at(cfn, cfnl - 1) != 45 gi
+                        ignored = .cstr .set_byte(cfn, cfnl, 45).
+                        cfnl = cfnl + 1.
+                    fanmo ganai.
+                    si = si + 1.
+                fanmo cabna.
+                cabna cfnl > 0 && .cstr .byte_at(cfn, cfnl - 1) == 45 gasnu
+                    cfnl = cfnl - 1.
+                fanmo cabna.
+                ganai cfnl <= 0 gi
+                    cfnl = .cwiki .append_lit(cfn, 0, 260, "ticket").
+                fanmo ganai.
+                cfnl = .cwiki .append_lit(cfn, cfnl, 260, ".md").
+            fanmo ganai.
+            cp = ffi_alloc(4600).
+            cpl = .cwiki .append_slice(cp, 0, 4600, tdir, 0, tdl).
+            cpl = .cwiki .append_byte(cp, cpl, 4600, 47).
+            cpl = .cwiki .append_slice(cp, cpl, 4600, cfn, 0, cfnl).
+            ignored = .cstr .set_byte(cp, cpl, 0).
+            ffi_free(tdir).
+
+            prio_b = ffi_alloc(32).
+            prio_l = 0.
+            ignored = memcpy(kb, "priority", 8).
+            prp = .cjson .find_key(bbuf, 0, blen, kb, 8).
+            ganai prp >= 0 && .cstr .byte_at(bbuf, prp) == 34 gi
+                prio_l = .cjson .read_string_at(bbuf, prp, blen, prio_b).
+            fanmo ganai.
+            ganai prio_l <= 0 gi
+                prio_l = .cwiki .append_lit(prio_b, 0, 32, "MEDIUM").
+            fanmo ganai.
+            body_b = ffi_alloc(32768).
+            body_l = .cwiki .read_str_field(bbuf, 0, blen, "body", body_b).
+            ganai body_l < 0 gi
+                body_l = 0.
+            fanmo ganai.
+            md = ffi_alloc(36000).
+            ml = .cwiki .append_lit(md, 0, 36000, "# ").
+            ganai t_len > 0 gi
+                ml = .cwiki .append_slice(md, ml, 36000, title, 0, t_len).
+            fanmo ganai.
+            ganai t_len <= 0 gi
+                ml = .cwiki .append_slice(md, ml, 36000, cfn, 0, cfnl).
+            fanmo ganai.
+            ml = .cwiki .append_lit(md, ml, 36000, "\n\n**Status:** OPEN\n**Priority:** ").
+            ml = .cwiki .append_slice(md, ml, 36000, prio_b, 0, prio_l).
+            ml = .cwiki .append_lit(md, ml, 36000, "\n\n").
+            ganai body_l > 0 gi
+                ml = .cwiki .append_slice(md, ml, 36000, body_b, 0, body_l).
+                ml = .cwiki .append_byte(md, ml, 36000, 10).
+            fanmo ganai.
+            ignored = .cfs .write_all(cp, md, ml).
+            ffi_free(md).
+            ffi_free(body_b).
+            ffi_free(prio_b).
+            ffi_free(cp).
+
+            out = ffi_alloc(1024).
+            ol = .cwiki .append_lit(out, 0, 1024, "{\"ok\":true,\"filename\":").
+            ol = ol + .cjson .write_escaped_string(out, ol, cfn, cfnl).
+            ol = .cwiki .append_lit(out, ol, 1024, ",\"status\":\"OPEN\"}").
+            ffi_free(cfn).
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+            ffi_free(out).
+            handled = 1.
+        fanmo ganai.
     fanmo ganai.
 
     ganai handled == 0 && is_create == 0 && is_mn == 0 && is_upsert == 0 gi
@@ -1295,34 +1385,132 @@ fancu .handle_tickets_post(peer, bbuf, blen, workspace_path, nosignal) namcu gas
             handled = 1.
         fanmo ganai.
         ganai handled == 0 && safe_fn == 1 gi
+            tpath = ffi_alloc(4200).
+            found_tp = 0.
+            # Check <workspace>/tickets/<filename> first
+            tn = .cwiki .append_slice(tpath, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+            tn = .cwiki .append_lit(tpath, tn, 4200, "/tickets/").
+            tn = .cwiki .append_slice(tpath, tn, 4200, fname, 0, f_len).
+            ignored = .cstr .set_byte(tpath, tn, 0).
+            ganai .cfs .exists(tpath) == 1 gi
+                found_tp = 1.
+            fanmo ganai.
+            # Fallback to $COMMUNE_REPO_ROOT/tickets/<filename>
             repo = getenv("COMMUNE_REPO_ROOT").
-            ganai repo != 0 gi
-                tpath = ffi_alloc(4096).
-                tn = snprintf(tpath, 4096, "%s/tickets/", repo).
-                ganai tn > 0 && tn + f_len < 4090 gi
-                    ignored = .cstr .copy_range(tpath, tn, fname, 0, f_len).
-                    ignored = .cstr .set_byte(tpath, tn + f_len, 0).
-                    ganai .cfs .exists(tpath) == 0 gi
-                        out = ffi_alloc(512).
-                        p_a = "{\"ok\": false, \"error\": \"Ticket '".
-                        ol = strlen(p_a).
-                        ignored = memcpy(out, p_a, ol).
-                        esc = ffi_alloc(300).
-                        el = .cjson .write_escaped_string(esc, 0, fname, f_len).
-                        ganai el >= 2 gi
-                            ol = ol + .cstr .copy_range(out, ol, esc, 1, el - 2).
+            ganai found_tp == 0 && repo != 0 gi
+                tn = .cwiki .append_slice(tpath, 0, 4200, repo, 0, strlen(repo)).
+                tn = .cwiki .append_lit(tpath, tn, 4200, "/tickets/").
+                tn = .cwiki .append_slice(tpath, tn, 4200, fname, 0, f_len).
+                ignored = .cstr .set_byte(tpath, tn, 0).
+                ganai .cfs .exists(tpath) == 1 gi
+                    found_tp = 1.
+                fanmo ganai.
+            fanmo ganai.
+            ganai found_tp == 0 gi
+                out = ffi_alloc(512).
+                p_a = "{\"ok\": false, \"error\": \"Ticket '".
+                ol = strlen(p_a).
+                ignored = memcpy(out, p_a, ol).
+                esc = ffi_alloc(300).
+                el = .cjson .write_escaped_string(esc, 0, fname, f_len).
+                ganai el >= 2 gi
+                    ol = ol + .cstr .copy_range(out, ol, esc, 1, el - 2).
+                fanmo ganai.
+                ffi_free(esc).
+                p_b = "' not found\"}".
+                ignored = memcpy(seg, p_b, strlen(p_b)).
+                ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
+                ignored = .cnative .send_json_resp(peer, "HTTP/1.1 404 Not Found", out, ol, nosignal).
+                ffi_free(out).
+                handled = 1.
+            fanmo ganai.
+
+            ganai found_tp == 1 && handled == 0 gi
+                ignored = memcpy(seg, "update", 6).
+                is_upd = act_len == 6 && .cstr .buf_eq_range(act, 0, seg, 0, 6) == 1.
+                ignored = memcpy(seg, "save", 4).
+                is_sv = act_len == 4 && .cstr .buf_eq_range(act, 0, seg, 0, 4) == 1.
+                ignored = memcpy(seg, "delete", 6).
+                is_del = act_len == 6 && .cstr .buf_eq_range(act, 0, seg, 0, 6) == 1.
+                ignored = memcpy(seg, "comment", 7).
+                is_cmt = act_len == 7 && .cstr .buf_eq_range(act, 0, seg, 0, 7) == 1.
+
+                ganai is_del == 1 gi
+                    ignored = unlink(tpath).
+                    out = ffi_alloc(512).
+                    ol = .cwiki .append_lit(out, 0, 512, "{\"ok\":true,\"deleted\":").
+                    ol = ol + .cjson .write_escaped_string(out, ol, fname, f_len).
+                    ol = .cwiki .append_byte(out, ol, 512, 125).
+                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                    ffi_free(out).
+                    handled = 1.
+                fanmo ganai.
+
+                ganai handled == 0 && is_cmt == 1 gi
+                    auth_b = ffi_alloc(128).
+                    auth_l = 0.
+                    ignored = memcpy(kb, "author", 6).
+                    aup = .cjson .find_key(bbuf, 0, blen, kb, 6).
+                    ganai aup >= 0 && .cstr .byte_at(bbuf, aup) == 34 gi
+                        auth_l = .cjson .read_string_at(bbuf, aup, blen, auth_b).
+                    fanmo ganai.
+                    ganai auth_l <= 0 gi
+                        auth_l = .cwiki .append_lit(auth_b, 0, 128, "human").
+                    fanmo ganai.
+                    cmt_b = ffi_alloc(4096).
+                    cmt_l = .cwiki .read_str_field(bbuf, 0, blen, "comment", cmt_b).
+                    ganai cmt_l <= 0 gi
+                        ffi_free(cmt_b).
+                        ffi_free(auth_b).
+                        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"comment is required\"}", nosignal).
+                        handled = 1.
+                    fanmo ganai.
+                    ganai handled == 0 gi
+                        md = ffi_alloc(65536).
+                        ml = .cfs .read_all(tpath, md, 60000).
+                        ganai ml < 0 gi
+                            ml = 0.
                         fanmo ganai.
-                        ffi_free(esc).
-                        p_b = "' not found\"}".
-                        ignored = memcpy(seg, p_b, strlen(p_b)).
-                        ol = ol + .cstr .copy_range(out, ol, seg, 0, strlen(p_b)).
-                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 404 Not Found", out, ol, nosignal).
+                        ml = .cwiki .append_lit(md, ml, 65536, "\n- **").
+                        ml = .cwiki .append_slice(md, ml, 65536, auth_b, 0, auth_l).
+                        ml = .cwiki .append_lit(md, ml, 65536, "**: ").
+                        ml = .cwiki .append_slice(md, ml, 65536, cmt_b, 0, cmt_l).
+                        ml = .cwiki .append_byte(md, ml, 65536, 10).
+                        ignored = .cfs .write_all(tpath, md, ml).
+                        ffi_free(md).
+                        ffi_free(cmt_b).
+                        ffi_free(auth_b).
+                        out = ffi_alloc(512).
+                        ol = .cwiki .append_lit(out, 0, 512, "{\"ok\":true,\"filename\":").
+                        ol = ol + .cjson .write_escaped_string(out, ol, fname, f_len).
+                        ol = .cwiki .append_byte(out, ol, 512, 125).
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
                         ffi_free(out).
                         handled = 1.
                     fanmo ganai.
                 fanmo ganai.
-                ffi_free(tpath).
+
+                ganai handled == 0 && (is_upd == 1 || is_sv == 1) gi
+                    cnt_b = ffi_alloc(65536).
+                    cnt_l = .cwiki .read_str_field(bbuf, 0, blen, "content", cnt_b).
+                    ganai cnt_l < 0 gi
+                        cnt_l = .cfs .read_all(tpath, cnt_b, 65535).
+                        ganai cnt_l < 0 gi
+                            cnt_l = 0.
+                        fanmo ganai.
+                    fanmo ganai.
+                    ignored = .cfs .write_all(tpath, cnt_b, cnt_l).
+                    ffi_free(cnt_b).
+                    out = ffi_alloc(512).
+                    ol = .cwiki .append_lit(out, 0, 512, "{\"ok\":true,\"filename\":").
+                    ol = ol + .cjson .write_escaped_string(out, ol, fname, f_len).
+                    ol = .cwiki .append_byte(out, ol, 512, 125).
+                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                    ffi_free(out).
+                    handled = 1.
+                fanmo ganai.
             fanmo ganai.
+            ffi_free(tpath).
         fanmo ganai.
     fanmo ganai.
 

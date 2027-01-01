@@ -87,6 +87,10 @@ ganai is_health == 0 gi
         native_route = 0.
         admin_tok_env = getenv("COMMUNE_ADMIN_TOKEN").
         host_ok = 1.
+        req_hv_start = -1.
+        req_hv_end = -1.
+        req_ov_start = -1.
+        req_ov_end = -1.
         hc_pos = lineend + 2.
         cabna headerend > 0 && hc_pos + 5 < headerend gasnu
             ganai .http .lower(message[hc_pos]) == 104 && .http .lower(message[hc_pos + 1]) == 111 && .http .lower(message[hc_pos + 2]) == 115 && .http .lower(message[hc_pos + 3]) == 116 && message[hc_pos + 4] == 58 gi
@@ -94,6 +98,12 @@ ganai is_health == 0 gi
                 cabna hv < headerend && (message[hv] == 32 || message[hv] == 9) gasnu
                     hv = hv + 1.
                 fanmo cabna.
+                hve = hv.
+                cabna hve < headerend && message[hve] != 13 && message[hve] != 10 gasnu
+                    hve = hve + 1.
+                fanmo cabna.
+                req_hv_start = hv.
+                req_hv_end = hve.
                 is_127 = hv + 9 <= headerend && message[hv] == 49 && message[hv + 1] == 50 && message[hv + 2] == 55 && message[hv + 3] == 46 && message[hv + 4] == 48 && message[hv + 5] == 46 && message[hv + 6] == 48 && message[hv + 7] == 46 && message[hv + 8] == 49 && (message[hv + 9] == 58 || message[hv + 9] == 13 || message[hv + 9] == 10).
                 is_lh = hv + 9 <= headerend && .http .lower(message[hv]) == 108 && .http .lower(message[hv + 1]) == 111 && .http .lower(message[hv + 2]) == 99 && .http .lower(message[hv + 3]) == 97 && .http .lower(message[hv + 4]) == 108 && .http .lower(message[hv + 5]) == 104 && .http .lower(message[hv + 6]) == 111 && .http .lower(message[hv + 7]) == 115 && .http .lower(message[hv + 8]) == 116 && (message[hv + 9] == 58 || message[hv + 9] == 13 || message[hv + 9] == 10).
                 is_cfg_host = bind_is_any == 1.
@@ -114,25 +124,58 @@ ganai is_health == 0 gi
                     host_ok = 0.
                 fanmo ganai.
             fanmo ganai.
-            # Check Origin header in pure JBO: allow loopback http://127.0.0.1 or http://localhost, defer cross-origin.
+            # Record Origin header value for exact same-origin check (supports 0.0.0.0/hostname + loopback).
             ganai hc_pos + 7 < headerend && .http .lower(message[hc_pos]) == 111 && .http .lower(message[hc_pos + 1]) == 114 && .http .lower(message[hc_pos + 2]) == 105 && .http .lower(message[hc_pos + 3]) == 103 && .http .lower(message[hc_pos + 4]) == 105 && .http .lower(message[hc_pos + 5]) == 110 && message[hc_pos + 6] == 58 gi
                 ov = hc_pos + 7.
                 cabna ov < headerend && (message[ov] == 32 || message[ov] == 9) gasnu
                     ov = ov + 1.
                 fanmo cabna.
-                is_http = ov + 7 < headerend && .http .lower(message[ov]) == 104 && .http .lower(message[ov + 1]) == 116 && .http .lower(message[ov + 2]) == 116 && .http .lower(message[ov + 3]) == 112 && message[ov + 4] == 58 && message[ov + 5] == 47 && message[ov + 6] == 47.
-                ovh = ov + 7.
-                o_127 = is_http == 1 && ovh + 9 <= headerend && message[ovh] == 49 && message[ovh + 1] == 50 && message[ovh + 2] == 55 && message[ovh + 3] == 46 && message[ovh + 4] == 48 && message[ovh + 5] == 46 && message[ovh + 6] == 48 && message[ovh + 7] == 46 && message[ovh + 8] == 49 && (message[ovh + 9] == 58 || message[ovh + 9] == 47 || message[ovh + 9] == 13 || message[ovh + 9] == 10).
-                o_lh = is_http == 1 && ovh + 9 <= headerend && .http .lower(message[ovh]) == 108 && .http .lower(message[ovh + 1]) == 111 && .http .lower(message[ovh + 2]) == 99 && .http .lower(message[ovh + 3]) == 97 && .http .lower(message[ovh + 4]) == 108 && .http .lower(message[ovh + 5]) == 104 && .http .lower(message[ovh + 6]) == 111 && .http .lower(message[ovh + 7]) == 115 && .http .lower(message[ovh + 8]) == 116 && (message[ovh + 9] == 58 || message[ovh + 9] == 47 || message[ovh + 9] == 13 || message[ovh + 9] == 10).
-                ganai o_127 == 0 && o_lh == 0 gi
-                    host_ok = 0.
-                fanmo ganai.
+                ove = ov.
+                cabna ove < headerend && message[ove] != 13 && message[ove] != 10 gasnu
+                    ove = ove + 1.
+                fanmo cabna.
+                req_ov_start = ov.
+                req_ov_end = ove.
             fanmo ganai.
             cabna hc_pos < headerend && message[hc_pos] != 10 gasnu
                 hc_pos = hc_pos + 1.
             fanmo cabna.
             hc_pos = hc_pos + 1.
         fanmo cabna.
+        # Verify Origin (if present): allow loopback OR exact same-origin match against Host header.
+        ganai req_ov_start >= 0 && req_ov_end > req_ov_start gi
+            ov = req_ov_start.
+            is_http = ov + 7 < req_ov_end && .http .lower(message[ov]) == 104 && .http .lower(message[ov + 1]) == 116 && .http .lower(message[ov + 2]) == 116 && .http .lower(message[ov + 3]) == 112 && message[ov + 4] == 58 && message[ov + 5] == 47 && message[ov + 6] == 47.
+            is_https = ov + 8 < req_ov_end && .http .lower(message[ov]) == 104 && .http .lower(message[ov + 1]) == 116 && .http .lower(message[ov + 2]) == 116 && .http .lower(message[ov + 3]) == 112 && .http .lower(message[ov + 4]) == 115 && message[ov + 5] == 58 && message[ov + 6] == 47 && message[ov + 7] == 47.
+            ovh = ov.
+            ganai is_http == 1 gi
+                ovh = ov + 7.
+            fanmo ganai.
+            ganai is_https == 1 gi
+                ovh = ov + 8.
+            fanmo ganai.
+            o_127 = is_http == 1 && ovh + 9 <= headerend && message[ovh] == 49 && message[ovh + 1] == 50 && message[ovh + 2] == 55 && message[ovh + 3] == 46 && message[ovh + 4] == 48 && message[ovh + 5] == 46 && message[ovh + 6] == 48 && message[ovh + 7] == 46 && message[ovh + 8] == 49 && (message[ovh + 9] == 58 || message[ovh + 9] == 47 || message[ovh + 9] == 13 || message[ovh + 9] == 10).
+            o_lh = is_http == 1 && ovh + 9 <= headerend && .http .lower(message[ovh]) == 108 && .http .lower(message[ovh + 1]) == 111 && .http .lower(message[ovh + 2]) == 99 && .http .lower(message[ovh + 3]) == 97 && .http .lower(message[ovh + 4]) == 108 && .http .lower(message[ovh + 5]) == 104 && .http .lower(message[ovh + 6]) == 111 && .http .lower(message[ovh + 7]) == 115 && .http .lower(message[ovh + 8]) == 116 && (message[ovh + 9] == 58 || message[ovh + 9] == 47 || message[ovh + 9] == 13 || message[ovh + 9] == 10).
+            o_same = 0.
+            ganai (is_http == 1 || is_https == 1) && req_hv_start >= 0 && req_hv_end > req_hv_start gi
+                hl_so = req_hv_end - req_hv_start.
+                ol_so = req_ov_end - ovh.
+                ganai ol_so == hl_so gi
+                    so_ok = 1.
+                    so_i = 0.
+                    cabna so_i < hl_so && so_ok == 1 gasnu
+                        ganai .http .lower(message[ovh + so_i]) != .http .lower(message[req_hv_start + so_i]) gi
+                            so_ok = 0.
+                        fanmo ganai.
+                        so_i = so_i + 1.
+                    fanmo cabna.
+                    o_same = so_ok.
+                fanmo ganai.
+            fanmo ganai.
+            ganai o_127 == 0 && o_lh == 0 && o_same == 0 gi
+                host_ok = 0.
+            fanmo ganai.
+        fanmo ganai.
         native_route = 0.
         prefetched_buf = 0.
         prefetched_len = 0.
@@ -3722,13 +3765,13 @@ ganai is_health == 0 gi
                 ri34 = ri34 + 1.
             fanmo cabna.
             qpos34 = .cstr .find_byte(rline34, sp1 + 1, sp2, 63).
-            ganai qpos34 < 0 gi
+            ganai qpos34 < 0 || qpos34 == sp2 - 1 gi
                 empty_b34 = ffi_alloc(16).
                 ignored = memcpy(empty_b34, "{}", 2).
                 handled_s34 = .cnative .handle_tickets_list(peer, empty_b34, 2, workspace_path, nosignal).
                 ffi_free(empty_b34).
             fanmo ganai.
-            ganai qpos34 >= 0 gi
+            ganai qpos34 >= 0 && qpos34 < sp2 - 1 gi
                 tid34 = ffi_alloc(256).
                 tid_len34 = 0.
                 has_fr34 = 0.
@@ -4515,7 +4558,7 @@ ganai is_health == 0 gi
             ol48 = strlen(p48a).
             ignored = memcpy(out48, p48a, ol48).
             ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
-            p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"versions\":[]}".
+            p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"indexed_files\":0,\"versions\":[]}".
             bl48 = strlen(p48b).
             ignored = memcpy(seg48, p48b, bl48).
             ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).

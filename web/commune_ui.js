@@ -1935,8 +1935,8 @@
     const dialog = document.getElementById("files-create-dialog");
     document.getElementById("files-create-title").textContent = folder ? "New folder" : "New file";
     const picker = document.getElementById("files-create-parent");
-    const folders = [...markdownLibrary.entries, ...(markdownLibrary.shared?.entries || [])]
-      .filter(entry => entry.folder && !entry.path.startsWith("markdown/saved"));
+    const folders = [...(markdownLibrary.entries || []), ...(markdownLibrary.shared?.entries || [])]
+      .filter(entry => entry && entry.folder && typeof entry.path === "string" && !entry.path.startsWith("markdown/saved"));
     picker.replaceChildren(...folders.map(entry => new Option(entry.path, entry.path)));
     picker.value = folders.some(entry => entry.path === selectedFileFolder) ? selectedFileFolder : "markdown";
     const name = document.getElementById("files-create-name");

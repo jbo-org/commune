@@ -1950,16 +1950,17 @@
     const button = document.createElement("button");
     button.type = "button";
     const ver = file.revision ? "v" + file.revision : "";
+    const verText = file.git_rev ? (ver ? ver + " (" + file.git_rev + ")" : file.git_rev) : ver;
     const nameSpan = document.createElement("span");
     nameSpan.textContent = label;
     button.append(nameSpan);
-    if (ver) {
+    if (verText) {
       const badge = document.createElement("span");
       badge.className = "file-ver-badge";
-      badge.textContent = ver;
+      badge.textContent = verText;
       button.append(badge);
     }
-    button.title = file.path + (ver ? " (" + ver + ")" : "");
+    button.title = file.path + (verText ? " — " + verText : "");
     button.dataset.path = file.path;
     button.setAttribute("aria-current", String(markdownSelection?.path === file.path));
     button.onclick = async () => {
@@ -1968,7 +1969,7 @@
         try {
           const fetched = await readWorkspaceFile(file.path);
           if (request !== fileOpenRequest) return;
-          file = { ...file, content: fetched.content, revision: fetched.revision };
+          file = { ...file, content: fetched.content, revision: fetched.revision, git_rev: fetched.git_rev };
         } catch (error) {
           if (request === fileOpenRequest) document.getElementById("markdown-status").textContent = error.message;
           return;
@@ -2015,6 +2016,7 @@
         } else {
           markdownFile(parent, label, known.get(entry.path) || {
             kind: "other", path: entry.path, plain: true, revision: entry.revision || 1,
+            git_rev: entry.git_rev || "",
             readonly: entry.path.startsWith("markdown/saved/")
           });
         }
@@ -2048,7 +2050,10 @@
     document.getElementById("markdown-name").value = file.name || "";
     document.getElementById("markdown-kind").value = file.kind;
     document.getElementById("markdown-kind-row").classList.toggle("hidden", !file.draft);
-    const verSuffix = file.revision ? " · v" + file.revision : "";
+    const verLabel = file.revision
+      ? "v" + file.revision + (file.git_rev ? " (" + file.git_rev + ")" : "")
+      : (file.git_rev || "");
+    const verSuffix = verLabel ? " · " + verLabel : "";
     const wsName = markdownLibrary.workspace || "local";
     document.getElementById("markdown-workspace-path").textContent =
       (file.path?.startsWith("shared/") ? "Shared · " + (markdownLibrary.shared?.owner || wsName) : "Local · " + wsName)

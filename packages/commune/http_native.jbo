@@ -5246,6 +5246,67 @@ fancu .role_kind_to_path(kb, kl, out_b, max_out) namcu gasnu
     xruti 0.
 fanmo fancu.
 
+# Read numerical revision relative to main and short Git commit hash for content/<rel>.
+# Returns revision (>= 1, or 0 if not in git) and writes short hash (e.g. "a1b2c3d") into out_hash.
+fancu .git_file_rev_info(workspace_path, rel_b, rel_l, out_hash, max_hash) namcu gasnu
+    ignored = .cstr .set_byte(out_hash, 0, 0).
+    ganai rel_l <= 8 || .cstr .byte_at(rel_b, 0) != 99 || .cstr .byte_at(rel_b, 7) != 47 gi
+        xruti 0.
+    fanmo ganai.
+    in_rel = ffi_alloc(600).
+    in_rl = .cstr .copy_range(in_rel, 0, rel_b, 8, rel_l - 8).
+    cdir = ffi_alloc(4200).
+    cdl = .cwiki .append_slice(cdir, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    cdl = .cwiki .append_lit(cdir, cdl, 4200, "/content").
+    ignored = .cstr .set_byte(cdir, cdl, 0).
+    tmp_p = ffi_alloc(4250).
+    tl = .cwiki .append_slice(tmp_p, 0, 4250, workspace_path, 0, strlen(workspace_path)).
+    tl = .cwiki .append_lit(tmp_p, tl, 4250, "/data/git-revinfo.tmp").
+    ignored = .cstr .set_byte(tmp_p, tl, 0).
+    cmd = ffi_alloc(14000).
+    cl = .cwiki .append_lit(cmd, 0, 14000, "echo \"$(git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 14000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 14000, "' rev-list --count main -- '").
+    cl = .cwiki .append_slice(cmd, cl, 14000, in_rel, 0, in_rl).
+    cl = .cwiki .append_lit(cmd, cl, 14000, "' 2>/dev/null) $(git -C '").
+    cl = .cwiki .append_slice(cmd, cl, 14000, cdir, 0, cdl).
+    cl = .cwiki .append_lit(cmd, cl, 14000, "' log -1 --format=%h main -- '").
+    cl = .cwiki .append_slice(cmd, cl, 14000, in_rel, 0, in_rl).
+    cl = .cwiki .append_lit(cmd, cl, 14000, "' 2>/dev/null)\" > '").
+    cl = .cwiki .append_slice(cmd, cl, 14000, tmp_p, 0, tl).
+    cl = .cwiki .append_byte(cmd, cl, 14000, 39).
+    ignored = .cstr .set_byte(cmd, cl, 0).
+    ignored = system(cmd).
+    ffi_free(cmd).
+    ffi_free(cdir).
+    ffi_free(in_rel).
+
+    buf = ffi_alloc(128).
+    bl = .cfs .read_all(tmp_p, buf, 127).
+    ignored = unlink(tmp_p).
+    ffi_free(tmp_p).
+    rev = 0.
+    ganai bl > 0 gi
+        bs = .cstr .trim_start(buf, 0, bl).
+        be = .cstr .trim_end(buf, bs, bl).
+        sp = .cstr .find_byte(buf, bs, be, 32).
+        ganai sp > bs gi
+            rev = .cstr .parse_uint(buf, bs, sp).
+            hs = .cstr .trim_start(buf, sp + 1, be).
+            hl = be - hs.
+            ganai hl >= max_hash gi
+                hl = max_hash - 1.
+            fanmo ganai.
+            ganai hl > 0 gi
+                ignored = .cstr .copy_range(out_hash, 0, buf, hs, hl).
+                ignored = .cstr .set_byte(out_hash, hl, 0).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(buf).
+    xruti rev.
+fanmo fancu.
+
 # Read integer revision for rel_path from <workspace>/data/file_versions.json (defaults to 1).
 fancu .get_file_revision(workspace_path, rel_b, rel_l) namcu gasnu
     vp = ffi_alloc(4200).
@@ -5345,7 +5406,11 @@ fancu .handle_files_get_path(peer, rel_b, rel_l, workspace_path, nosignal) namcu
         xruti 1.
     fanmo ganai.
 
-    rev = .cnative .get_file_revision(workspace_path, rel_b, rel_l).
+    ghash = ffi_alloc(32).
+    rev = .cnative .git_file_rev_info(workspace_path, rel_b, rel_l, ghash, 31).
+    ganai rev <= 0 gi
+        rev = .cnative .get_file_revision(workspace_path, rel_b, rel_l).
+    fanmo ganai.
     out = ffi_alloc(140000).
     ol = .cwiki .append_lit(out, 0, 140000, "{\"ok\":true,\"path\":").
     ol = ol + .cjson .write_escaped_string(out, ol, rel_b, rel_l).
@@ -5353,6 +5418,11 @@ fancu .handle_files_get_path(peer, rel_b, rel_l, workspace_path, nosignal) namcu
     ol = ol + .cjson .write_escaped_string(out, ol, buf, fl).
     ol = .cwiki .append_lit(out, ol, 140000, ",\"plain\":true,\"revision\":").
     ol = .cwiki .append_uint(out, ol, 140000, rev).
+    ganai strlen(ghash) > 0 gi
+        ol = .cwiki .append_lit(out, ol, 140000, ",\"git_rev\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, ghash, strlen(ghash)).
+    fanmo ganai.
+    ffi_free(ghash).
     ol = .cwiki .append_byte(out, ol, 140000, 125).
     ffi_free(buf).
     ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
@@ -5604,9 +5674,18 @@ fancu .append_tree_entries(workspace_path, rel_prefix, rel_len, out_buf, ol, max
                     ol = .cnative .append_tree_entries(workspace_path, child_rel, crl, out_buf, ol, max_out, first_box, depth + 1).
                 fanmo ganai.
                 ganai is_d == 0 gi
-                    frev = .cnative .get_file_revision(workspace_path, child_rel, crl).
+                    ghash = ffi_alloc(32).
+                    frev = .cnative .git_file_rev_info(workspace_path, child_rel, crl, ghash, 31).
+                    ganai frev <= 0 gi
+                        frev = .cnative .get_file_revision(workspace_path, child_rel, crl).
+                    fanmo ganai.
                     ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"folder\":false,\"plain\":true,\"revision\":").
                     ol = .cwiki .append_uint(out_buf, ol, max_out, frev).
+                    ganai strlen(ghash) > 0 gi
+                        ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"git_rev\":").
+                        ol = ol + .cjson .write_escaped_string(out_buf, ol, ghash, strlen(ghash)).
+                    fanmo ganai.
+                    ffi_free(ghash).
                     ol = .cwiki .append_byte(out_buf, ol, max_out, 125).
                 fanmo ganai.
             fanmo ganai.

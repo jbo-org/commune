@@ -1956,7 +1956,7 @@
     const button = document.createElement("button");
     button.type = "button";
     const ver = file.revision ? "v" + file.revision : "";
-    const verText = file.git_rev ? (ver ? ver + " (" + file.git_rev + ")" : file.git_rev) : ver;
+    const verText = file.git_rev ? file.git_rev : ver;
     const nameSpan = document.createElement("span");
     nameSpan.textContent = label;
     button.append(nameSpan);
@@ -2061,9 +2061,7 @@
     document.getElementById("markdown-name").value = file.name || "";
     document.getElementById("markdown-kind").value = file.kind;
     document.getElementById("markdown-kind-row").classList.toggle("hidden", !file.draft);
-    const verLabel = file.revision
-      ? "v" + file.revision + (file.git_rev ? " (" + file.git_rev + ")" : "")
-      : (file.git_rev || "");
+    const verLabel = file.git_rev ? file.git_rev : (file.revision ? "v" + file.revision : "");
     const verSuffix = verLabel ? " · " + verLabel : "";
     const wsName = markdownLibrary.workspace || "local";
     document.getElementById("markdown-workspace-path").textContent =
@@ -2181,7 +2179,7 @@
           markdownSelection.revision = nextRev;
           markdownSelection.git_rev = nextHash;
           const wsName = markdownLibrary.workspace || "local";
-          const vLabel = "v" + nextRev + (nextHash ? " (" + nextHash + ")" : "");
+          const vLabel = nextHash ? nextHash : ("v" + nextRev);
           document.getElementById("markdown-workspace-path").textContent =
             (file.path?.startsWith("shared/") ? "Shared · " + (markdownLibrary.shared?.owner || wsName) : "Local · " + wsName)
             + " / " + (file.path || "New Markdown draft") + " · " + vLabel;

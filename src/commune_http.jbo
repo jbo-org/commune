@@ -25,11 +25,11 @@ ganai is_health gi
 fanmo ganai.
 
 ganai is_health == 0 gi
-    is_root = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 == 2 && message[sp1 + 1] == 47.
-    is_appjs = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 == 8 && message[sp1 + 1] == 47 && message[sp1 + 2] == 97 && message[sp1 + 3] == 112 && message[sp1 + 4] == 112 && message[sp1 + 5] == 46 && message[sp1 + 6] == 106 && message[sp1 + 7] == 115.
+    is_root = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && ((sp2 - sp1 == 2 && message[sp1 + 1] == 47) || (sp2 - sp1 > 2 && message[sp1 + 1] == 47 && message[sp1 + 2] == 63)).
+    is_appjs = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 >= 8 && message[sp1 + 1] == 47 && message[sp1 + 2] == 97 && message[sp1 + 3] == 112 && message[sp1 + 4] == 112 && message[sp1 + 5] == 46 && message[sp1 + 6] == 106 && message[sp1 + 7] == 115 && (sp2 - sp1 == 8 || message[sp1 + 8] == 63).
 
-    # Native JBO static asset: GET /commune_ui.js (14 bytes)
-    is_uijs = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 == 15 && message[sp1 + 1] == 47 && message[sp1 + 2] == 99 && message[sp1 + 3] == 111 && message[sp1 + 4] == 109 && message[sp1 + 5] == 109 && message[sp1 + 6] == 117 && message[sp1 + 7] == 110 && message[sp1 + 8] == 101 && message[sp1 + 9] == 95 && message[sp1 + 10] == 117 && message[sp1 + 11] == 105 && message[sp1 + 12] == 46 && message[sp1 + 13] == 106 && message[sp1 + 14] == 115.
+    # Native JBO static asset: GET /commune_ui.js (with optional query string)
+    is_uijs = sp1 == 3 && message[0] == 71 && message[1] == 69 && message[2] == 84 && sp2 - sp1 >= 15 && message[sp1 + 1] == 47 && message[sp1 + 2] == 99 && message[sp1 + 3] == 111 && message[sp1 + 4] == 109 && message[sp1 + 5] == 109 && message[sp1 + 6] == 117 && message[sp1 + 7] == 110 && message[sp1 + 8] == 101 && message[sp1 + 9] == 95 && message[sp1 + 10] == 117 && message[sp1 + 11] == 105 && message[sp1 + 12] == 46 && message[sp1 + 13] == 106 && message[sp1 + 14] == 115 && (sp2 - sp1 == 15 || message[sp1 + 15] == 63).
 
     ganai is_uijs gi
         f = fopen("web/commune_ui.js", "r").

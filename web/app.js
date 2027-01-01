@@ -1737,7 +1737,7 @@ async function flushLocalPathChecks() {
   batch.forEach(p => localPathPending.delete(p));
   if (!batch.length) return;
   try {
-    const res = await fetch("/api/local/check", {
+    const res = await authedFetch("/api/local/check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paths: batch })

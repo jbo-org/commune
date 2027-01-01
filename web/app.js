@@ -3108,7 +3108,22 @@ syncChatInputSvgOutline();
       throw new Error(errMsg);
     }
     const data = await r.json();
-    return unpackTextAndThinking(data?.reply ?? "", data?.reasoning ?? "");
+    const unpacked = unpackTextAndThinking(data?.reply ?? "", data?.reasoning ?? "");
+    const responders = data.responder ? [data.responder]
+      : data.command ? [{ address: "node:" + data.instance }]
+      : data.node_replies ? data.node_replies.filter(node => node.ok).map(node => ({
+        agent: node.agent,
+        node_id: node.answered_by,
+        address: node.address,
+        route: node.route
+      })) : data.instance ? [{ agent: data.agent, node_id: data.instance }] : [];
+    const sid = getActiveSessionId();
+    const envelope = (responders.length && window.communeAgentAddress) ? {
+      from: responders.map(node => node.address || window.communeAgentAddress(node.agent, node.node_id)),
+      to: [{ address: "user@" + sid }],
+      via: responders.map(node => (node.route || []).slice(1, -1).reverse().join(" → ")).filter(Boolean)
+    } : null;
+    return { ...unpacked, envelope };
   }
 
   async function doContinueMessage(idx, btn) {
@@ -3131,6 +3146,7 @@ syncChatInputSvgOutline();
       const curMsgs = state.session.history.messages;
       if (curMsgs[idx]) {
         curMsgs[idx].content = orig + unpacked.visible;
+        if (unpacked.envelope && !curMsgs[idx].envelope) curMsgs[idx].envelope = unpacked.envelope;
         if (unpacked.thinking) {
           curMsgs[idx]._debugMeta = Object.assign(
             { thinking: "", toolCalls: [], logs: [], hasError: false },
@@ -3175,6 +3191,7 @@ syncChatInputSvgOutline();
       const curMsgs = state.session.history.messages;
       if (curMsgs[insertAt]) {
         curMsgs[insertAt].content = unpacked.visible;
+        if (unpacked.envelope) curMsgs[insertAt].envelope = unpacked.envelope;
         curMsgs[insertAt]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
       }
       saveState();
@@ -3213,6 +3230,7 @@ syncChatInputSvgOutline();
       const curMsgs = state.session.history.messages;
       if (curMsgs[insertAt]) {
         curMsgs[insertAt].content = unpacked.visible;
+        if (unpacked.envelope) curMsgs[insertAt].envelope = unpacked.envelope;
         curMsgs[insertAt]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
       }
       saveState();
@@ -3248,6 +3266,7 @@ syncChatInputSvgOutline();
       const curMsgs = state.session.history.messages;
       if (curMsgs[idx]) {
         curMsgs[idx].content = unpacked.visible;
+        if (unpacked.envelope) curMsgs[idx].envelope = unpacked.envelope;
         curMsgs[idx]._debugMeta = { thinking: unpacked.thinking, toolCalls: [], logs: [], hasError: false };
       }
       saveState();

@@ -1267,8 +1267,10 @@ fancu .handle_tickets_post(peer, bbuf, blen, workspace_path, nosignal) namcu gas
                 ganai pmp >= 0 && .cstr .byte_at(cfgb, pmp) == 91 gi
                     ganai .cjson .count_array(cfgb, pmp, clf) > 0 gi
                         ignored = memcpy(seg, "tickets.create", 14).
-                        ignored = memcpy(title, "*", 1).
-                        ev = .ccore .eval_perm_list(cfgb, pmp, clf, seg, 14, title, 1).
+                        ptgt = ffi_alloc(8).
+                        ignored = memcpy(ptgt, "*", 1).
+                        ev = .ccore .eval_perm_list(cfgb, pmp, clf, seg, 14, ptgt, 1).
+                        ffi_free(ptgt).
                         ganai ev <= 0 gi
                             perm_ok = 0.
                         fanmo ganai.

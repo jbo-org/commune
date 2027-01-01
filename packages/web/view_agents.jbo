@@ -1,10 +1,26 @@
 # W-20: Client-side Agents view module for WASM JBO (packages/web/view_agents.jbo).
+
 fancu vagents_view_id() namcu gasnu
     xruti 6.
 fanmo fancu.
 
 fancu vagents_is_deny_rule(first_byte) namcu gasnu
     ganai first_byte == 33 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if rule starts with "scratchpad." (11 bytes).
+fancu vagents_is_scratchpad_rule(src, s_len) namcu gasnu
+    off = 0.
+    ganai s_len > 0 && ffi_read_u8(src, 0) == 33 gi
+        off = 1.
+    fanmo ganai.
+    ganai s_len - off < 11 gi
+        xruti 0.
+    fanmo ganai.
+    ganai ffi_read_u8(src, off) == 115 && ffi_read_u8(src, off + 1) == 99 && ffi_read_u8(src, off + 2) == 114 && ffi_read_u8(src, off + 3) == 97 && ffi_read_u8(src, off + 4) == 116 && ffi_read_u8(src, off + 5) == 99 && ffi_read_u8(src, off + 6) == 104 && ffi_read_u8(src, off + 7) == 112 && ffi_read_u8(src, off + 8) == 97 && ffi_read_u8(src, off + 9) == 100 && ffi_read_u8(src, off + 10) == 46 gi
         xruti 1.
     fanmo ganai.
     xruti 0.

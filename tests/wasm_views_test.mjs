@@ -21,7 +21,6 @@ ffi_write_u8(d1, 2, 110).
 ffi_write_u8(d1, 3, 101).
 cusku vchat_is_bare_done(d1, 4).
 th = ffi_alloc(12).
-# "x</think>ok"
 ffi_write_u8(th, 0, 120).
 ffi_write_u8(th, 1, 60).
 ffi_write_u8(th, 2, 47).
@@ -53,9 +52,52 @@ cusku vtickets_is_open_or_active(1).
 cusku vtickets_is_open_or_active(3).
 cusku vtickets_is_valid_priority(2).
 
+# --- W-17 Network ---
+nid = ffi_alloc(8).
+ffi_write_u8(nid, 0, 110).
+ffi_write_u8(nid, 1, 45).
+ffi_write_u8(nid, 2, 49).
+cusku vnet_is_valid_node_id(nid, 3).
+cusku vnet_is_revoked_status(403).
+ep = ffi_alloc(12).
+ffi_write_u8(ep, 0, 104).
+ffi_write_u8(ep, 1, 116).
+ffi_write_u8(ep, 2, 116).
+ffi_write_u8(ep, 3, 112).
+ffi_write_u8(ep, 4, 115).
+ffi_write_u8(ep, 5, 58).
+ffi_write_u8(ep, 6, 47).
+ffi_write_u8(ep, 7, 47).
+cusku vnet_is_https(ep, 8).
+
+# --- W-18 Knowledge/RAG URL encoding ---
+raw_doc = ffi_alloc(8).
+ffi_write_u8(raw_doc, 0, 97).
+ffi_write_u8(raw_doc, 1, 58).
+ffi_write_u8(raw_doc, 2, 98).
+enc_doc = ffi_alloc(16).
+cusku vrag_url_encode(raw_doc, 3, enc_doc, 16).
+
+# --- W-20 Agents ---
+sr = ffi_alloc(16).
+ffi_write_u8(sr, 0, 33).
+ffi_write_u8(sr, 1, 115).
+ffi_write_u8(sr, 2, 99).
+ffi_write_u8(sr, 3, 114).
+ffi_write_u8(sr, 4, 97).
+ffi_write_u8(sr, 5, 116).
+ffi_write_u8(sr, 6, 99).
+ffi_write_u8(sr, 7, 104).
+ffi_write_u8(sr, 8, 112).
+ffi_write_u8(sr, 9, 97).
+ffi_write_u8(sr, 10, 100).
+ffi_write_u8(sr, 11, 46).
+ffi_write_u8(sr, 12, 48).
+cusku vagents_is_deny_rule(ffi_read_u8(sr, 0)).
+cusku vagents_is_scratchpad_rule(sr, 13).
+
 # --- W-21 Files ---
 p_ok = ffi_alloc(16).
-# "content/a.md"
 ffi_write_u8(p_ok, 0, 99).
 ffi_write_u8(p_ok, 1, 111).
 ffi_write_u8(p_ok, 2, 110).
@@ -80,9 +122,15 @@ cusku vfiles_is_dirty(0, 99, 11).
 cusku vfiles_is_dirty(1, 99, 11).
 cusku vfiles_is_branch_conflict(409).
 cusku vfiles_prefer_git_rev(7).
+
+# --- W-22 Settings ---
+cusku vsettings_has_token_conflict(10, 20).
+cusku vsettings_is_valid_port(8787).
+cusku vsettings_is_valid_port(0).
+cusku vsettings_should_store_key_in_browser().
 `;
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "commune-views-"));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "commune-all-views-"));
 const srcPath = path.join(tmpDir, "test.jbo");
 const jbvmPath = path.join(tmpDir, "test.jbvm");
 const combined = [
@@ -90,7 +138,11 @@ const combined = [
   fs.readFileSync(path.join(root, "packages/web/wiki_reactive.jbo"), "utf8"),
   fs.readFileSync(path.join(root, "packages/web/view_chat.jbo"), "utf8"),
   fs.readFileSync(path.join(root, "packages/web/view_tickets.jbo"), "utf8"),
+  fs.readFileSync(path.join(root, "packages/web/view_network.jbo"), "utf8"),
+  fs.readFileSync(path.join(root, "packages/web/view_knowledge.jbo"), "utf8"),
+  fs.readFileSync(path.join(root, "packages/web/view_agents.jbo"), "utf8"),
   fs.readFileSync(path.join(root, "packages/web/view_files.jbo"), "utf8"),
+  fs.readFileSync(path.join(root, "packages/web/view_settings.jbo"), "utf8"),
   harness,
 ].join("\n");
 fs.writeFileSync(srcPath, combined);
@@ -110,11 +162,19 @@ ex.jbo_wasm_free(ptr);
 assert.equal(ex.jbo_wasm_run(), 0);
 
 assert.deepEqual(out, [
-  // W-15: bare_done=1, think_end=1, animate(1)=1, animate(0)=0
+  // W-15 Chat
   "1", "1", "1", "0",
-  // W-16: safe_id=1, unsafe_id=0, active(1)=1, active(3)=0, prio(2)=1
+  // W-16 Tickets
   "1", "0", "1", "0", "1",
-  // W-21: safe=1, is_content=1, bad=0, dirty(auto)=0, dirty(user)=1, conflict=1, prefer_git_rev=1
+  // W-17 Network
+  "1", "1", "1",
+  // W-18 Knowledge ("a:b" -> "a%3Ab" = 5 bytes)
+  "5",
+  // W-20 Agents
+  "1", "1",
+  // W-21 Files
   "1", "1", "0", "0", "1", "1", "1",
+  // W-22 Settings
+  "1", "1", "0", "0",
 ]);
-console.log("ALL W-15, W-16, W-21 WASM VIEW TESTS PASSED! (" + out.length + " assertions inside jbo_vm.wasm)");
+console.log("ALL 7 VIEW MODULES (W-15..W-18, W-20..W-22) PASSED! (" + out.length + " assertions inside jbo_vm.wasm)");

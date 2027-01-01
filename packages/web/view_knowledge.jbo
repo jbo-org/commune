@@ -1,11 +1,40 @@
 # W-18: Client-side Knowledge/RAG view module for WASM JBO (packages/web/view_knowledge.jbo).
+
 fancu vrag_view_id() namcu gasnu
     xruti 4.
 fanmo fancu.
 
 fancu vrag_needs_url_encode(c) namcu gasnu
-    ganai c == 58 || c == 47 || c == 32 || c == 35 || c == 63 || c == 38 gi
+    ganai c == 58 || c == 47 || c == 32 || c == 35 || c == 63 || c == 38 || c == 37 || c == 43 gi
         xruti 1.
     fanmo ganai.
     xruti 0.
+fanmo fancu.
+
+# Encode doc_id bytes into dst (replacing reserved chars with %XX uppercase).
+fancu vrag_hex_digit(n) namcu gasnu
+    ganai n < 10 gi
+        xruti 48 + n.
+    fanmo ganai.
+    xruti 55 + n.
+fanmo fancu.
+
+fancu vrag_url_encode(src, s_len, dst, max_out) namcu gasnu
+    w = 0.
+    i = 0.
+    cabna i < s_len && w + 3 < max_out gasnu
+        c = ffi_read_u8(src, i).
+        ganai vrag_needs_url_encode(c) == 1 gi
+            ffi_write_u8(dst, w, 37).
+            ffi_write_u8(dst, w + 1, vrag_hex_digit(c / 16)).
+            ffi_write_u8(dst, w + 2, vrag_hex_digit(c % 16)).
+            w = w + 3.
+        fanmo ganai.
+        ganai vrag_needs_url_encode(c) == 0 gi
+            ffi_write_u8(dst, w, c).
+            w = w + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti w.
 fanmo fancu.

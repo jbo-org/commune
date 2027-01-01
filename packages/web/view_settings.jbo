@@ -1,5 +1,6 @@
 # W-22: Client-side Settings view module for WASM JBO (packages/web/view_settings.jbo).
 # Provider keys remain strictly host-only (data/provider.key).
+
 fancu vsettings_view_id() namcu gasnu
     xruti 8.
 fanmo fancu.
@@ -8,5 +9,18 @@ fancu vsettings_has_token_conflict(baseline_hash, current_hash) namcu gasnu
     ganai baseline_hash != current_hash gi
         xruti 1.
     fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if port is in valid unprivileged/TCP range (1..65535).
+fancu vsettings_is_valid_port(port) namcu gasnu
+    ganai port >= 1 && port <= 65535 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Never expose raw provider tokens in browser state (always returns 0 for token leak check).
+fancu vsettings_should_store_key_in_browser() namcu gasnu
     xruti 0.
 fanmo fancu.

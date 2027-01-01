@@ -1,10 +1,36 @@
 # W-17: Client-side Network/Hierarchy view module for WASM JBO (packages/web/view_network.jbo).
+
 fancu vnet_view_id() namcu gasnu
     xruti 3.
 fanmo fancu.
 
 fancu vnet_is_revoked_status(http_status) namcu gasnu
     ganai http_status == 403 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if node_id[0..len) contains only [a-zA-Z0-9._-].
+fancu vnet_is_valid_node_id(src, s_len) namcu gasnu
+    ganai s_len <= 0 || s_len > 64 gi
+        xruti 0.
+    fanmo ganai.
+    i = 0.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src, i).
+        ok = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 46.
+        ganai ok == 0 gi
+            xruti 0.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+# Returns 1 if endpoint starts with "https://".
+fancu vnet_is_https(src, s_len) namcu gasnu
+    ganai s_len >= 8 && ffi_read_u8(src, 0) == 104 && ffi_read_u8(src, 1) == 116 && ffi_read_u8(src, 2) == 116 && ffi_read_u8(src, 3) == 112 && ffi_read_u8(src, 4) == 115 && ffi_read_u8(src, 5) == 58 && ffi_read_u8(src, 6) == 47 && ffi_read_u8(src, 7) == 47 gi
         xruti 1.
     fanmo ganai.
     xruti 0.

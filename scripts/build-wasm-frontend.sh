@@ -13,6 +13,9 @@ cat \
   "$ROOT/packages/web/events.jbo" \
   "$ROOT/packages/web/api.jbo" \
   "$ROOT/packages/web/state.jbo" \
+  "$ROOT/packages/web/render.jbo" \
+  "$ROOT/packages/web/wiki_reactive.jbo" \
+  "$ROOT/packages/web/ui_kit.jbo" \
   > "$TMP"
 "$JBO_BIN" --jbvm "$ROOT/web/commune_web.jbvm" "$TMP"
 "$ROOT/scripts/wasm-sri.sh" "$ROOT/web/jbo_vm.wasm"

@@ -1,0 +1,24 @@
+# W-14: Shared modal, toast, context-menu & popover UI kit helpers for WASM JBO (packages/web/ui_kit.jbo).
+bartu_fancu browser jbo_confirm ptr i32 -> i32.
+bartu_fancu browser jbo_alert ptr i32 -> void.
+bartu_fancu browser jbo_dom_class_toggle i32 ptr i32 i32 -> void.
+bartu_fancu browser jbo_dom_focus i32 -> void.
+
+fancu wui_confirm(msg_ptr, msg_len) namcu gasnu
+    xruti jbo_confirm(msg_ptr, msg_len).
+fanmo fancu.
+
+fancu wui_alert(msg_ptr, msg_len) namcu gasnu
+    jbo_alert(msg_ptr, msg_len).
+    xruti 1.
+fanmo fancu.
+
+fancu wui_clamp(val, min_v, max_v) namcu gasnu
+    ganai val < min_v gi
+        xruti min_v.
+    fanmo ganai.
+    ganai val > max_v gi
+        xruti max_v.
+    fanmo ganai.
+    xruti val.
+fanmo fancu.

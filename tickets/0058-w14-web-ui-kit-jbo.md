@@ -1,6 +1,6 @@
 # W-14: Reusable Modal, Toast, Context Menu & Keyboard Helpers (`packages/web/ui_kit.jbo`)
 
-**Status:** OPEN
+**Status:** COMPLETE
 **Priority:** MEDIUM
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-09

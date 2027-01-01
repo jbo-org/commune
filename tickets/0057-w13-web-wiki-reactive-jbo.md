@@ -1,6 +1,6 @@
 # W-13: Pure-JBO Reactive Cross-Resource Engine (`packages/web/wiki_reactive.jbo`)
 
-**Status:** OPEN
+**Status:** IN_PROGRESS
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-05, W-12

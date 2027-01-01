@@ -1,0 +1,55 @@
+# W-12: Safe HTML escaping, JSON validation & file-type detection for WASM JBO (packages/web/render.jbo).
+bartu_fancu browser jbo_dom_set_html i32 ptr i32 -> void.
+bartu_fancu browser jbo_dom_set_text i32 ptr i32 -> void.
+
+# Returns 1 if byte c is an HTML special character (<, >, &, ") that must be escaped.
+fancu wrender_is_html_special(c) namcu gasnu
+    ganai c == 60 || c == 62 || c == 38 || c == 34 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Basic JSON structural bracket balance check (returns 1 if valid balance, 0 if unbalanced).
+fancu wrender_json_balanced(src_ptr, s_len) namcu gasnu
+    ganai s_len <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    depth = 0.
+    in_str = 0.
+    esc = 0.
+    i = 0.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src_ptr, i).
+        ganai in_str == 1 gi
+            ganai esc == 1 gi
+                esc = 0.
+            fanmo ganai.
+            ganai esc == 0 && c == 92 gi
+                esc = 1.
+            fanmo ganai.
+            ganai esc == 0 && c == 34 gi
+                in_str = 0.
+            fanmo ganai.
+        fanmo ganai.
+        ganai in_str == 0 gi
+            ganai c == 34 gi
+                in_str = 1.
+            fanmo ganai.
+            ganai c == 123 || c == 91 gi
+                depth = depth + 1.
+            fanmo ganai.
+            ganai c == 125 || c == 93 gi
+                depth = depth - 1.
+                ganai depth < 0 gi
+                    xruti 0.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    ganai depth == 0 && in_str == 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

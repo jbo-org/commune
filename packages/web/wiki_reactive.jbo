@@ -1,0 +1,42 @@
+# W-13: Client-side reactive reference helpers for WASM JBO (packages/web/wiki_reactive.jbo).
+# Canonical format: <namespace>:<slug>#<field.path>
+
+# Returns 1 if byte range contains '#' (cross-resource reference separator).
+fancu wreact_is_cross_ref(src_ptr, s_len) namcu gasnu
+    i = 0.
+    cabna i < s_len gasnu
+        ganai ffi_read_u8(src_ptr, i) == 35 gi
+            xruti 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 0.
+fanmo fancu.
+
+# Returns 1 if byte range contains '[' (dynamic [expr] target expression).
+fancu wreact_is_dynamic_ref(src_ptr, s_len) namcu gasnu
+    i = 0.
+    cabna i < s_len gasnu
+        ganai ffi_read_u8(src_ptr, i) == 91 gi
+            xruti 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 0.
+fanmo fancu.
+
+# Returns index of ':' before '#', or -1 if no explicit namespace prefix.
+fancu wreact_namespace_sep(src_ptr, s_len) namcu gasnu
+    i = 0.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src_ptr, i).
+        ganai c == 35 gi
+            xruti -1.
+        fanmo ganai.
+        ganai c == 58 gi
+            xruti i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.

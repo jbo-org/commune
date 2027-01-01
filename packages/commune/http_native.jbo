@@ -5288,6 +5288,21 @@ fancu .handle_files_get_path(peer, rel_b, rel_l, workspace_path, nosignal) namcu
 
     buf = ffi_alloc(131072).
     fl = .cfs .read_all(abs_p, buf, 131071).
+    # If content/wiki/<slug>.json is missing or empty, backfill from wiki/pages/<slug>.json.
+    ganai fl <= 0 && rel_l > 18 && .cstr .byte_at(rel_b, 0) == 99 && .cstr .byte_at(rel_b, 7) == 47 && .cstr .byte_at(rel_b, 8) == 119 && .cstr .byte_at(rel_b, 12) == 47 gi
+        wp_p = ffi_alloc(4200).
+        wpl = .cwiki .append_slice(wp_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+        wpl = .cwiki .append_lit(wp_p, wpl, 4200, "/wiki/pages/").
+        wpl = .cwiki .append_slice(wp_p, wpl, 4200, rel_b, 13, rel_l - 13).
+        ignored = .cstr .set_byte(wp_p, wpl, 0).
+        fl2 = .cfs .read_all(wp_p, buf, 131071).
+        ffi_free(wp_p).
+        ganai fl2 > 0 gi
+            fl = fl2.
+            ignored = .cnative .ensure_dir_segments(abs_p, al, 1).
+            ignored = .cfs .write_all(abs_p, buf, fl).
+        fanmo ganai.
+    fanmo ganai.
     ffi_free(abs_p).
     ganai fl < 0 gi
         ffi_free(buf).

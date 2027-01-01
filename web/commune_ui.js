@@ -2067,6 +2067,17 @@
     });
   };
 
+  window.reloadMarkdownLibrary = async function reloadMarkdownLibrary() {
+    await window.loadMarkdownLibrary();
+    const sel = markdownSelection;
+    if (sel && sel.plain && sel.path && fileEditor.value === sel.content) {
+      try {
+        const fetched = await readWorkspaceFile(sel.path);
+        openMarkdownFile({ ...sel, content: fetched.content, revision: fetched.revision }, false);
+      } catch (_) {}
+    }
+  };
+
   setInterval(async () => {
     if (!markdownLibrary || fileRefreshActive || fileEditing || document.hidden ||
         document.getElementById("view-files").classList.contains("hidden") ||
@@ -2074,6 +2085,22 @@
     fileRefreshActive = true;
     try {
       const current = await libraryRequest("/api/files?live=1");
+      if (current && current.ok) {
+        const prevSig = JSON.stringify((markdownLibrary.entries || []).map(e => [e.path, e.revision]));
+        const nextSig = JSON.stringify((current.entries || []).map(e => [e.path, e.revision]));
+        if (prevSig !== nextSig) {
+          markdownLibrary = current;
+          renderMarkdownTree();
+        }
+        const sel = markdownSelection;
+        if (sel && sel.plain && sel.path && fileEditor.value === sel.content) {
+          const fetched = await readWorkspaceFile(sel.path);
+          if (fetched && typeof fetched.content === "string" &&
+              (fetched.content !== sel.content || fetched.revision !== sel.revision)) {
+            openMarkdownFile({ ...sel, content: fetched.content, revision: fetched.revision }, false);
+          }
+        }
+      }
       const changed = JSON.stringify(current.entries) !== JSON.stringify(markdownLibrary.entries) ||
         JSON.stringify(current.shared) !== JSON.stringify(markdownLibrary.shared);
       if (changed && !fileEditing) {
@@ -2569,7 +2596,7 @@
         { type: "heading", level: 2, text: "How {{app.name}} works" },
         { type: "paragraph", text: "Every page is stored strictly as JSON and rendered deterministically as Markdown and safe HTML by {{author}}." },
         { type: "list", ordered: false, items: ["Structured blocks ({{block_count}} in this template)", "Safe HTML escaping: {{safe_html}}", "Wiki cross-links like [[getting-started]]"] },
-        { type: "callout", tone: "info", title: "Tip for {{app.name}}", text: "Reference values from the \"data\" object using \\{{key}} or \\{{nested.key}}." },
+        { type: "callout", tone: "info", title: "Tip for {{app.name}}", text: "Reference values from the \"data\" object using \\{{key\\}} or \\{{nested.key\\}}." },
         { type: "divider" },
         { type: "table", headers: ["Format", "Purpose"], rows: [["JSON", "Source of truth for {{app.name}}"], ["Markdown", "Portable text view"], ["HTML", "Safe web display"]] },
         { type: "code", language: "json", code: JSON.stringify({ app: "{{app.name}}", version: "{{app.version}}" }, null, 2) },
@@ -2647,7 +2674,7 @@
 
   function expandWikiVars(text, data) {
     const src = String(text ?? "");
-    if (!src.includes("{{") && !src.includes("\\}}")) return src;
+    if (!src.includes("{{") && !src.includes("}}")) return src;
     let out = "";
     let i = 0;
     while (i < src.length) {
@@ -2800,6 +2827,7 @@
     const found = new Map();
     let partials = 0;
     let escaped = 0;
+    let invalidStrayClose = 0;
     for (const str of collectWikiStringsFromDraft(wikiState.draft)) {
       const s = String(str ?? "");
       let i = 0;
@@ -2827,10 +2855,15 @@
           i += 2;
           continue;
         }
+        if (s[i] === "}" && s[i + 1] === "}") {
+          invalidStrayClose++;
+          i += 2;
+          continue;
+        }
         i++;
       }
     }
-    if (!found.size && !partials && !escaped) {
+    if (!found.size && !partials && !escaped && !invalidStrayClose) {
       bar.innerHTML = "";
       return;
     }
@@ -2853,6 +2886,13 @@
           '<span class="wiki-var-err">✕ ' + esc(res.reason) + "</span></span>"
         );
       }
+    }
+    if (invalidStrayClose > 0) {
+      invalidCount += invalidStrayClose;
+      chips.push(
+        '<span class="wiki-var-chip wiki-var-invalid" title="Unescaped closing control braces must be escaped as \\}}">' +
+        invalidStrayClose + " unescaped }}</span>"
+      );
     }
     if (partials > 0) {
       chips.push(
@@ -2878,7 +2918,7 @@
   function renderHighlightedWikiText(el, rawText) {
     const text = rawText == null ? "" : String(rawText);
     const data = wikiState.draft?.data || {};
-    if (!text.includes("{{") && !text.includes("\\}}")) {
+    if (!text.includes("{{") && !text.includes("}}")) {
       el.textContent = text;
       return;
     }
@@ -2933,6 +2973,20 @@
         partial.textContent = text.slice(i);
         frag.appendChild(partial);
         break;
+      }
+      if (text[i] === "}" && text[i + 1] === "}") {
+        flush();
+        const errChip = document.createElement("span");
+        errChip.className = "wiki-var-chip wiki-var-invalid";
+        errChip.title = "Unescaped closing control braces — escape as \\}}";
+        errChip.textContent = "}}";
+        const badge = document.createElement("span");
+        badge.className = "wiki-var-err";
+        badge.textContent = "✕ escape as \\}}";
+        errChip.appendChild(badge);
+        frag.appendChild(errChip);
+        i += 2;
+        continue;
       }
       buf += text[i];
       i++;

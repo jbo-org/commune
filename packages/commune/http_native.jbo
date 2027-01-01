@@ -2648,4 +2648,242 @@ fancu .handle_session_chat(peer, sid_buf, sid_len, msg_buf, msg_len, workspace_p
     xruti 1.
 fanmo fancu.
 
+# Replace or insert a single top-level key in a JSON object buffer.
+# Copies all other top-level key/value pairs verbatim. Returns output length or -1 on error.
+fancu .json_set_top_key(orig, olen, kbuf, klen, vbuf, vlen, out, max_out) namcu gasnu
+    s = .cjson .skip_ws(orig, 0, olen).
+    ganai s >= olen || .cstr .byte_at(orig, s) != 123 gi
+        ol = .cwiki .append_byte(out, 0, max_out, 123).
+        ol = ol + .cjson .write_escaped_string(out, ol, kbuf, klen).
+        ol = .cwiki .append_byte(out, ol, max_out, 58).
+        ol = .cwiki .append_slice(out, ol, max_out, vbuf, 0, vlen).
+        ol = .cwiki .append_byte(out, ol, max_out, 125).
+        xruti ol.
+    fanmo ganai.
+    ol = .cwiki .append_byte(out, 0, max_out, 123).
+    wrote_any = 0.
+    replaced = 0.
+    pos = .cjson .skip_ws(orig, s + 1, olen).
+    tk = ffi_alloc(256).
+    cabna pos < olen && .cstr .byte_at(orig, pos) != 125 gasnu
+        ganai .cstr .byte_at(orig, pos) != 34 gi
+            ffi_free(tk).
+            xruti -1.
+        fanmo ganai.
+        ks = pos.
+        ke = .cjson .scan_string(orig, ks, olen).
+        ganai ke < 0 gi
+            ffi_free(tk).
+            xruti -1.
+        fanmo ganai.
+        tl = .cjson .read_string_at(orig, ks, olen, tk).
+        colon = .cjson .skip_ws(orig, ke, olen).
+        ganai colon >= olen || .cstr .byte_at(orig, colon) != 58 gi
+            ffi_free(tk).
+            xruti -1.
+        fanmo ganai.
+        vs = .cjson .skip_ws(orig, colon + 1, olen).
+        ve = .cjson .skip_value(orig, vs, olen).
+        ganai ve <= vs gi
+            ffi_free(tk).
+            xruti -1.
+        fanmo ganai.
+        ganai wrote_any == 1 gi
+            ol = .cwiki .append_byte(out, ol, max_out, 44).
+        fanmo ganai.
+        is_match = tl == klen && .cstr .buf_eq_range(tk, 0, kbuf, 0, klen) == 1.
+        ganai is_match == 1 gi
+            ol = ol + .cjson .write_escaped_string(out, ol, kbuf, klen).
+            ol = .cwiki .append_byte(out, ol, max_out, 58).
+            ol = .cwiki .append_slice(out, ol, max_out, vbuf, 0, vlen).
+            replaced = 1.
+        fanmo ganai.
+        ganai is_match == 0 gi
+            ol = .cwiki .append_slice(out, ol, max_out, orig, ks, ke - ks).
+            ol = .cwiki .append_byte(out, ol, max_out, 58).
+            ol = .cwiki .append_slice(out, ol, max_out, orig, vs, ve - vs).
+        fanmo ganai.
+        wrote_any = 1.
+        pos = .cjson .skip_ws(orig, ve, olen).
+        ganai pos < olen && .cstr .byte_at(orig, pos) == 44 gi
+            pos = .cjson .skip_ws(orig, pos + 1, olen).
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(tk).
+    ganai replaced == 0 gi
+        ganai wrote_any == 1 gi
+            ol = .cwiki .append_byte(out, ol, max_out, 44).
+        fanmo ganai.
+        ol = ol + .cjson .write_escaped_string(out, ol, kbuf, klen).
+        ol = .cwiki .append_byte(out, ol, max_out, 58).
+        ol = .cwiki .append_slice(out, ol, max_out, vbuf, 0, vlen).
+    fanmo ganai.
+    ol = .cwiki .append_byte(out, ol, max_out, 125).
+    ganai ol >= max_out - 1 gi
+        xruti -1.
+    fanmo ganai.
+    xruti ol.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/config.
+# Supports replace_agent, config merge, write-only provider_token (data/provider.key, 0600 via umask 077),
+# and clear_provider_token. Never stores or echoes provider tokens in commune.json or responses.
+fancu .handle_config_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # Validate optional config / config.agent types before mutating disk.
+    cp = .cwiki .find_key_lit(bbuf, s, blen, "config").
+    ganai cp >= 0 && .cstr .byte_at(bbuf, cp) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"'config' must be a JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ganai cp >= 0 gi
+        ap = .cwiki .find_key_lit(bbuf, cp, blen, "agent").
+        ganai ap >= 0 && .cstr .byte_at(bbuf, ap) != 123 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Agent configuration must be an object. Use an empty source to disable it.\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    key_p = ffi_alloc(4200).
+    ignored = snprintf(key_p, 4200, "%s/provider.key", data_dir).
+    ffi_free(data_dir).
+
+    # Optional clear_provider_token: true
+    ctp = .cwiki .find_key_lit(bbuf, s, blen, "clear_provider_token").
+    ganai ctp >= 0 && .cstr .byte_at(bbuf, ctp) == 116 gi
+        ignored = unlink(key_p).
+    fanmo ganai.
+
+    # Optional write-only provider_token (stored host-only in data/provider.key)
+    ptp = .cwiki .find_key_lit(bbuf, s, blen, "provider_token").
+    ganai ptp >= 0 && .cstr .byte_at(bbuf, ptp) == 34 gi
+        pt_b = ffi_alloc(1024).
+        pt_l = .cjson .read_string_at(bbuf, ptp, blen, pt_b).
+        ganai pt_l > 0 gi
+            pts = .cstr .trim_start(pt_b, 0, pt_l).
+            pte = .cstr .trim_end(pt_b, pts, pt_l).
+            ganai pte > pts gi
+                ignored = .cstr .copy_range(pt_b, 0, pt_b, pts, pte - pts).
+                ignored = .cfs .write_all(key_p, pt_b, pte - pts).
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(pt_b).
+    fanmo ganai.
+
+    # Load existing commune.json
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cur_b = ffi_alloc(65536).
+    cur_l = .cfs .read_all(cfg_p, cur_b, 65535).
+    ganai cur_l <= 0 gi
+        ignored = memcpy(cur_b, "{}", 2).
+        cur_l = 2.
+    fanmo ganai.
+
+    # Merge config keys if present
+    ganai cp >= 0 gi
+        ce = .cjson .skip_value(bbuf, cp, blen).
+        ganai ce <= cp gi
+            ffi_free(cur_b).
+            ffi_free(cfg_p).
+            ffi_free(key_p).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Malformed config object\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        next_b = ffi_alloc(65536).
+        pos = .cjson .skip_ws(bbuf, cp + 1, ce).
+        tk = ffi_alloc(256).
+        cabna pos < ce && .cstr .byte_at(bbuf, pos) != 125 gasnu
+            ganai .cstr .byte_at(bbuf, pos) != 34 gi
+                pos = ce.
+            fanmo ganai.
+            ganai pos < ce gi
+                ks = pos.
+                ke = .cjson .scan_string(bbuf, ks, ce).
+                ganai ke < 0 gi
+                    pos = ce.
+                fanmo ganai.
+                ganai ke >= 0 && pos < ce gi
+                    tl = .cjson .read_string_at(bbuf, ks, ce, tk).
+                    colon = .cjson .skip_ws(bbuf, ke, ce).
+                    vs = .cjson .skip_ws(bbuf, colon + 1, ce).
+                    ve = .cjson .skip_value(bbuf, vs, ce).
+                    ganai ve > vs gi
+                        val_slice = ffi_alloc(ve - vs + 4).
+                        ignored = .cstr .copy_range(val_slice, 0, bbuf, vs, ve - vs).
+                        nl = .cnative .json_set_top_key(cur_b, cur_l, tk, tl, val_slice, ve - vs, next_b, 65535).
+                        ffi_free(val_slice).
+                        ganai nl > 0 gi
+                            ignored = .cstr .copy_range(cur_b, 0, next_b, 0, nl).
+                            cur_l = nl.
+                        fanmo ganai.
+                    fanmo ganai.
+                    pos = .cjson .skip_ws(bbuf, ve, ce).
+                    ganai pos < ce && .cstr .byte_at(bbuf, pos) == 44 gi
+                        pos = .cjson .skip_ws(bbuf, pos + 1, ce).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ffi_free(tk).
+        ffi_free(next_b).
+
+        tmp_cfg = ffi_alloc(4200).
+        ignored = snprintf(tmp_cfg, 4200, "%s.tmp", cfg_p).
+        wrote = .cfs .write_all(tmp_cfg, cur_b, cur_l).
+        ganai wrote != cur_l gi
+            ignored = unlink(tmp_cfg).
+            ffi_free(tmp_cfg).
+            ffi_free(cur_b).
+            ffi_free(cfg_p).
+            ffi_free(key_p).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to write commune.json\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        ignored = rename(tmp_cfg, cfg_p).
+        ffi_free(tmp_cfg).
+    fanmo ganai.
+    ffi_free(cfg_p).
+
+    # Determine credential_status without ever exposing secret value
+    cred_mode = 0.
+    ganai .cfs .exists(key_p) == 1 gi
+        cred_mode = 2.
+    fanmo ganai.
+    ganai cred_mode == 0 gi
+        kchk = ffi_alloc(512).
+        kl = .cdeep .load_api_key(kchk, 511).
+        ffi_free(kchk).
+        ganai kl > 0 gi
+            cred_mode = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(key_p).
+
+    out = ffi_alloc(70000).
+    ol = .cwiki .append_lit(out, 0, 70000, "{\"ok\":true,\"config\":").
+    ol = .cwiki .append_slice(out, ol, 70000, cur_b, 0, cur_l).
+    ffi_free(cur_b).
+    ganai cred_mode == 2 gi
+        ol = .cwiki .append_lit(out, ol, 70000, ",\"credential_status\":{\"configured\":true,\"source\":\"data/provider.key\"}}").
+    fanmo ganai.
+    ganai cred_mode == 1 gi
+        ol = .cwiki .append_lit(out, ol, 70000, ",\"credential_status\":{\"configured\":true,\"source\":\"host\"}}").
+    fanmo ganai.
+    ganai cred_mode == 0 gi
+        ol = .cwiki .append_lit(out, ol, 70000, ",\"credential_status\":{\"configured\":false,\"source\":\"none\"}}").
+    fanmo ganai.
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+    ffi_free(out).
+    xruti 1.
+fanmo fancu.
+
 girzu .

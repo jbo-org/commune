@@ -3160,9 +3160,9 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 29 gi
-            # Native pure-JBO validation for POST /api/config (non-object config / config.agent -> 400).
+            # Native pure-JBO handler for POST /api/config.
             handled_s29 = 0.
-            bbuf29 = ffi_alloc(4096).
+            bbuf29 = ffi_alloc(65536).
             blen29 = 0.
             clen29 = 0.
             hcur29 = lineend + 2.
@@ -3183,7 +3183,7 @@ ganai is_health == 0 gi
                 fanmo cabna.
                 hcur29 = hcur29 + 1.
             fanmo cabna.
-            ganai headerend > 0 && clen29 <= 4000 gi
+            ganai headerend > 0 && clen29 <= 65000 gi
                 idx29 = headerend.
                 cabna idx29 < total && blen29 < clen29 gasnu
                     ignored = .cstr .set_byte(bbuf29, blen29, message[idx29]).
@@ -3255,6 +3255,9 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 ffi_free(seg29).
                 ffi_free(kb29).
+                ganai handled_s29 == 0 gi
+                    handled_s29 = .cnative .handle_config_post(peer, bbuf29, blen29, workspace_path, nosignal).
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s29 == 0 gi
                 native_route = 0.

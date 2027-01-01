@@ -2555,6 +2555,25 @@
     });
   }
 
+  function expandWikiVars(text, data) {
+    const src = String(text ?? "");
+    if (!data || typeof data !== "object" || src.indexOf("{{") === -1) return src;
+    return src.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, key) => {
+      const parts = key.split(".");
+      let cur = data;
+      for (const part of parts) {
+        if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, part)) {
+          cur = cur[part];
+        } else {
+          return match;
+        }
+      }
+      if (cur === null || cur === undefined) return "";
+      if (typeof cur === "object") return JSON.stringify(cur);
+      return String(cur);
+    });
+  }
+
   function renderWikiActivePage() {
     const emptyEl = document.getElementById("wiki-empty-state");
     const htmlPane = document.getElementById("wiki-pane-html");
@@ -2586,7 +2605,7 @@
       return;
     }
 
-    if (headingEl) headingEl.textContent = rec.page.title;
+    if (headingEl) headingEl.textContent = expandWikiVars(rec.page.title, rec.page.data);
     if (metaEl) {
       const updated = rec.page.updated_at ? new Date(rec.page.updated_at * 1000).toLocaleString() : "";
       metaEl.textContent =

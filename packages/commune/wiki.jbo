@@ -1525,13 +1525,21 @@ fancu .list_pages_json(workspace, q_buf, q_len, tag_buf, tag_len, out_buf, max_o
                         sl = .cwiki .read_str_field(page_b, 0, plen, "slug", tmp).
                         pos = .cwiki .append_lit(out_buf, pos, max_out, "{\"slug\":").
                         pos = .cwiki .append_json_str(out_buf, pos, max_out, tmp, sl).
-                        ttl = .cwiki .read_str_field(page_b, 0, plen, "title", tmp).
+                        d_start = .cwiki .find_key_lit(page_b, 0, plen, "data").
+                        d_end = -1.
+                        ganai d_start >= 0 && .cstr .byte_at(page_b, d_start) == 123 gi
+                            d_end = .cjson .skip_value(page_b, d_start, plen).
+                        fanmo ganai.
+                        ganai d_end < 0 gi
+                            d_start = -1.
+                        fanmo ganai.
+                        ttl = .cwiki .read_str_expanded(page_b, 0, plen, "title", d_start, d_end, tmp, 65536).
                         ganai ttl < 0 gi
                             ttl = 0.
                         fanmo ganai.
                         pos = .cwiki .append_lit(out_buf, pos, max_out, ",\"title\":").
                         pos = .cwiki .append_json_str(out_buf, pos, max_out, tmp, ttl).
-                        sml = .cwiki .read_str_field(page_b, 0, plen, "summary", tmp).
+                        sml = .cwiki .read_str_expanded(page_b, 0, plen, "summary", d_start, d_end, tmp, 65536).
                         ganai sml < 0 gi
                             sml = 0.
                         fanmo ganai.

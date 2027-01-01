@@ -3558,6 +3558,14 @@
       const txt = makeEditableEl("span", tag, "", (v) => { d.tags[tIdx] = v.replace(/\n/g, "").trim(); });
       txt.setAttribute("data-placeholder", "tag");
       txt.setAttribute("aria-label", "Tag");
+      txt.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.defaultPrevented) {
+          ev.preventDefault();
+          d.tags[tIdx] = (txt.innerText || "").replace(/[\r\n]+/g, "").trim();
+          syncJsonTextareaFromDraft();
+          txt.blur();
+        }
+      });
       txt.addEventListener("focus", () => {
         requestAnimationFrame(() => {
           const sel = window.getSelection();

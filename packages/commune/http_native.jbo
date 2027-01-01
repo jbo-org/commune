@@ -6,8 +6,8 @@ girzu .cnative.
 
 # Send an HTTP/1.1 JSON response with Content-Length and Connection: close.
 fancu .send_json_resp(peer, status_line, body_ptr, body_len, nosignal) namcu gasnu
-    hdr = ffi_alloc(256).
-    seg = ffi_alloc(64).
+    hdr = ffi_alloc(512).
+    seg = ffi_alloc(256).
     hl = strlen(status_line).
     ignored = memcpy(hdr, status_line, hl).
     p_ct = "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".

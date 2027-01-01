@@ -1856,7 +1856,7 @@
     button.setAttribute("aria-current", String(markdownSelection?.path === file.path));
     button.onclick = async () => {
       const request = ++fileOpenRequest;
-      if (file.plain) {
+      if (file.plain || (file.current && markdownLibrary.current?.[file.kind] == null)) {
         try {
           const fetched = await readWorkspaceFile(file.path);
           if (request !== fileOpenRequest) return;

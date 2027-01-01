@@ -5211,6 +5211,69 @@ fancu .role_kind_to_path(kb, kl, out_b, max_out) namcu gasnu
     xruti 0.
 fanmo fancu.
 
+# Read integer revision for rel_path from <workspace>/data/file_versions.json (defaults to 1).
+fancu .get_file_revision(workspace_path, rel_b, rel_l) namcu gasnu
+    vp = ffi_alloc(4200).
+    ignored = snprintf(vp, 4200, "%s/data/file_versions.json", workspace_path).
+    vb = ffi_alloc(32768).
+    vl = .cfs .read_all(vp, vb, 32767).
+    ffi_free(vp).
+    rev = 1.
+    ganai vl > 0 gi
+        kp = .cjson .find_key(vb, 0, vl, rel_b, rel_l).
+        ganai kp >= 0 gi
+            rv = .cjson .read_int_at(vb, kp, vl).
+            ganai rv >= 1 gi
+                rev = rv.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(vb).
+    xruti rev.
+fanmo fancu.
+
+# Increment and persist revision for rel_path in <workspace>/data/file_versions.json. Returns new rev.
+fancu .bump_file_revision(workspace_path, rel_b, rel_l) namcu gasnu
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    vp = ffi_alloc(4200).
+    ignored = snprintf(vp, 4200, "%s/file_versions.json", data_dir).
+    ffi_free(data_dir).
+    vb = ffi_alloc(32768).
+    vl = .cfs .read_all(vp, vb, 32767).
+    ganai vl <= 0 gi
+        vl = .cwiki .append_lit(vb, 0, 32768, "{}").
+    fanmo ganai.
+    cur_rev = 0.
+    kp = .cjson .find_key(vb, 0, vl, rel_b, rel_l).
+    ganai kp >= 0 gi
+        rv = .cjson .read_int_at(vb, kp, vl).
+        ganai rv >= 1 gi
+            cur_rev = rv.
+        fanmo ganai.
+    fanmo ganai.
+    next_rev = cur_rev + 1.
+    nb = ffi_alloc(32).
+    nl = .cwiki .append_uint(nb, 0, 32, next_rev).
+    out = ffi_alloc(36000).
+    ol = .cnative .json_set_top_key(vb, vl, rel_b, rel_l, nb, nl, out, 35999).
+    ffi_free(nb).
+    ffi_free(vb).
+    ganai ol > 0 gi
+        tmp_p = ffi_alloc(4250).
+        ignored = snprintf(tmp_p, 4250, "%s.tmp", vp).
+        wrote = .cfs .write_all(tmp_p, out, ol).
+        ganai wrote == ol gi
+            ignored = rename(tmp_p, vp).
+        fanmo ganai.
+        ffi_free(tmp_p).
+    fanmo ganai.
+    ffi_free(out).
+    ffi_free(vp).
+    xruti next_rev.
+fanmo fancu.
+
 # Pure-JBO handler for GET /api/files?path=<relpath>.
 fancu .handle_files_get_path(peer, rel_b, rel_l, workspace_path, nosignal) namcu gasnu
     ganai .cnative .is_safe_rel_path(rel_b, rel_l) != 1 gi
@@ -5232,12 +5295,15 @@ fancu .handle_files_get_path(peer, rel_b, rel_l, workspace_path, nosignal) namcu
         xruti 1.
     fanmo ganai.
 
+    rev = .cnative .get_file_revision(workspace_path, rel_b, rel_l).
     out = ffi_alloc(140000).
     ol = .cwiki .append_lit(out, 0, 140000, "{\"ok\":true,\"path\":").
     ol = ol + .cjson .write_escaped_string(out, ol, rel_b, rel_l).
     ol = .cwiki .append_lit(out, ol, 140000, ",\"content\":").
     ol = ol + .cjson .write_escaped_string(out, ol, buf, fl).
-    ol = .cwiki .append_lit(out, ol, 140000, ",\"plain\":true,\"revision\":1}").
+    ol = .cwiki .append_lit(out, ol, 140000, ",\"plain\":true,\"revision\":").
+    ol = .cwiki .append_uint(out, ol, 140000, rev).
+    ol = .cwiki .append_byte(out, ol, 140000, 125).
     ffi_free(buf).
     ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
     ffi_free(out).
@@ -5361,17 +5427,43 @@ fancu .handle_files_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     fanmo ganai.
     ignored = .cnative .ensure_dir_segments(abs_p, al, 1).
     wrote = .cfs .write_all(abs_p, cnt_b, cnt_l).
-    ffi_free(cnt_b).
     ffi_free(abs_p).
     ganai wrote != cnt_l gi
+        ffi_free(cnt_b).
         ffi_free(rel_p).
         ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to write file\"}", nosignal).
         xruti 1.
     fanmo ganai.
 
+    # Auto-increment revision and snapshot a version file under markdown/versions/
+    new_rev = .cnative .bump_file_revision(workspace_path, rel_p, rel_l).
+    ver_rel = ffi_alloc(640).
+    vslug = ffi_alloc(256).
+    vslug_l = .cnative .slugify_name(rel_p, rel_l, vslug, 256).
+    vrl = .cwiki .append_lit(ver_rel, 0, 640, "markdown/versions/").
+    vrl = .cwiki .append_slice(ver_rel, vrl, 640, vslug, 0, vslug_l).
+    vrl = .cwiki .append_lit(ver_rel, vrl, 640, "-v").
+    vrl = .cwiki .append_uint(ver_rel, vrl, 640, new_rev).
+    vrl = .cwiki .append_lit(ver_rel, vrl, 640, ".md").
+    ffi_free(vslug).
+    ganai is_save == 0 gi
+        vabs = ffi_alloc(4400).
+        val = .cwiki .append_slice(vabs, 0, 4400, workspace_path, 0, strlen(workspace_path)).
+        val = .cwiki .append_byte(vabs, val, 4400, 47).
+        val = .cwiki .append_slice(vabs, val, 4400, ver_rel, 0, vrl).
+        ignored = .cstr .set_byte(vabs, val, 0).
+        ignored = .cnative .ensure_dir_segments(vabs, val, 1).
+        ignored = .cfs .write_all(vabs, cnt_b, cnt_l).
+        ffi_free(vabs).
+    fanmo ganai.
+    ffi_free(cnt_b).
+
     ganai is_save == 1 gi
+        ffi_free(ver_rel).
         resp = ffi_alloc(2048).
-        rl = .cwiki .append_lit(resp, 0, 2048, "{\"ok\":true,\"version\":{\"id\":").
+        rl = .cwiki .append_lit(resp, 0, 2048, "{\"ok\":true,\"revision\":").
+        rl = .cwiki .append_uint(resp, rl, 2048, new_rev).
+        rl = .cwiki .append_lit(resp, rl, 2048, ",\"version\":{\"id\":").
         rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
         rl = .cwiki .append_lit(resp, rl, 2048, ",\"path\":").
         rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
@@ -5382,10 +5474,15 @@ fancu .handle_files_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
         xruti 1.
     fanmo ganai.
 
-    resp = ffi_alloc(1024).
-    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"kind\":\"file\",\"revision\":1,\"path\":").
+    resp = ffi_alloc(2048).
+    rl = .cwiki .append_lit(resp, 0, 2048, "{\"ok\":true,\"kind\":\"file\",\"revision\":").
+    rl = .cwiki .append_uint(resp, rl, 2048, new_rev).
+    rl = .cwiki .append_lit(resp, rl, 2048, ",\"version_path\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, ver_rel, vrl).
+    rl = .cwiki .append_lit(resp, rl, 2048, ",\"path\":").
     rl = rl + .cjson .write_escaped_string(resp, rl, rel_p, rel_l).
-    rl = .cwiki .append_byte(resp, rl, 1024, 125).
+    rl = .cwiki .append_byte(resp, rl, 2048, 125).
+    ffi_free(ver_rel).
     ffi_free(rel_p).
     ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
     ffi_free(resp).
@@ -5457,7 +5554,10 @@ fancu .append_tree_entries(workspace_path, rel_prefix, rel_len, out_buf, ol, max
                     ol = .cnative .append_tree_entries(workspace_path, child_rel, crl, out_buf, ol, max_out, first_box, depth + 1).
                 fanmo ganai.
                 ganai is_d == 0 gi
-                    ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"folder\":false,\"plain\":true}").
+                    frev = .cnative .get_file_revision(workspace_path, child_rel, crl).
+                    ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"folder\":false,\"plain\":true,\"revision\":").
+                    ol = .cwiki .append_uint(out_buf, ol, max_out, frev).
+                    ol = .cwiki .append_byte(out_buf, ol, max_out, 125).
                 fanmo ganai.
             fanmo ganai.
             ganai np > p gi

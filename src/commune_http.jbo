@@ -4743,9 +4743,17 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 out48 = ffi_alloc(70000).
                 seg48 = ffi_alloc(512).
-                p48a = "{\"ok\":true,\"entries\":".
+                p48a = "{\"ok\":true,\"workspace\":".
                 ol48 = strlen(p48a).
                 ignored = memcpy(out48, p48a, ol48).
+                ws_id48 = ffi_alloc(128).
+                ws_il48 = .cnative .read_self_node_id(workspace_path, ws_id48, 128).
+                ol48 = ol48 + .cjson .write_escaped_string(out48, ol48, ws_id48, ws_il48).
+                ffi_free(ws_id48).
+                p48e = ",\"entries\":".
+                el48 = strlen(p48e).
+                ignored = memcpy(seg48, p48e, el48).
+                ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, el48).
                 ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
                 p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"current_paths\":{\"soul\":\"markdown/current/SOUL.md\",\"instructions\":\"markdown/current/INSTRUCTIONS.md\",\"persona\":\"markdown/current/PERSONA.md\",\"system_prompt\":\"markdown/current/SYSTEM_PROMPT.md\"},\"indexed_files\":0,\"versions\":[]}".
                 bl48 = strlen(p48b).

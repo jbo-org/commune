@@ -1776,9 +1776,34 @@
     }
   });
 
+  let filesCtxTargetFolder = "content";
+  function hideFilesContextMenu() {
+    const menu = document.getElementById("files-context-menu");
+    if (menu) menu.classList.add("hidden");
+  }
+  document.addEventListener("click", (ev) => {
+    const menu = document.getElementById("files-context-menu");
+    if (menu && !menu.classList.contains("hidden") && !menu.contains(ev.target)) hideFilesContextMenu();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") hideFilesContextMenu();
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    const menu = document.getElementById("files-context-menu");
+    if (!menu) return;
+    menu.querySelectorAll("[data-files-ctx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const isFolder = btn.getAttribute("data-files-ctx") === "folder";
+        selectedFileFolder = filesCtxTargetFolder || "content";
+        hideFilesContextMenu();
+        window.openFileCreate(isFolder);
+      });
+    });
+  });
+
   function markdownFolder(parent, label, id) {
     const folder = document.createElement("details");
-    folder.open = markdownOpenFolders.has(id);
+    folder.open = markdownOpenFolders.has(id) || id === "content";
     const summary = document.createElement("summary");
     summary.textContent = label;
     summary.classList.toggle("folder-selected", selectedFileFolder === id);
@@ -1787,6 +1812,19 @@
       for (const other of document.querySelectorAll("#markdown-tree summary.folder-selected")) other.classList.remove("folder-selected");
       summary.classList.add("folder-selected");
     };
+    summary.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectedFileFolder = id;
+      filesCtxTargetFolder = id;
+      for (const other of document.querySelectorAll("#markdown-tree summary.folder-selected")) other.classList.remove("folder-selected");
+      summary.classList.add("folder-selected");
+      const menu = document.getElementById("files-context-menu");
+      if (!menu) return;
+      menu.style.left = Math.min(ev.clientX, window.innerWidth - 180) + "px";
+      menu.style.top = Math.min(ev.clientY, window.innerHeight - 100) + "px";
+      menu.classList.remove("hidden");
+    });
     const entries = document.createElement("div");
     folder.append(summary, entries);
     folder.addEventListener("toggle", () => {
@@ -1803,8 +1841,17 @@
   function markdownFile(parent, label, file) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = label;
-    button.title = file.path;
+    const ver = file.revision ? "v" + file.revision : "";
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = label;
+    button.append(nameSpan);
+    if (ver) {
+      const badge = document.createElement("span");
+      badge.className = "file-ver-badge";
+      badge.textContent = ver;
+      button.append(badge);
+    }
+    button.title = file.path + (ver ? " (" + ver + ")" : "");
     button.dataset.path = file.path;
     button.setAttribute("aria-current", String(markdownSelection?.path === file.path));
     button.onclick = async () => {
@@ -1859,7 +1906,7 @@
           renderFolder(markdownFolder(parent, label, entry.path), entry.path);
         } else {
           markdownFile(parent, label, known.get(entry.path) || {
-            kind: "other", path: entry.path, plain: true,
+            kind: "other", path: entry.path, plain: true, revision: entry.revision || 1,
             readonly: entry.path.startsWith("markdown/saved/")
           });
         }
@@ -1891,9 +1938,15 @@
     document.getElementById("markdown-name").value = file.name || "";
     document.getElementById("markdown-kind").value = file.kind;
     document.getElementById("markdown-kind-row").classList.toggle("hidden", !file.draft);
+    const verSuffix = file.revision ? " · v" + file.revision : "";
+    const wsName = markdownLibrary.workspace || "local";
     document.getElementById("markdown-workspace-path").textContent =
-      (file.path?.startsWith("shared/") ? "Shared · " + markdownLibrary.shared.owner : "Local · " + markdownLibrary.workspace)
-      + " / " + (file.path || "New Markdown draft");
+      (file.path?.startsWith("shared/") ? "Shared · " + (markdownLibrary.shared?.owner || wsName) : "Local · " + wsName)
+      + " / " + (file.path || "New Markdown draft") + verSuffix;
+    const formEl = document.getElementById("markdown-form");
+    const emptyEl = document.getElementById("files-empty-state");
+    if (formEl) formEl.classList.remove("hidden");
+    if (emptyEl) emptyEl.classList.add("hidden");
     updateFileSaveVisibility();
     document.getElementById("markdown-apply").classList.toggle("hidden", !file.id || file.kind === "other");
     document.getElementById("markdown-status").textContent = "";
@@ -1917,10 +1970,12 @@
         for (let i = 1; i < parts.length; i++) markdownOpenFolders.add(parts.slice(0, i).join("/"));
         openMarkdownFile(selected, false);
       } else if (!markdownSelection) {
-        const soulPath = markdownLibrary.current_paths?.soul || "markdown/current/SOUL.md";
-        openMarkdownFile({
-          kind: "soul", current: true, path: soulPath
-        }, false);
+        const formEl = document.getElementById("markdown-form");
+        const emptyEl = document.getElementById("files-empty-state");
+        if (formEl) formEl.classList.add("hidden");
+        if (emptyEl) emptyEl.classList.remove("hidden");
+        document.getElementById("markdown-workspace-path").textContent = "";
+        renderMarkdownTree();
       } else {
         const editor = document.getElementById("markdown-content");
         if (markdownSelection.current && editor.value === markdownSelection.content) {
@@ -1983,23 +2038,24 @@
       const file = markdownSelection;
       if (!file || (!file.current && (!file.plain || file.readonly))) return;
       const content = fileEditor.value;
-      const name = document.getElementById("markdown-name").value.trim() ||
-        (file.path || "Document").split("/").at(-1).replace(/\.[^.]+$/, "");
-      const kind = file.current ? file.kind : (document.getElementById("markdown-kind").value || "other");
-      const { version } = await libraryRequest("/api/files", { action: "save", kind, name, content });
       const payload = file.current ? { action: "write_current", kind: file.kind }
         : file.path.startsWith("shared/") ? { action: "write", scope: "shared", path: file.path, revision: file.revision }
         : { action: "write_file", path: file.path };
       fileEditing = true;
       try {
         const result = await libraryRequest("/api/files", { ...payload, content });
+        const nextRev = result.revision || ((file.revision || 0) + 1);
         if (markdownSelection === file) {
           markdownSelection.content = content;
-          markdownSelection.revision = result.revision;
+          markdownSelection.revision = nextRev;
+          const wsName = markdownLibrary.workspace || "local";
+          document.getElementById("markdown-workspace-path").textContent =
+            (file.path?.startsWith("shared/") ? "Shared · " + (markdownLibrary.shared?.owner || wsName) : "Local · " + wsName)
+            + " / " + (file.path || "New Markdown draft") + " · v" + nextRev;
         }
-        await window.loadMarkdownLibrary(version.id);
+        await window.loadMarkdownLibrary();
         if (file.current) await fetchAndHydrateSettings();
-        status.textContent = "Saved " + version.path + " and updated " + (file.path || "the file") + " and Knowledge.";
+        status.textContent = "Saved " + (file.path || "file") + " (v" + nextRev + (result.version_path ? " → " + result.version_path : "") + ").";
       } finally {
         fileEditing = false;
       }

@@ -933,6 +933,11 @@
   .wiki-var-ac-item { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; font: 0.78rem var(--mono); cursor: pointer; }
   .wiki-var-ac-item:hover, .wiki-var-ac-item.active { background: rgba(56, 189, 248, 0.18); color: #e0f2fe; }
   .wiki-var-ac-val { color: #6ee7b7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; font-size: 0.74rem; }
+  .files-context-menu { position: fixed; z-index: 960; min-width: 160px; background: var(--panel); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .files-context-menu.hidden { display: none; }
+  .files-context-menu button { background: transparent; border: 0; border-radius: 5px; color: var(--text); text-align: left; padding: 6px 10px; font-size: 0.84rem; cursor: pointer; }
+  .files-context-menu button:hover { background: rgba(56, 189, 248, 0.16); color: #e0f2fe; }
+  .file-ver-badge { font: 0.7rem var(--mono); color: #93c5fd; opacity: 0.85; margin-left: 6px; }
 </style>
 </head>
 <body class="auth-locked">
@@ -1544,7 +1549,10 @@
             <h2 id="markdown-library-heading">Files</h2>
             <p class="small" id="files-index-status" role="status">Checking Knowledge index…</p>
             <p class="small" id="markdown-workspace-path"></p>
-            <form id="markdown-form" class="stack" onsubmit="event.preventDefault(); saveMarkdownVersion()">
+            <div id="files-empty-state" class="small" style="padding:18px 0;color:var(--muted);">
+              Select a file from the left tree, or right-click any folder to create a new file or folder.
+            </div>
+            <form id="markdown-form" class="stack hidden" onsubmit="event.preventDefault(); saveCurrentMarkdown()">
               <label id="markdown-kind-row" class="hidden">Document type<select id="markdown-kind"></select></label>
               <label>Friendly name<input id="markdown-name" maxlength="100" placeholder="Research voice" /></label>
               <details id="files-json-preview" class="hidden" open><summary>JSON preview</summary><div></div></details>
@@ -1558,12 +1566,15 @@
               </div>
               <div class="row library-actions">
                 <button id="markdown-save-current" class="primary" type="button" onclick="saveCurrentMarkdown()">Save file</button>
-                <button type="submit">Save version</button>
                 <button id="markdown-apply" type="button" onclick="applyMarkdownVersion()">Use saved version</button>
               </div>
             </form>
             <p id="markdown-status" class="small" role="status"></p>
           </section>
+          <div id="files-context-menu" class="files-context-menu hidden" role="menu" aria-label="Folder actions">
+            <button type="button" role="menuitem" data-files-ctx="file">New file</button>
+            <button type="button" role="menuitem" data-files-ctx="folder">New folder</button>
+          </div>
         </div>
 
         <div id="view-settings" class="stack hidden">

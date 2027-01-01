@@ -935,9 +935,33 @@ ganai is_health == 0 gi
                             p_cnt12 = .cjson .count_array(sm_b12, pp12, sm_l12).
                         fanmo ganai.
                     fanmo ganai.
-                    # Emit in-process when history & proposals are small/empty; fall back when reversal is needed
-                    ganai h_cnt12 == 0 && p_cnt12 == 0 && sp_tl12 < 14000 gi
-                        out12 = ffi_alloc(32768).
+                    # Emit in-process including history & proposals arrays from scratchpad_meta.json
+                    ganai sp_tl12 < 14000 gi
+                        h_arr12 = ffi_alloc(16384).
+                        h_al12 = 2.
+                        ignored = memcpy(h_arr12, "[]", 2).
+                        p_arr12 = ffi_alloc(16384).
+                        p_al12 = 2.
+                        ignored = memcpy(p_arr12, "[]", 2).
+                        ganai sm_l12 > 0 gi
+                            ignored = memcpy(kb12, "history", 7).
+                            hp_s12 = .cjson .find_key(sm_b12, 0, sm_l12, kb12, 7).
+                            ganai hp_s12 >= 0 && .cstr .byte_at(sm_b12, hp_s12) == 91 gi
+                                hp_e12 = .cjson .skip_value(sm_b12, hp_s12, sm_l12).
+                                ganai hp_e12 > hp_s12 && (hp_e12 - hp_s12) < 16380 gi
+                                    h_al12 = .cstr .copy_range(h_arr12, 0, sm_b12, hp_s12, hp_e12 - hp_s12).
+                                fanmo ganai.
+                            fanmo ganai.
+                            ignored = memcpy(kb12, "proposals", 9).
+                            pp_s12 = .cjson .find_key(sm_b12, 0, sm_l12, kb12, 9).
+                            ganai pp_s12 >= 0 && .cstr .byte_at(sm_b12, pp_s12) == 91 gi
+                                pp_e12 = .cjson .skip_value(sm_b12, pp_s12, sm_l12).
+                                ganai pp_e12 > pp_s12 && (pp_e12 - pp_s12) < 16380 gi
+                                    p_al12 = .cstr .copy_range(p_arr12, 0, sm_b12, pp_s12, pp_e12 - pp_s12).
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo ganai.
+                        out12 = ffi_alloc(65536).
                         seg12 = ffi_alloc(128).
                         sk12 = "{\"ok\": true, \"instance\": ".
                         ignored = memcpy(out12, sk12, strlen(sk12)).
@@ -951,9 +975,19 @@ ganai is_health == 0 gi
                         ignored = memcpy(seg12, sk12, strlen(sk12)).
                         ol12 = ol12 + .cstr .copy_range(out12, ol12, seg12, 0, strlen(sk12)).
                         ol12 = ol12 + .cjson .write_escaped_string(out12, ol12, sp_txt12, sp_tl12).
-                        sk12 = ", \"history\": [], \"proposals\": [], \"ancestors\": []}".
+                        sk12 = ", \"history\": ".
                         ignored = memcpy(seg12, sk12, strlen(sk12)).
                         ol12 = ol12 + .cstr .copy_range(out12, ol12, seg12, 0, strlen(sk12)).
+                        ol12 = ol12 + .cstr .copy_range(out12, ol12, h_arr12, 0, h_al12).
+                        sk12 = ", \"proposals\": ".
+                        ignored = memcpy(seg12, sk12, strlen(sk12)).
+                        ol12 = ol12 + .cstr .copy_range(out12, ol12, seg12, 0, strlen(sk12)).
+                        ol12 = ol12 + .cstr .copy_range(out12, ol12, p_arr12, 0, p_al12).
+                        sk12 = ", \"ancestors\": []}".
+                        ignored = memcpy(seg12, sk12, strlen(sk12)).
+                        ol12 = ol12 + .cstr .copy_range(out12, ol12, seg12, 0, strlen(sk12)).
+                        ffi_free(p_arr12).
+                        ffi_free(h_arr12).
                         hdr12 = ffi_alloc(256).
                         hp121 = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".
                         h12l = strlen(hp121).
@@ -997,7 +1031,7 @@ ganai is_health == 0 gi
                 sent = send(peer, resp_str, strlen(resp_str), nosignal).
                 handled_a13 = 1.
             fanmo ganai.
-            ganai handled_a13 == 0 && aud_l13 > 0 && aud_l13 < 16384 gi
+            ganai handled_a13 == 0 && aud_l13 > 0 && aud_l13 < 262143 gi
                 a_s13 = .cjson .skip_ws(aud_b13, 0, aud_l13).
                 ganai a_s13 < aud_l13 && .cstr .byte_at(aud_b13, a_s13) == 91 gi
                     # Collect (start, end) offsets of all elements using flat i32 tables
@@ -2573,7 +2607,7 @@ ganai is_health == 0 gi
                 ignored = .cstr .set_byte(sid26, sid_len26, 0).
                 mp26 = ffi_alloc(4096).
                 mn26 = snprintf(mp26, 4096, "%s/memory.json", workspace_path).
-                msg_slice26 = ffi_alloc(16384).
+                msg_slice26 = ffi_alloc(262144).
                 ms_len26 = 0.
                 ok_mem26 = 0.
                 ganai .cfs .exists(mp26) == 0 gi
@@ -2582,9 +2616,9 @@ ganai is_health == 0 gi
                     ok_mem26 = 1.
                 fanmo ganai.
                 ganai ok_mem26 == 0 gi
-                    mbuf26 = ffi_alloc(16384).
-                    mlen26 = .cfs .read_all(mp26, mbuf26, 16383).
-                    ganai mlen26 > 0 && mlen26 < 16383 gi
+                    mbuf26 = ffi_alloc(262144).
+                    mlen26 = .cfs .read_all(mp26, mbuf26, 262143).
+                    ganai mlen26 > 0 && mlen26 < 262143 gi
                         kb26 = ffi_alloc(32).
                         ignored = memcpy(kb26, "sessions", 8).
                         sp26 = .cjson .find_key(mbuf26, 0, mlen26, kb26, 8).
@@ -2597,7 +2631,7 @@ ganai is_health == 0 gi
                             fanmo ganai.
                             ganai vp26 >= 0 && .cstr .byte_at(mbuf26, vp26) == 91 gi
                                 ve26 = .cjson .skip_value(mbuf26, vp26, mlen26).
-                                ganai ve26 > vp26 && (ve26 - vp26) < 16380 gi
+                                ganai ve26 > vp26 && (ve26 - vp26) < 262140 gi
                                     ms_len26 = .cstr .copy_range(msg_slice26, 0, mbuf26, vp26, ve26 - vp26).
                                     ok_mem26 = 1.
                                 fanmo ganai.
@@ -2609,7 +2643,7 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 ffi_free(mp26).
                 ganai ok_mem26 == 1 gi
-                    out26 = ffi_alloc(20480).
+                    out26 = ffi_alloc(266240).
                     seg26 = ffi_alloc(128).
                     p26a = "{\"ok\": true, \"session_id\": ".
                     ol26 = strlen(p26a).

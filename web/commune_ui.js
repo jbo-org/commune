@@ -1936,10 +1936,14 @@
     const dialog = document.getElementById("files-create-dialog");
     document.getElementById("files-create-title").textContent = folder ? "New folder" : "New file";
     const picker = document.getElementById("files-create-parent");
-    const folders = [...(markdownLibrary.entries || []), ...(markdownLibrary.shared?.entries || [])]
+    const rawFolders = [...(markdownLibrary.entries || []), ...(markdownLibrary.shared?.entries || [])]
       .filter(entry => entry && entry.folder && typeof entry.path === "string" && !entry.path.startsWith("markdown/saved"));
+    if (!rawFolders.some(entry => entry.path === "content")) {
+      rawFolders.unshift({ name: "content", path: "content", folder: true });
+    }
+    const folders = rawFolders;
     picker.replaceChildren(...folders.map(entry => new Option(entry.path, entry.path)));
-    picker.value = folders.some(entry => entry.path === selectedFileFolder) ? selectedFileFolder : "markdown";
+    picker.value = folders.some(entry => entry.path === selectedFileFolder) ? selectedFileFolder : "content";
     const name = document.getElementById("files-create-name");
     name.value = "";
     name.placeholder = folder ? "Project notes" : "notes.md";
@@ -1950,7 +1954,7 @@
 
   window.createWorkspaceEntry = async function createWorkspaceEntry() {
     await libraryAction("files-create-status", async () => {
-      const parent = document.getElementById("files-create-parent").value;
+      const parent = (document.getElementById("files-create-parent").value || "content").replace(/^\/+|\/+$/g, "") || "content";
       const name = document.getElementById("files-create-name").value.trim();
       if (!name || /[\\/]/.test(name)) throw new Error("Enter a file or folder name without slashes.");
       const path = parent + "/" + name;

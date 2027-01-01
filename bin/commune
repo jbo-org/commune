@@ -205,7 +205,7 @@ start_daemon() {
         return 1
     fi
 
-    mkdir -p "$dir/data"
+    mkdir -p "$dir/data" "$dir/content"
     (
         cd "$REPO_ROOT"
         cat $(cat communed.sources) > "$dir/communed.jbo"

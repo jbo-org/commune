@@ -4736,7 +4736,7 @@ ganai is_health == 0 gi
             ffi_free(pv48).
             ganai handled_f48 == 0 gi
                 fl_b48 = ffi_alloc(65536).
-                fl_l48 = .cfs .list_dir_json(workspace_path, fl_b48, 65536).
+                fl_l48 = .cnative .build_files_entries_json(workspace_path, fl_b48, 65535).
                 ganai fl_l48 < 2 gi
                     ignored = memcpy(fl_b48, "[]", 2).
                     fl_l48 = 2.

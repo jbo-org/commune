@@ -5392,4 +5392,117 @@ fancu .handle_files_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     xruti 1.
 fanmo fancu.
 
+# Recursively list files/folders under workspace/rel_prefix into JSON array elements.
+# Appends {"name":"...","path":"rel_prefix/...","folder":true|false,"plain":true} entries.
+fancu .append_tree_entries(workspace_path, rel_prefix, rel_len, out_buf, ol, max_out, first_box, depth) namcu gasnu
+    ganai depth > 4 || ol > max_out - 1024 gi
+        xruti ol.
+    fanmo ganai.
+    dir_p = ffi_alloc(4200).
+    dl = .cwiki .append_slice(dir_p, 0, 4200, workspace_path, 0, strlen(workspace_path)).
+    dl = .cwiki .append_byte(dir_p, dl, 4200, 47).
+    dl = .cwiki .append_slice(dir_p, dl, 4200, rel_prefix, 0, rel_len).
+    ignored = .cstr .set_byte(dir_p, dl, 0).
+
+    names = ffi_alloc(32768).
+    nl = .cfs .list_dir_names_json(dir_p, names, 32767).
+    ganai nl < 2 gi
+        ffi_free(names).
+        ffi_free(dir_p).
+        xruti ol.
+    fanmo ganai.
+
+    nm = ffi_alloc(512).
+    child_rel = ffi_alloc(1024).
+    child_abs = ffi_alloc(4600).
+    p = .cjson .skip_ws(names, 1, nl).
+    cabna p < nl && ol < max_out - 1024 gasnu
+        p = .cjson .skip_ws(names, p, nl).
+        ganai p >= nl || .cstr .byte_at(names, p) == 93 gi
+            p = nl.
+        fanmo ganai.
+        ganai p < nl && .cstr .byte_at(names, p) == 44 gi
+            p = .cjson .skip_ws(names, p + 1, nl).
+        fanmo ganai.
+        ganai p < nl && .cstr .byte_at(names, p) == 34 gi
+            nml = .cjson .read_string_at(names, p, nl, nm).
+            cabna nml > 0 && .cstr .byte_at(nm, nml - 1) == 47 gasnu
+                nml = nml - 1.
+            fanmo cabna.
+            np = .cjson .scan_string(names, p, nl).
+            ganai nml > 0 && .cstr .byte_at(nm, 0) != 46 gi
+                crl = .cwiki .append_slice(child_rel, 0, 1024, rel_prefix, 0, rel_len).
+                crl = .cwiki .append_byte(child_rel, crl, 1024, 47).
+                crl = .cwiki .append_slice(child_rel, crl, 1024, nm, 0, nml).
+                ignored = .cstr .set_byte(child_rel, crl, 0).
+
+                cal = .cwiki .append_slice(child_abs, 0, 4600, dir_p, 0, dl).
+                cal = .cwiki .append_byte(child_abs, cal, 4600, 47).
+                cal = .cwiki .append_slice(child_abs, cal, 4600, nm, 0, nml).
+                ignored = .cstr .set_byte(child_abs, cal, 0).
+                is_d = .cfs .is_dir(child_abs).
+
+                is_first = ffi_read_i32(first_box, 0).
+                ganai is_first == 0 gi
+                    ol = .cwiki .append_byte(out_buf, ol, max_out, 44).
+                fanmo ganai.
+                ffi_write_i32(first_box, 0, 0).
+
+                ol = .cwiki .append_lit(out_buf, ol, max_out, "{\"name\":").
+                ol = ol + .cjson .write_escaped_string(out_buf, ol, nm, nml).
+                ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"path\":").
+                ol = ol + .cjson .write_escaped_string(out_buf, ol, child_rel, crl).
+                ganai is_d == 1 gi
+                    ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"folder\":true}").
+                    ol = .cnative .append_tree_entries(workspace_path, child_rel, crl, out_buf, ol, max_out, first_box, depth + 1).
+                fanmo ganai.
+                ganai is_d == 0 gi
+                    ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"folder\":false,\"plain\":true}").
+                fanmo ganai.
+            fanmo ganai.
+            ganai np > p gi
+                p = np.
+            fanmo ganai.
+            ganai np <= p gi
+                p = nl.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(child_abs).
+    ffi_free(child_rel).
+    ffi_free(nm).
+    ffi_free(names).
+    ffi_free(dir_p).
+    xruti ol.
+fanmo fancu.
+
+# Ensure <workspace>/content exists and build the full entries JSON array for GET /api/files.
+fancu .build_files_entries_json(workspace_path, out_buf, max_out) namcu gasnu
+    content_dir = ffi_alloc(4200).
+    ignored = snprintf(content_dir, 4200, "%s/content", workspace_path).
+    ignored = mkdir(content_dir, 493).
+    ffi_free(content_dir).
+
+    ol = .cwiki .append_lit(out_buf, 0, max_out, "[{\"name\":\"content\",\"path\":\"content\",\"folder\":true}").
+    first_box = ffi_alloc(8).
+    ffi_write_i32(first_box, 0, 0).
+
+    pfx_c = ffi_alloc(32).
+    ignored = memcpy(pfx_c, "content", 7).
+    ol = .cnative .append_tree_entries(workspace_path, pfx_c, 7, out_buf, ol, max_out, first_box, 0).
+
+    md_dir = ffi_alloc(4200).
+    ignored = snprintf(md_dir, 4200, "%s/markdown", workspace_path).
+    ganai .cfs .is_dir(md_dir) == 1 gi
+        ol = .cwiki .append_lit(out_buf, ol, max_out, ",{\"name\":\"markdown\",\"path\":\"markdown\",\"folder\":true}").
+        ignored = memcpy(pfx_c, "markdown", 8).
+        ol = .cnative .append_tree_entries(workspace_path, pfx_c, 8, out_buf, ol, max_out, first_box, 0).
+    fanmo ganai.
+    ffi_free(md_dir).
+    ffi_free(pfx_c).
+    ffi_free(first_box).
+    ol = .cwiki .append_byte(out_buf, ol, max_out, 93).
+    xruti ol.
+fanmo fancu.
+
 girzu .

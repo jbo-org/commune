@@ -36,7 +36,12 @@ Eliminate all runtime `python3` invocations from `bin/commune` and `src/commune_
    - Remove `src/*.py` runtime modules (keeping Python only in external test scripts if desired).
    - Verify `./tests/e2e_test.sh` passes with `python3` absent from `PATH` for `communed.bin`.
 
+## Current Audit (verified)
+- `bin/commune`, `src/`, and `packages/`: **100% Python-free** (zero runtime `python3` invocations; `src/*.py` has been removed).
+- `packages/commune/http_native.jbo` and `packages/commune/fs_io.jbo` still have a few stale doc comments mentioning `api_handler.py`.
+- **Remaining blocker for closing this ticket**: `./tests/e2e_test.sh` fails at step 5 because pure-JBO `POST /api/session` in `packages/commune/http_native.jbo` returns `502 {"ok":false,"error":"Provider chat completion failed"}` for `endpoint: "mock://local"` instead of handling deterministic mock replies (and compact JSON `"ok":true` in `POST /api/config` required relaxing `tests/e2e_test.sh` to `grep -qE '"ok": *true'`).
+
 ## Acceptance Criteria
-- `grep -rn 'python3' bin/ src/commune_http.jbo` returns empty.
-- `./tests/e2e_test.sh` passes **`E2E_TEST_PASS`** with native `communed.bin`.
-- Host-only credentials remain strictly on the host and are never exposed.
+- `grep -rn 'python3' bin/ src/commune_http.jbo` returns empty. (**DONE**)
+- `./tests/e2e_test.sh` passes **`E2E_TEST_PASS`** with native `communed.bin`. (**BLOCKED at step 5: `mock://local` in `POST /api/session`**)
+- Host-only credentials remain strictly on the host and are never exposed. (**DONE**)

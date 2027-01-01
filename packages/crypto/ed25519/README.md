@@ -7,7 +7,7 @@ pure JBO SHA-512 implementation and shares field arithmetic with X25519.
 
 Assemble `setup.sources`, caller assignments and `operate.sources` in
 that order. Paths in manifests are relative to the repository root.
-Run with `jbocc --run --no-loop-limit`.
+Run with `jbo --run --no-loop-limit`.
 
 | Mode | Input | Output on `edvalid` |
 | --- | --- | --- |

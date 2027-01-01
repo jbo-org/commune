@@ -82,13 +82,13 @@ The fixture names are base64, json, yaml, css, html, xml and csv.
         tests/codecs/check.jbo packages/bytes/transform.jbo \
         tests/codecs/roundtrip.jbo packages/bytes/transform.jbo \
         tests/codecs/result.jbo > .build/test-json.jbo
-    .build/jbocc --run .build/test-json.jbo
+    .build/jbo --run .build/test-json.jbo
 
     cat packages/bytes/buffers.jbo packages/csv/columns.jbo \
         tests/codecs/record.jbo packages/csv/record.jbo \
         tests/codecs/fields.jbo packages/csv/record.jbo \
         tests/codecs/result.jbo > .build/record.jbo
-    .build/jbocc --run .build/record.jbo
+    .build/jbo --run .build/record.jbo
 
 ## Networking, TLS and records
 

@@ -3,7 +3,7 @@
 JBOS version 1 seals and opens binary files using JBO XChaCha20-Poly1305.
 It reads and writes one frame at a time using bounded buffers. Assemble
 a UNIX libc profile, `setup.sources`, caller inputs and `operate.sources`.
-Run with `jbocc --run --no-loop-limit`.
+Run with `jbo --run --no-loop-limit`.
 
 | Setting | Meaning |
 | --- | --- |

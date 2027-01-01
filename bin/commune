@@ -3,8 +3,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEFAULT_JBO_BIN="$REPO_ROOT/../compiler/build/jbo"
-if [[ ! -x "$DEFAULT_JBO_BIN" && -x "$REPO_ROOT/../compiler/build/jbocc" ]]; then
-    DEFAULT_JBO_BIN="$REPO_ROOT/../compiler/build/jbocc"
+if [[ ! -x "$DEFAULT_JBO_BIN" ]] && command -v jbo >/dev/null 2>&1; then
+    DEFAULT_JBO_BIN="$(command -v jbo)"
 fi
 JBO_BIN="${JBO_BIN:-$DEFAULT_JBO_BIN}"
 INSTANCES_DIR="${COMMUNE_INSTANCES_DIR:-$HOME/.commune/instances}"

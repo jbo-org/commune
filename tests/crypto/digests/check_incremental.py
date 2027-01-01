@@ -1,11 +1,16 @@
 import hashlib
 import pathlib
+import shutil
 import subprocess
 import tempfile
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-JBocc = ROOT.parent / "compiler" / "build" / "jbocc"
+JBO = ROOT.parent / "compiler" / "build" / "jbo"
+if not JBO.is_file():
+    _found = shutil.which("jbo")
+    if _found:
+        JBO = pathlib.Path(_found)
 
 
 CASES = [
@@ -49,7 +54,7 @@ for BITSIZE, CASE_DATA, CHUNK_SIZES in CASES:
         fixture = pathlib.Path(directory) / "incremental.jbo"
         fixture.write_text(source)
         result = subprocess.run(
-            [JBocc, "--run", "--no-loop-limit", fixture],
+            [JBO, "--run", "--no-loop-limit", fixture],
             cwd=ROOT,
             check=True,
             capture_output=True,

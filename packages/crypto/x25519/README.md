@@ -6,7 +6,7 @@ storage. Key generation reads 32 bytes from the [random package](../../random/RE
 
 Assemble `setup.sources`, caller assignments, and `exchange.sources` in
 that order. Paths in manifests are relative to the repository root.
-Run with `jbocc --run --no-loop-limit`.
+Run with `jbo --run --no-loop-limit`.
 
 | Setting | Meaning |
 | --- | --- |

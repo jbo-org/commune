@@ -55,7 +55,7 @@ the compiler's evaluation budget for the assembled program.
 The incremental fixture in tests/crypto/digests/incremental-32.sources
 hashes "abc" in two chunks. Assemble it with
 `xargs -a tests/crypto/digests/incremental-32.sources cat` and run with
-`jbocc --run --no-loop-limit`.
+`jbo --run --no-loop-limit`.
 
 ## Pure JBO HMAC-SHA-256
 
@@ -86,7 +86,7 @@ its output to Python's standard library. Python is used for verification.
         packages/crypto/hmac/inner.jbo packages/crypto/sha/pure-32.jbo \
         packages/crypto/hmac/outer.jbo packages/crypto/sha/pure-32.jbo \
         tests/crypto/output.jbo > .build/hmac-vector.jbo
-    .build/jbocc --run --no-loop-limit .build/hmac-vector.jbo > .build/hmac-vector.txt
+    .build/jbo --run --no-loop-limit .build/hmac-vector.jbo > .build/hmac-vector.txt
     python3 -c 'import hmac, pathlib; lines = pathlib.Path(".build/hmac-vector.txt").read_text().splitlines(); assert lines[:2] == ["true", "32"] and bytes(map(int, lines[2:])) == hmac.digest(bytes([11]) * 20, b"Hi There", "sha256")'
 
 The hash fixture tests/crypto/input.jbo supplies the bytes of "abc".
@@ -106,7 +106,7 @@ unless that option is set.
 
 Assemble the files in the algorithm's setup.sources, then append caller
 input assignments and the files in encrypt.sources or decrypt.sources.
-Use jbocc --run --no-loop-limit. Set size and aadsize to the byte counts
+Use jbo --run --no-loop-limit. Set size and aadsize to the byte counts
 in source and aad. For ChaCha and XChaCha each input accepts 0–4096 bytes. AES-GCM limits
 the combined plaintext and associated data to 1024 bytes because the
 current compiler limits the total number of statements it can evaluate.
@@ -136,7 +136,7 @@ from the repository root. Each check prints true.
             $(cat "$dir/encrypt.sources") "tests/crypto/aead/$alg-check.jbo" \
             $(cat "$dir/decrypt.sources") tests/crypto/aead/roundtrip.jbo \
             $(cat "$dir/decrypt.sources") tests/crypto/aead/reject.jbo > ".build/aead-$alg.jbo"
-        .build/jbocc --run --no-loop-limit ".build/aead-$alg.jbo"
+        .build/jbo --run --no-loop-limit ".build/aead-$alg.jbo"
     done
 
 ## Additional pure JBO digests
@@ -215,7 +215,7 @@ implementations. Run the KDF checks from the repository root.
         dir=packages/crypto/$kind
         cat $(cat "$dir/setup.sources") "tests/crypto/kdf/$kind-input.jbo" \
             $(cat "$dir/derive.sources") "tests/crypto/kdf/$kind-check.jbo" > ".build/$kind-vector.jbo"
-        .build/jbocc --run --no-loop-limit ".build/$kind-vector.jbo"
+        .build/jbo --run --no-loop-limit ".build/$kind-vector.jbo"
     done
 
 The envelope fixture seals and opens one record and rejects a modified
@@ -226,7 +226,7 @@ header. It prints true if all checks pass.
         $(cat "$dir/seal.sources") tests/crypto/envelope/sealed.jbo \
         $(cat "$dir/open.sources") tests/crypto/envelope/opened.jbo \
         $(cat "$dir/open.sources") tests/crypto/envelope/rejected.jbo > .build/envelope-test.jbo
-    .build/jbocc --run --no-loop-limit .build/envelope-test.jbo
+    .build/jbo --run --no-loop-limit .build/envelope-test.jbo
 
 ## Public-key operations
 

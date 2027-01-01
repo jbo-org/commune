@@ -1,6 +1,6 @@
 # JBOS regression suite
 
-Run the following from the repository root in Bash with `jbocc` set to
+Run the following from the repository root in Bash with `jbo` set to
 a compiler path. It builds a JBO test program that accepts its test
 paths and mode through environment variables. Each call checks
 both publication and stage cleanup.
@@ -16,7 +16,7 @@ cat packages/unix/linux-glibc.jbo $(cat "$stream/setup.sources") \
 
 run_stream() {
     JBOS_TEST_MODE="$1" JBOS_TEST_INPUT="$2" JBOS_TEST_OUTPUT="$3" \
-        JBOS_TEST_TEMP="$3.tmp.XXXXXX" "$jbocc" --run --no-loop-limit "$work/run.jbo"
+        JBOS_TEST_TEMP="$3.tmp.XXXXXX" "$jbo" --run --no-loop-limit "$work/run.jbo"
 }
 
 success=$(printf 'true\ntrue')

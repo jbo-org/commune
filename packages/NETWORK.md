@@ -2,7 +2,7 @@
 
 The source lists are ordered text manifests. Each line names a JBO file
 relative to the repository root. Concatenate in order and evaluate with
-jbocc --run. Current jbocc evaluates loops and FFI during compilation,
+jbo --run. Current jbo evaluates loops and FFI during compilation,
 so these packages compose through a shared source unit. Function names
 use girzu where possible. Top-level variables, native declarations and
 scratch buffers are shared. Use a separate unit per program and include

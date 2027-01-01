@@ -631,7 +631,9 @@ def evaluate_jbo(root, path, stdin):
         return 400, {"ok": False, "error": "Choose an existing .jbo source file"}
     compiler = REPO_ROOT.parent / "compiler/build/jbo"
     if not compiler.is_file():
-        compiler = compiler.with_name("jbocc")
+        found = shutil.which("jbo")
+        if found:
+            compiler = Path(found)
     sandbox = shutil.which("bwrap")
     if not compiler.is_file() or not sandbox:
         return 501, {"ok": False, "error": "JBO execution requires the local JBO compiler and Bubblewrap"}

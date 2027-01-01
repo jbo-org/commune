@@ -41,7 +41,7 @@ one assembled program because the fragments share scratch state.
 
 ## Toolchain and verification
 
-Run with `jbocc --run --no-loop-limit` using compiler revision
+Run with `jbo --run --no-loop-limit` using compiler revision
 `e85ef41` or newer. This revision honors the flag for cumulative
 arithmetic statements, so nontrivial scrypt runs work with the upstream
 evaluator. Older revisions can fail with `too many statements` even
@@ -64,11 +64,11 @@ for vector in rfc-empty binary chunked; do
     cat $(cat "$dir/setup.sources") "$fixtures/$vector.jbo" \
         $(cat "$dir/derive.sources") "$fixtures/check.jbo" \
         > ".build/scrypt-$vector.jbo"
-    test "$(.build/jbocc --run --no-loop-limit ".build/scrypt-$vector.jbo")" = true || exit 1
+    test "$(.build/jbo --run --no-loop-limit ".build/scrypt-$vector.jbo")" = true || exit 1
 done
 cat $(cat "$dir/setup.sources") "$fixtures/romix-initial.jbo" \
     "$dir/romix.jbo" "$fixtures/romix-expected.jbo" > .build/scrypt-romix.jbo
-test "$(.build/jbocc --run --no-loop-limit .build/scrypt-romix.jbo)" = true
+test "$(.build/jbo --run --no-loop-limit .build/scrypt-romix.jbo)" = true
 ```
 
 The Python cross-check inputs are listed here for reproducibility. The
@@ -113,6 +113,6 @@ for params in '0 1 1 32' '3 1 1 32' '16.5 1 1 32' '16 0 1 32' '16 33 1 32' \
             "$1" "$2" "$3" "$4" "${5:-0}" "${6:-0}"
         cat $(cat "$dir/derive.sources") "$fixtures/rejected.jbo"
     } > .build/scrypt-reject.jbo
-    test "$(.build/jbocc --run --no-loop-limit .build/scrypt-reject.jbo)" = true || exit 1
+    test "$(.build/jbo --run --no-loop-limit .build/scrypt-reject.jbo)" = true || exit 1
 done
 ```

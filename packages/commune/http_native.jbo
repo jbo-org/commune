@@ -2876,7 +2876,81 @@ fancu .handle_wiki_post(peer, rline, sp1, sp2, bbuf, blen, workspace_path, nosig
     xruti 1.
 fanmo fancu.
 
+# Append a user+assistant turn to <workspace_path>/memory.json under sessions[sid].
+# Creates memory.json if missing. Best-effort for buffers < 128 KB.
+fancu .append_session_turn(workspace_path, sid_buf, sid_len, user_buf, user_len, reply_buf, reply_len) namcu gasnu
+    mp = ffi_alloc(4096).
+    ignored = snprintf(mp, 4096, "%s/memory.json", workspace_path).
+    turn_b = ffi_alloc(65536).
+    tl = .cwiki .append_lit(turn_b, 0, 65536, "{\"role\":\"user\",\"content\":").
+    tl = tl + .cjson .write_escaped_string(turn_b, tl, user_buf, user_len).
+    tl = .cwiki .append_lit(turn_b, tl, 65536, "},{\"role\":\"assistant\",\"content\":").
+    tl = tl + .cjson .write_escaped_string(turn_b, tl, reply_buf, reply_len).
+    tl = .cwiki .append_lit(turn_b, tl, 65536, "}").
+
+    mb = ffi_alloc(131072).
+    ml = .cfs .read_all(mp, mb, 131071).
+    out_m = ffi_alloc(131072).
+    oml = 0.
+    sp = -1.
+    ganai ml > 0 && ml < 131071 gi
+        kb = ffi_alloc(16).
+        ignored = memcpy(kb, "sessions", 8).
+        sp = .cjson .find_key(mb, 0, ml, kb, 8).
+        ffi_free(kb).
+    fanmo ganai.
+
+    ganai sp >= 0 && .cstr .byte_at(mb, sp) == 123 gi
+        vp = .cjson .find_key(mb, sp, ml, sid_buf, sid_len).
+        ganai vp >= 0 && .cstr .byte_at(mb, vp) == 91 gi
+            ve = .cjson .skip_value(mb, vp, ml).
+            ganai ve > vp && ve <= ml gi
+                close_pos = ve - 1.
+                prev_ws = .cjson .skip_ws(mb, vp + 1, close_pos).
+                oml = .cwiki .append_slice(out_m, 0, 131072, mb, 0, close_pos).
+                ganai prev_ws < close_pos gi
+                    oml = .cwiki .append_byte(out_m, oml, 131072, 44).
+                fanmo ganai.
+                oml = .cwiki .append_slice(out_m, oml, 131072, turn_b, 0, tl).
+                oml = .cwiki .append_slice(out_m, oml, 131072, mb, close_pos, ml - close_pos).
+            fanmo ganai.
+        fanmo ganai.
+        ganai oml <= 0 gi
+            se = .cjson .skip_value(mb, sp, ml).
+            ganai se > sp && se <= ml gi
+                close_s = se - 1.
+                prev_s = .cjson .skip_ws(mb, sp + 1, close_s).
+                oml = .cwiki .append_slice(out_m, 0, 131072, mb, 0, close_s).
+                ganai prev_s < close_s gi
+                    oml = .cwiki .append_byte(out_m, oml, 131072, 44).
+                fanmo ganai.
+                oml = oml + .cjson .write_escaped_string(out_m, oml, sid_buf, sid_len).
+                oml = .cwiki .append_lit(out_m, oml, 131072, ":[").
+                oml = .cwiki .append_slice(out_m, oml, 131072, turn_b, 0, tl).
+                oml = .cwiki .append_byte(out_m, oml, 131072, 93).
+                oml = .cwiki .append_slice(out_m, oml, 131072, mb, close_s, ml - close_s).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai oml <= 0 gi
+        oml = .cwiki .append_lit(out_m, 0, 131072, "{\"sessions\":{").
+        oml = oml + .cjson .write_escaped_string(out_m, oml, sid_buf, sid_len).
+        oml = .cwiki .append_lit(out_m, oml, 131072, ":[").
+        oml = .cwiki .append_slice(out_m, oml, 131072, turn_b, 0, tl).
+        oml = .cwiki .append_lit(out_m, oml, 131072, "]}}").
+    fanmo ganai.
+
+    wr = .cfs .write_all(mp, out_m, oml).
+    ffi_free(out_m).
+    ffi_free(mb).
+    ffi_free(turn_b).
+    ffi_free(mp).
+    xruti wr.
+fanmo fancu.
+
 # Pure-JBO handler for POST /api/session chat completions via .cdeep .chat_completion_clean.
+# Handles deterministic mock:// endpoints without requiring a host API key.
 # Reads model/endpoint/persona from <workspace_path>/commune.json and host-only API key via .cdeep.
 # Returns 1 when a response was sent, 0 on unhandled.
 fancu .handle_session_chat(peer, sid_buf, sid_len, msg_buf, msg_len, workspace_path, nosignal) namcu gasnu
@@ -2980,30 +3054,67 @@ fancu .handle_session_chat(peer, sid_buf, sid_len, msg_buf, msg_len, workspace_p
         xruti 1.
     fanmo ganai.
 
-    key_chk = ffi_alloc(512).
-    klen = .cdeep .load_api_key(key_chk, 511).
-    ffi_free(key_chk).
-    ganai klen <= 0 gi
-        ffi_free(sys_b).
-        ffi_free(ep_b).
-        ffi_free(model_b).
-        ffi_free(aname_b).
-        ffi_free(nid_b).
-        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 503 Service Unavailable", "{\"ok\":false,\"error\":\"Host provider API key not configured (set DEEPINFRA_API_KEY or ~/.keys/deepinfra/commune-01.txt)\"}", nosignal).
-        xruti 1.
+    is_mock = 0.
+    ganai ep_l >= 7 gi
+        mk_lit = "mock://".
+        mk_b = ffi_alloc(16).
+        ignored = memcpy(mk_b, mk_lit, 7).
+        ganai .cstr .buf_eq_range(ep_b, 0, mk_b, 0, 7) == 1 gi
+            is_mock = 1.
+        fanmo ganai.
+        ffi_free(mk_b).
     fanmo ganai.
-
-    data_dir = ffi_alloc(4096).
-    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
-    ignored = mkdir(data_dir, 448).
-    tmp_p = ffi_alloc(4200).
-    ignored = snprintf(tmp_p, 4200, "%s/provider-resp.tmp", data_dir).
-    ffi_free(data_dir).
 
     think_b = ffi_alloc(16384).
     reply_b = ffi_alloc(32768).
-    rlen = .cdeep .chat_completion_clean(ep_b, model_b, model_l, sys_b, sys_l, msg_buf, msg_len, tmp_p, think_b, 16383, reply_b, 32767).
-    ffi_free(tmp_p).
+    ignored = .cstr .set_byte(think_b, 0, 0).
+    rlen = -1.
+
+    ganai is_mock == 1 gi
+        call_lit = "[call:".
+        call_b = ffi_alloc(16).
+        ignored = memcpy(call_b, call_lit, 6).
+        has_call = .cdeep .find_substr(msg_buf, 0, msg_len, call_b, 6).
+        ffi_free(call_b).
+        ganai has_call >= 0 gi
+            rlen = .cwiki .append_lit(reply_b, 0, 32767, "Tool result processed").
+        fanmo ganai.
+        ganai has_call < 0 gi
+            rlen = .cwiki .append_lit(reply_b, 0, 32767, "[mock:").
+            rlen = .cwiki .append_slice(reply_b, rlen, 32767, model_b, 0, model_l).
+            rlen = .cwiki .append_lit(reply_b, rlen, 32767, "] Received: ").
+            rlen = .cwiki .append_slice(reply_b, rlen, 32767, msg_buf, 0, msg_len).
+        fanmo ganai.
+        ignored = .cstr .set_byte(reply_b, rlen, 0).
+    fanmo ganai.
+
+    ganai is_mock == 0 gi
+        key_chk = ffi_alloc(512).
+        klen = .cdeep .load_api_key(key_chk, 511).
+        ffi_free(key_chk).
+        ganai klen <= 0 gi
+            ffi_free(reply_b).
+            ffi_free(think_b).
+            ffi_free(sys_b).
+            ffi_free(ep_b).
+            ffi_free(model_b).
+            ffi_free(aname_b).
+            ffi_free(nid_b).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 503 Service Unavailable", "{\"ok\":false,\"error\":\"Host provider API key not configured (set DEEPINFRA_API_KEY or ~/.keys/deepinfra/commune-01.txt)\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+
+        data_dir = ffi_alloc(4096).
+        ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+        ignored = mkdir(data_dir, 448).
+        tmp_p = ffi_alloc(4200).
+        ignored = snprintf(tmp_p, 4200, "%s/provider-resp.tmp", data_dir).
+        ffi_free(data_dir).
+
+        rlen = .cdeep .chat_completion_clean(ep_b, model_b, model_l, sys_b, sys_l, msg_buf, msg_len, tmp_p, think_b, 16383, reply_b, 32767).
+        ffi_free(tmp_p).
+    fanmo ganai.
+
     ffi_free(sys_b).
     ffi_free(ep_b).
     ffi_free(model_b).
@@ -3016,6 +3127,8 @@ fancu .handle_session_chat(peer, sid_buf, sid_len, msg_buf, msg_len, workspace_p
         ignored = .cnative .send_json_lit(peer, "HTTP/1.1 502 Bad Gateway", "{\"ok\":false,\"error\":\"Provider chat completion failed\"}", nosignal).
         xruti 1.
     fanmo ganai.
+
+    ignored = .cnative .append_session_turn(workspace_path, sid_buf, sid_len, msg_buf, msg_len, reply_b, rlen).
 
     tlen = strlen(think_b).
     out = ffi_alloc(131072).

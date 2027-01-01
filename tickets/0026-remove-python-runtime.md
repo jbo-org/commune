@@ -39,9 +39,10 @@ Eliminate all runtime `python3` invocations from `bin/commune` and `src/commune_
 ## Current Audit (verified)
 - `bin/commune`, `src/`, and `packages/`: **100% Python-free** (zero runtime `python3` invocations; `src/*.py` has been removed).
 - `packages/commune/http_native.jbo` and `packages/commune/fs_io.jbo` still have a few stale doc comments mentioning `api_handler.py`.
-- **Remaining blocker for closing this ticket**: `./tests/e2e_test.sh` fails at step 5 because pure-JBO `POST /api/session` in `packages/commune/http_native.jbo` returns `502 {"ok":false,"error":"Provider chat completion failed"}` for `endpoint: "mock://local"` instead of handling deterministic mock replies (and compact JSON `"ok":true` in `POST /api/config` required relaxing `tests/e2e_test.sh` to `grep -qE '"ok": *true'`).
+- **Step 5 fixed**: Added deterministic `mock://` handling and `memory.json` turn persistence (`.append_session_turn`) to pure-JBO `.handle_session_chat` (`POST /api/session`); steps 1–5 (including restart persistence) and step 6 `fs.read` now pass.
+- **Remaining blocker for closing this ticket**: `./tests/e2e_test.sh` now fails at step 6 because `scratchpad.propose` on `POST /api/tools/exec` returns `501 {"ok":false,"error":"Endpoint not yet ported to pure JBO (Python backend removed)"}`.
 
 ## Acceptance Criteria
 - `grep -rn 'python3' bin/ src/commune_http.jbo` returns empty. (**DONE**)
-- `./tests/e2e_test.sh` passes **`E2E_TEST_PASS`** with native `communed.bin`. (**BLOCKED at step 5: `mock://local` in `POST /api/session`**)
+- `./tests/e2e_test.sh` passes **`E2E_TEST_PASS`** with native `communed.bin`. (**BLOCKED at step 6: `scratchpad.propose` / approval-gated `POST /api/tools/exec` returns `501`**)
 - Host-only credentials remain strictly on the host and are never exposed. (**DONE**)

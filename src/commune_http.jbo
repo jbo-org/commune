@@ -482,31 +482,79 @@ ganai is_health == 0 gi
             # Native pure-JBO handler for GET /api/inbox (fast-path when inbox is empty and no ticket question files exist)
             in_path = ffi_alloc(4096).
             in_n = snprintf(in_path, 4096, "%s/data/inbox.json", workspace_path).
-            in_buf = ffi_alloc(4096).
-            in_len = .cfs .read_all(in_path, in_buf, 4095).
-            inbox_empty = 0.
-            ganai in_len < 0 gi
-                inbox_empty = 1.
-            fanmo ganai.
-            ganai in_len > 0 gi
+            in_buf = ffi_alloc(65536).
+            in_len = .cfs .read_all(in_path, in_buf, 65535).
+            msg_arr9 = ffi_alloc(65536).
+            msg_al9 = 2.
+            ignored = memcpy(msg_arr9, "[]", 2).
+            ganai in_len > 0 && in_len < 65535 gi
                 in_s = .cjson .skip_ws(in_buf, 0, in_len).
-                in_e = .cjson .skip_ws(in_buf, in_s + 1, in_len).
-                ganai in_s < in_len && .cstr .byte_at(in_buf, in_s) == 91 && in_e < in_len && .cstr .byte_at(in_buf, in_e) == 93 gi
-                    inbox_empty = 1.
+                ganai in_s < in_len && .cstr .byte_at(in_buf, in_s) == 91 gi
+                    in_e = .cjson .skip_value(in_buf, in_s, in_len).
+                    ganai in_e > in_s gi
+                        msg_al9 = .cstr .copy_range(msg_arr9, 0, in_buf, in_s, in_e - in_s).
+                    fanmo ganai.
                 fanmo ganai.
             fanmo ganai.
             tq_path = ffi_alloc(4096).
             tq_n = snprintf(tq_path, 4096, "%s/data/ticket-questions", workspace_path).
-            tq_has = .cfs .is_dir(tq_path).
-            handled_in = 0.
-            ganai inbox_empty == 1 && tq_has == 0 gi
-                resp_str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: 52\r\nConnection: close\r\n\r\n{\"ok\": true, \"messages\": [], \"ticket_questions\": []}".
-                sent = send(peer, resp_str, strlen(resp_str), nosignal).
-                handled_in = 1.
+            tq_arr9 = ffi_alloc(131072).
+            tq_ol9 = 0.
+            ignored = .cstr .set_byte(tq_arr9, 0, 91).
+            tq_ol9 = 1.
+            tq_d9 = opendir(tq_path).
+            ganai tq_d9 != 0 gi
+                tq_nm9 = ffi_alloc(512).
+                tq_fp9 = ffi_alloc(4096).
+                tq_fb9 = ffi_alloc(65536).
+                tq_first9 = 1.
+                tq_ent9 = readdir(tq_d9).
+                cabna tq_ent9 != 0 gasnu
+                    tq_nl9 = 0.
+                    cabna tq_nl9 < 255 && ffi_read_u8(tq_ent9, 19 + tq_nl9) != 0 gasnu
+                        ignored = .cstr .set_byte(tq_nm9, tq_nl9, ffi_read_u8(tq_ent9, 19 + tq_nl9)).
+                        tq_nl9 = tq_nl9 + 1.
+                    fanmo cabna.
+                    ignored = .cstr .set_byte(tq_nm9, tq_nl9, 0).
+                    tq_isj9 = tq_nl9 > 5 && .cstr .byte_at(tq_nm9, tq_nl9 - 5) == 46 && .cstr .byte_at(tq_nm9, tq_nl9 - 4) == 106 && .cstr .byte_at(tq_nm9, tq_nl9 - 3) == 115 && .cstr .byte_at(tq_nm9, tq_nl9 - 2) == 111 && .cstr .byte_at(tq_nm9, tq_nl9 - 1) == 110.
+                    ganai tq_isj9 == 1 gi
+                        tq_flp9 = .cfs .path_join(tq_fp9, 0, tq_path, strlen(tq_path), tq_nm9, tq_nl9).
+                        tq_fl9 = .cfs .read_all(tq_fp9, tq_fb9, 65535).
+                        ganai tq_fl9 > 0 && tq_ol9 + tq_fl9 + 4 < 131072 gi
+                            ganai tq_first9 == 0 gi
+                                ignored = .cstr .set_byte(tq_arr9, tq_ol9, 44).
+                                tq_ol9 = tq_ol9 + 1.
+                            fanmo ganai.
+                            tq_first9 = 0.
+                            tq_ol9 = tq_ol9 + .cstr .copy_range(tq_arr9, tq_ol9, tq_fb9, 0, tq_fl9).
+                        fanmo ganai.
+                    fanmo ganai.
+                    tq_ent9 = readdir(tq_d9).
+                fanmo cabna.
+                ignored = closedir(tq_d9).
+                ffi_free(tq_fb9).
+                ffi_free(tq_fp9).
+                ffi_free(tq_nm9).
             fanmo ganai.
-            ganai handled_in == 0 gi
-                native_route = 0.
-            fanmo ganai.
+            ignored = .cstr .set_byte(tq_arr9, tq_ol9, 93).
+            tq_ol9 = tq_ol9 + 1.
+            out9 = ffi_alloc(200000).
+            seg9 = ffi_alloc(64).
+            p9a = "{\"ok\": true, \"messages\": ".
+            ol9 = strlen(p9a).
+            ignored = memcpy(out9, p9a, ol9).
+            ol9 = ol9 + .cstr .copy_range(out9, ol9, msg_arr9, 0, msg_al9).
+            p9b = ", \"ticket_questions\": ".
+            ignored = memcpy(seg9, p9b, strlen(p9b)).
+            ol9 = ol9 + .cstr .copy_range(out9, ol9, seg9, 0, strlen(p9b)).
+            ol9 = ol9 + .cstr .copy_range(out9, ol9, tq_arr9, 0, tq_ol9).
+            ignored = .cstr .set_byte(out9, ol9, 125).
+            ol9 = ol9 + 1.
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out9, ol9, nosignal).
+            ffi_free(seg9).
+            ffi_free(out9).
+            ffi_free(tq_arr9).
+            ffi_free(msg_arr9).
             ffi_free(tq_path).
             ffi_free(in_buf).
             ffi_free(in_path).
@@ -1123,10 +1171,28 @@ ganai is_health == 0 gi
                 handled_as14 = 1.
             fanmo ganai.
             ganai handled_as14 == 0 && as_l14 > 0 && as_l14 < 32767 gi
+                as_s14 = .cjson .skip_ws(as_b14, 0, as_l14).
+                ganai as_s14 < as_l14 && .cstr .byte_at(as_b14, as_s14) == 91 gi
+                    as_e14 = .cjson .skip_value(as_b14, as_s14, as_l14).
+                    ganai as_e14 > as_s14 gi
+                        out14_arr = ffi_alloc(40960).
+                        seg14_arr = ffi_alloc(64).
+                        p14_arr = "{\"ok\": true, \"active_id\": null, \"setups\": ".
+                        ol14_arr = strlen(p14_arr).
+                        ignored = memcpy(out14_arr, p14_arr, ol14_arr).
+                        ol14_arr = ol14_arr + .cstr .copy_range(out14_arr, ol14_arr, as_b14, as_s14, as_e14 - as_s14).
+                        ignored = .cstr .set_byte(out14_arr, ol14_arr, 125).
+                        ol14_arr = ol14_arr + 1.
+                        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out14_arr, ol14_arr, nosignal).
+                        ffi_free(seg14_arr).
+                        ffi_free(out14_arr).
+                        handled_as14 = 1.
+                    fanmo ganai.
+                fanmo ganai.
                 kb14 = ffi_alloc(32).
                 ignored = memcpy(kb14, "setups", 6).
                 sa14 = .cjson .find_key(as_b14, 0, as_l14, kb14, 6).
-                ganai sa14 >= 0 && .cstr .byte_at(as_b14, sa14) == 91 gi
+                ganai handled_as14 == 0 && sa14 >= 0 && .cstr .byte_at(as_b14, sa14) == 91 gi
                     out14 = ffi_alloc(16384).
                     seg14 = ffi_alloc(128).
                     tmp14 = ffi_alloc(512).
@@ -1558,8 +1624,8 @@ ganai is_health == 0 gi
                     ffi_free(sdp18).
                 fanmo ganai.
                 ffi_free(id_b18).
-                # Only fast-path when root, no shared agent definition override, no inline secret, and host credential file/env exists
-                ganai is_root18 == 1 && has_shared_def18 == 0 && has_key_lit18 == 0 && cred_src18 > 0 gi
+                # Serve live root config + role docs + scratchpad + credential status in pure JBO (never exposing inline secrets)
+                ganai is_root18 == 1 && has_key_lit18 == 0 && cred_src18 > 0 gi
                     # Read role documents
                     rp18 = ffi_alloc(4096).
                     soul_b18 = ffi_alloc(8192).
@@ -1608,7 +1674,7 @@ ganai is_health == 0 gi
                     fanmo ganai.
                     ffi_free(sy_b18).
                     ffi_free(rp18).
-                    ganai sy_l18 == 0 && (cfg_l18 + soul_l18 + inst_l18 + pers_l18 + sp_l18) < 28000 gi
+                    ganai (cfg_l18 + soul_l18 + inst_l18 + pers_l18 + sp_l18) < 28000 gi
                         out18 = ffi_alloc(65536).
                         seg18 = ffi_alloc(512).
                         sk18 = "{\"ok\": true, \"config\": ".
@@ -3594,6 +3660,12 @@ ganai is_health == 0 gi
                 ri34 = ri34 + 1.
             fanmo cabna.
             qpos34 = .cstr .find_byte(rline34, sp1 + 1, sp2, 63).
+            ganai qpos34 < 0 gi
+                empty_b34 = ffi_alloc(16).
+                ignored = memcpy(empty_b34, "{}", 2).
+                handled_s34 = .cnative .handle_tickets_list(peer, empty_b34, 2, workspace_path, nosignal).
+                ffi_free(empty_b34).
+            fanmo ganai.
             ganai qpos34 >= 0 gi
                 tid34 = ffi_alloc(256).
                 tid_len34 = 0.
@@ -3963,6 +4035,80 @@ ganai is_health == 0 gi
                 ri36 = ri36 + 1.
             fanmo cabna.
             qpos36 = .cstr .find_byte(rline36, sp1 + 1, sp2, 63).
+            ganai qpos36 < 0 gi
+                rp36l = ffi_alloc(4096).
+                rn36l = snprintf(rp36l, 4096, "%s/data/rag_store.json", workspace_path).
+                rb36 = ffi_alloc(262144).
+                rl36 = .cfs .read_all(rp36l, rb36, 262143).
+                ffi_free(rp36l).
+                chunks36 = 0.
+                out36 = ffi_alloc(266240).
+                kb36 = ffi_alloc(32).
+                seg36 = ffi_alloc(64).
+                p36a = "{\"ok\": true, \"backend\": \"json\", \"collections\": ".
+                ol36 = strlen(p36a).
+                ignored = memcpy(out36, p36a, ol36).
+                ganai rl36 > 0 && rl36 < 262143 gi
+                    ignored = memcpy(kb36, "collections", 11).
+                    cp36 = .cjson .find_key(rb36, 0, rl36, kb36, 11).
+                    ganai cp36 >= 0 && .cstr .byte_at(rb36, cp36) == 91 gi
+                        ce36 = .cjson .skip_value(rb36, cp36, rl36).
+                        ganai ce36 > cp36 gi
+                            ol36 = ol36 + .cstr .copy_range(out36, ol36, rb36, cp36, ce36 - cp36).
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai cp36 < 0 || .cstr .byte_at(rb36, cp36) != 91 gi
+                        ignored = .cstr .set_byte(out36, ol36, 91).
+                        ignored = .cstr .set_byte(out36, ol36 + 1, 93).
+                        ol36 = ol36 + 2.
+                    fanmo ganai.
+                fanmo ganai.
+                ganai rl36 <= 0 || rl36 >= 262143 gi
+                    ignored = .cstr .set_byte(out36, ol36, 91).
+                    ignored = .cstr .set_byte(out36, ol36 + 1, 93).
+                    ol36 = ol36 + 2.
+                fanmo ganai.
+                p36b = ", \"documents\": ".
+                ignored = memcpy(seg36, p36b, strlen(p36b)).
+                ol36 = ol36 + .cstr .copy_range(out36, ol36, seg36, 0, strlen(p36b)).
+                ganai rl36 > 0 && rl36 < 262143 gi
+                    ignored = memcpy(kb36, "documents", 9).
+                    dp36 = .cjson .find_key(rb36, 0, rl36, kb36, 9).
+                    ganai dp36 >= 0 && .cstr .byte_at(rb36, dp36) == 91 gi
+                        de36 = .cjson .skip_value(rb36, dp36, rl36).
+                        ganai de36 > dp36 gi
+                            ol36 = ol36 + .cstr .copy_range(out36, ol36, rb36, dp36, de36 - dp36).
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai dp36 < 0 || .cstr .byte_at(rb36, dp36) != 91 gi
+                        ignored = .cstr .set_byte(out36, ol36, 91).
+                        ignored = .cstr .set_byte(out36, ol36 + 1, 93).
+                        ol36 = ol36 + 2.
+                    fanmo ganai.
+                    ignored = memcpy(kb36, "chunks", 6).
+                    chp36 = .cjson .find_key(rb36, 0, rl36, kb36, 6).
+                    ganai chp36 >= 0 && .cstr .byte_at(rb36, chp36) == 91 gi
+                        chunks36 = .cjson .count_array(rb36, chp36, rl36).
+                    fanmo ganai.
+                fanmo ganai.
+                ganai rl36 <= 0 || rl36 >= 262143 gi
+                    ignored = .cstr .set_byte(out36, ol36, 91).
+                    ignored = .cstr .set_byte(out36, ol36 + 1, 93).
+                    ol36 = ol36 + 2.
+                fanmo ganai.
+                p36c = ", \"chunks_count\": ".
+                ignored = memcpy(seg36, p36c, strlen(p36c)).
+                ol36 = ol36 + .cstr .copy_range(out36, ol36, seg36, 0, strlen(p36c)).
+                ol36 = ol36 + .cstr .write_uint(out36, ol36, chunks36).
+                ignored = .cstr .set_byte(out36, ol36, 125).
+                ol36 = ol36 + 1.
+                ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out36, ol36, nosignal).
+                ffi_free(seg36).
+                ffi_free(kb36).
+                ffi_free(out36).
+                ffi_free(rb36).
+                handled_s36 = 1.
+            fanmo ganai.
             ganai qpos36 >= 0 gi
                 did36 = ffi_alloc(256).
                 did_len36 = 0.
@@ -4291,6 +4437,30 @@ ganai is_health == 0 gi
             fanmo cabna.
             ignored = .cnative .handle_wiki_delete(peer, rline47, sp1, sp2, workspace_path, nosignal).
             ffi_free(rline47).
+        fanmo ganai.
+
+        ganai native_route == 48 gi
+            # Pure-JBO handler for GET /api/files and GET /api/markdown (lists workspace root entries).
+            fl_b48 = ffi_alloc(65536).
+            fl_l48 = .cfs .list_dir_json(workspace_path, fl_b48, 65536).
+            ganai fl_l48 < 2 gi
+                ignored = memcpy(fl_b48, "[]", 2).
+                fl_l48 = 2.
+            fanmo ganai.
+            out48 = ffi_alloc(70000).
+            seg48 = ffi_alloc(256).
+            p48a = "{\"ok\":true,\"entries\":".
+            ol48 = strlen(p48a).
+            ignored = memcpy(out48, p48a, ol48).
+            ol48 = ol48 + .cstr .copy_range(out48, ol48, fl_b48, 0, fl_l48).
+            p48b = ",\"types\":{\"soul\":\"SOUL.md\",\"instructions\":\"INSTRUCTIONS.md\",\"persona\":\"PERSONA.md\",\"system_prompt\":\"SYSTEM_PROMPT.md\",\"other\":\"Other Markdown\"},\"versions\":[]}".
+            bl48 = strlen(p48b).
+            ignored = memcpy(seg48, p48b, bl48).
+            ol48 = ol48 + .cstr .copy_range(out48, ol48, seg48, 0, bl48).
+            ffi_free(seg48).
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out48, ol48, nosignal).
+            ffi_free(out48).
+            ffi_free(fl_b48).
         fanmo ganai.
 
         ganai native_route == 0 gi

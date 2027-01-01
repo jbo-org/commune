@@ -458,6 +458,23 @@ fancu .classify_route(req, m_end, p_start, p_end) namcu gasnu
     fanmo ganai.
 
     ignored = memcpy(mb, m_get, strlen(m_get)).
+    p_files_g = "/api/files".
+    ignored = memcpy(pb, p_files_g, strlen(p_files_g)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_files_g)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 48.
+    fanmo ganai.
+
+    p_md_g = "/api/markdown".
+    ignored = memcpy(pb, p_md_g, strlen(p_md_g)).
+    ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_md_g)) == 1 gi
+        ffi_free(pb).
+        ffi_free(mb).
+        xruti 48.
+    fanmo ganai.
+
+    ignored = memcpy(mb, m_get, strlen(m_get)).
     p_sess = "/api/session".
     ignored = memcpy(pb, p_sess, strlen(p_sess)).
     ganai .chttp .match_route(req, m_end, p_start, p_end, mb, strlen(m_get), pb, strlen(p_sess)) == 1 gi

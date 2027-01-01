@@ -377,11 +377,10 @@ ganai is_health == 0 gi
                         fanmo ganai.
                         ganai all_abs == 1 gi
                             ilen6 = .cjson .read_string_at(bbuf6, cur6, blen6, item_buf).
-                            ganai ilen6 <= 0 || ilen6 > 512 || .cstr .byte_at(item_buf, 0) != 47 gi
-                                # Let Python handle relative, ~/, or non-absolute paths cleanly.
+                            ganai ilen6 <= 0 || ilen6 > 512 gi
                                 all_abs = 0.
                             fanmo ganai.
-                            ganai all_abs == 1 && .cfs .exists(item_buf) == 1 && olen6 + ilen6 * 2 + 256 < 16300 gi
+                            ganai all_abs == 1 && .cstr .byte_at(item_buf, 0) == 47 && .cfs .exists(item_buf) == 1 && olen6 + ilen6 * 2 + 256 < 16300 gi
                                 is_d6 = .cfs .is_dir(item_buf).
                                 nlen6 = .cfs .basename(item_buf, ilen6, is_d6, name_buf).
                                 ganai emitted6 > 0 gi
@@ -1680,7 +1679,13 @@ ganai is_health == 0 gi
                 # Verify host credential status without exposing any secret
                 cred_env18 = getenv("DEEPINFRA_API_KEY").
                 cred_src18 = 0.
-                ganai cred_env18 != 0 gi
+                kfp18_pk = ffi_alloc(4200).
+                ignored = snprintf(kfp18_pk, 4200, "%s/data/provider.key", workspace_path).
+                ganai .cfs .exists(kfp18_pk) == 1 gi
+                    cred_src18 = 3.
+                fanmo ganai.
+                ffi_free(kfp18_pk).
+                ganai cred_src18 == 0 && cred_env18 != 0 gi
                     cred_src18 = 1.
                 fanmo ganai.
                 ganai cred_src18 == 0 gi
@@ -1821,6 +1826,9 @@ ganai is_health == 0 gi
                         fanmo ganai.
                         ganai cred_src18 == 2 gi
                             sk18 = ", \"credential_status\": {\"configured\": true, \"source\": \"~/.keys/deepinfra/commune-01.txt\", \"has_workspace_override\": false}".
+                        fanmo ganai.
+                        ganai cred_src18 == 3 gi
+                            sk18 = ", \"credential_status\": {\"configured\": true, \"source\": \"data/provider.key\", \"has_workspace_override\": true}".
                         fanmo ganai.
                         ignored = memcpy(seg18, sk18, strlen(sk18)).
                         ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).

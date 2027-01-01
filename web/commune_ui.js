@@ -3795,10 +3795,17 @@
         addColBtn.textContent = "+ Column (→ 1/" + (denom + 1) + ")";
         addColBtn.onclick = (ev) => {
           ev.stopPropagation();
+          const insertAt = wikiState.activeRowIdx === idx &&
+            typeof wikiState.activeColIdx === "number" &&
+            wikiState.activeColIdx >= 0 && wikiState.activeColIdx < block.columns.length
+            ? wikiState.activeColIdx + 1
+            : block.columns.length;
+          block.columns.splice(insertAt, 0, { text: "" });
           wikiState.activeRowIdx = idx;
-          block.columns.push({ text: "" });
+          wikiState.activeColIdx = insertAt;
           syncJsonTextareaFromDraft();
           renderWikiVisualEditor();
+          focusWikiColAndSelect(idx, insertAt);
         };
         rowHead.appendChild(addColBtn);
         rowWrap.appendChild(rowHead);
@@ -3966,13 +3973,16 @@
     if (!wikiState.draft) return;
     if (!Array.isArray(wikiState.draft.blocks)) wikiState.draft.blocks = [];
     if (type === "row") {
-      const idx = wikiState.draft.blocks.length;
-      wikiState.draft.blocks.push({ type: "columns", columns: [{ text: "" }] });
-      wikiState.activeRowIdx = idx;
+      const insertAt = typeof wikiState.activeRowIdx === "number" &&
+        wikiState.activeRowIdx >= 0 && wikiState.activeRowIdx < wikiState.draft.blocks.length
+        ? wikiState.activeRowIdx + 1
+        : wikiState.draft.blocks.length;
+      wikiState.draft.blocks.splice(insertAt, 0, { type: "columns", columns: [{ text: "" }] });
+      wikiState.activeRowIdx = insertAt;
       wikiState.activeColIdx = 0;
       syncJsonTextareaFromDraft();
       renderWikiVisualEditor();
-      focusWikiColAndSelect(idx, 0);
+      focusWikiColAndSelect(insertAt, 0);
       return;
     }
     // Every other block (including + Column) requires a row container.
@@ -3996,8 +4006,12 @@
     if (type === "column" || type === "columns") {
       const row = wikiState.draft.blocks[targetRowIdx];
       if (!Array.isArray(row.columns)) row.columns = [{ text: "" }];
-      const newColIdx = row.columns.length;
-      row.columns.push({ text: "" });
+      const newColIdx = wikiState.activeRowIdx === targetRowIdx &&
+        typeof wikiState.activeColIdx === "number" &&
+        wikiState.activeColIdx >= 0 && wikiState.activeColIdx < row.columns.length
+        ? wikiState.activeColIdx + 1
+        : row.columns.length;
+      row.columns.splice(newColIdx, 0, { text: "" });
       wikiState.activeRowIdx = targetRowIdx;
       wikiState.activeColIdx = newColIdx;
       syncJsonTextareaFromDraft();

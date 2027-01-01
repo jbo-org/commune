@@ -1,27 +1,82 @@
-# W-13: Client-side reactive reference helpers for WASM JBO (packages/web/wiki_reactive.jbo).
-# Canonical format: <namespace>:<slug>#<field.path>
+# W-13: Pure-JBO Reactive Cross-Resource Engine Core (packages/web/wiki_reactive.jbo).
+# Zero libc dependencies — compiles cleanly to JBVM v1 bytecode for web/jbo_vm.wasm.
+#
+# Canonical address format:
+#   <namespace>:<slug>#<field.path>
+# Shorthands:
+#   <field.path>        -> wiki:<currentSlug>#<field.path>
+#   <slug>#<field.path> -> wiki:<slug>#<field.path>
+# Built-in namespaces: "wiki", "self", "local".
 
-# Returns 1 if byte range contains '#' (cross-resource reference separator).
-fancu wreact_is_cross_ref(src_ptr, s_len) namcu gasnu
+# ---- Byte & slice primitives ----
+
+fancu wreact_eq_range(a, a_off, b, b_off, len) namcu gasnu
     i = 0.
-    cabna i < s_len gasnu
-        ganai ffi_read_u8(src_ptr, i) == 35 gi
-            xruti 1.
+    cabna i < len gasnu
+        ganai ffi_read_u8(a, a_off + i) != ffi_read_u8(b, b_off + i) gi
+            xruti 0.
         fanmo ganai.
         i = i + 1.
     fanmo cabna.
+    xruti 1.
+fanmo fancu.
+
+fancu wreact_copy_range(dst, d_off, src, s_off, len) namcu gasnu
+    i = 0.
+    cabna i < len gasnu
+        ffi_write_u8(dst, d_off + i, ffi_read_u8(src, s_off + i)).
+        i = i + 1.
+    fanmo cabna.
+    xruti len.
+fanmo fancu.
+
+fancu wreact_is_ws(c) namcu gasnu
+    ganai c == 32 || c == 9 || c == 10 || c == 13 gi
+        xruti 1.
+    fanmo ganai.
     xruti 0.
 fanmo fancu.
 
-# Returns 1 if byte range contains '[' (dynamic [expr] target expression).
-fancu wreact_is_dynamic_ref(src_ptr, s_len) namcu gasnu
-    i = 0.
-    cabna i < s_len gasnu
-        ganai ffi_read_u8(src_ptr, i) == 91 gi
-            xruti 1.
+fancu wreact_trim_start(src, s_off, s_end) namcu gasnu
+    i = s_off.
+    cabna i < s_end && wreact_is_ws(ffi_read_u8(src, i)) == 1 gasnu
+        i = i + 1.
+    fanmo cabna.
+    xruti i.
+fanmo fancu.
+
+fancu wreact_trim_end(src, s_off, s_end) namcu gasnu
+    i = s_end.
+    cabna i > s_off && wreact_is_ws(ffi_read_u8(src, i - 1)) == 1 gasnu
+        i = i - 1.
+    fanmo cabna.
+    xruti i.
+fanmo fancu.
+
+fancu wreact_find_byte(src, s_off, s_end, ch) namcu gasnu
+    i = s_off.
+    cabna i < s_end gasnu
+        ganai ffi_read_u8(src, i) == ch gi
+            xruti i.
         fanmo ganai.
         i = i + 1.
     fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# ---- Reference classification & canonical address parsing ----
+
+fancu wreact_is_cross_ref(src_ptr, s_len) namcu gasnu
+    ganai wreact_find_byte(src_ptr, 0, s_len, 35) >= 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu wreact_is_dynamic_ref(src_ptr, s_len) namcu gasnu
+    ganai wreact_find_byte(src_ptr, 0, s_len, 91) >= 0 gi
+        xruti 1.
+    fanmo ganai.
     xruti 0.
 fanmo fancu.
 
@@ -43,23 +98,16 @@ fanmo fancu.
 
 # Returns index of '#' separating resource root from field path, or -1 if same-resource.
 fancu wreact_find_field_sep(src_ptr, s_len) namcu gasnu
-    i = 0.
-    cabna i < s_len gasnu
-        ganai ffi_read_u8(src_ptr, i) == 35 gi
-            xruti i.
-        fanmo ganai.
-        i = i + 1.
-    fanmo cabna.
-    xruti -1.
+    xruti wreact_find_byte(src_ptr, 0, s_len, 35).
 fanmo fancu.
 
-# Returns 1 if ns[0..len) matches built-in namespaces: "wiki", "self", or "local".
-fancu wreact_is_builtin_ns(ns_ptr, ns_len) namcu gasnu
+# Returns 1 if ns[off..off+len) matches built-in namespaces: "wiki", "self", or "local".
+fancu wreact_is_builtin_ns_at(ns_ptr, off, ns_len) namcu gasnu
     ganai ns_len == 4 gi
-        c0 = ffi_read_u8(ns_ptr, 0).
-        c1 = ffi_read_u8(ns_ptr, 1).
-        c2 = ffi_read_u8(ns_ptr, 2).
-        c3 = ffi_read_u8(ns_ptr, 3).
+        c0 = ffi_read_u8(ns_ptr, off).
+        c1 = ffi_read_u8(ns_ptr, off + 1).
+        c2 = ffi_read_u8(ns_ptr, off + 2).
+        c3 = ffi_read_u8(ns_ptr, off + 3).
         # "wiki" = 119 105 107 105
         ganai c0 == 119 && c1 == 105 && c2 == 107 && c3 == 105 gi
             xruti 1.
@@ -71,14 +119,195 @@ fancu wreact_is_builtin_ns(ns_ptr, ns_len) namcu gasnu
     fanmo ganai.
     ganai ns_len == 5 gi
         # "local" = 108 111 99 97 108
-        ganai ffi_read_u8(ns_ptr, 0) == 108 && ffi_read_u8(ns_ptr, 1) == 111 && ffi_read_u8(ns_ptr, 2) == 99 && ffi_read_u8(ns_ptr, 3) == 97 && ffi_read_u8(ns_ptr, 4) == 108 gi
+        ganai ffi_read_u8(ns_ptr, off) == 108 && ffi_read_u8(ns_ptr, off + 1) == 111 && ffi_read_u8(ns_ptr, off + 2) == 99 && ffi_read_u8(ns_ptr, off + 3) == 97 && ffi_read_u8(ns_ptr, off + 4) == 108 gi
             xruti 1.
         fanmo ganai.
     fanmo ganai.
     xruti 0.
 fanmo fancu.
 
-# Arithmetic helpers for reactive expressions (division/mod by zero returns 0).
+fancu wreact_is_builtin_ns(ns_ptr, ns_len) namcu gasnu
+    xruti wreact_is_builtin_ns_at(ns_ptr, 0, ns_len).
+fanmo fancu.
+
+# Parse a canonical reference into ns_out, res_out, fld_out.
+# out_lens stores [ns_len, res_len, fld_len] as three i32 values.
+# Returns: 0 = same-resource field, 1 = cross-resource (default wiki), 2 = explicit ns, -1 = error.
+fancu wreact_parse_addr(src, s_len, ns_out, ns_max, res_out, res_max, fld_out, fld_max, out_lens) namcu gasnu
+    ts = wreact_trim_start(src, 0, s_len).
+    te = wreact_trim_end(src, ts, s_len).
+    ganai te <= ts gi
+        xruti -1.
+    fanmo ganai.
+
+    hash_p = wreact_find_byte(src, ts, te, 35).
+    ganai hash_p < 0 gi
+        # Same-resource field path.
+        flen = te - ts.
+        ganai flen >= fld_max gi
+            flen = fld_max - 1.
+        fanmo ganai.
+        wreact_copy_range(fld_out, 0, src, ts, flen).
+        ffi_write_i32(out_lens, 0, 0).
+        ffi_write_i32(out_lens, 4, 0).
+        ffi_write_i32(out_lens, 8, flen).
+        xruti 0.
+    fanmo ganai.
+
+    # Field portion after '#'.
+    fs = wreact_trim_start(src, hash_p + 1, te).
+    fe = wreact_trim_end(src, fs, te).
+    ganai fe <= fs gi
+        xruti -1.
+    fanmo ganai.
+    flen = fe - fs.
+    ganai flen >= fld_max gi
+        flen = fld_max - 1.
+    fanmo ganai.
+    wreact_copy_range(fld_out, 0, src, fs, flen).
+
+    # Left portion before '#'.
+    ls = wreact_trim_start(src, ts, hash_p).
+    le = wreact_trim_end(src, ls, hash_p).
+    ganai le <= ls gi
+        # Leading '#' means same-resource field.
+        ffi_write_i32(out_lens, 0, 0).
+        ffi_write_i32(out_lens, 4, 0).
+        ffi_write_i32(out_lens, 8, flen).
+        xruti 0.
+    fanmo ganai.
+
+    col_p = wreact_find_byte(src, ls, le, 58).
+    ganai col_p >= 0 gi
+        ns_s = wreact_trim_start(src, ls, col_p).
+        ns_e = wreact_trim_end(src, ns_s, col_p).
+        rs = wreact_trim_start(src, col_p + 1, le).
+        re = wreact_trim_end(src, rs, le).
+        ganai ns_e <= ns_s || re <= rs gi
+            xruti -1.
+        fanmo ganai.
+        nlen = ns_e - ns_s.
+        rlen = re - rs.
+        ganai nlen >= ns_max gi
+            nlen = ns_max - 1.
+        fanmo ganai.
+        ganai rlen >= res_max gi
+            rlen = res_max - 1.
+        fanmo ganai.
+        wreact_copy_range(ns_out, 0, src, ns_s, nlen).
+        wreact_copy_range(res_out, 0, src, rs, rlen).
+        ffi_write_i32(out_lens, 0, nlen).
+        ffi_write_i32(out_lens, 4, rlen).
+        ffi_write_i32(out_lens, 8, flen).
+        xruti 2.
+    fanmo ganai.
+
+    # Default namespace "wiki".
+    rlen = le - ls.
+    ganai rlen >= res_max gi
+        rlen = res_max - 1.
+    fanmo ganai.
+    ffi_write_u8(ns_out, 0, 119).
+    ffi_write_u8(ns_out, 1, 105).
+    ffi_write_u8(ns_out, 2, 107).
+    ffi_write_u8(ns_out, 3, 105).
+    wreact_copy_range(res_out, 0, src, ls, rlen).
+    ffi_write_i32(out_lens, 0, 4).
+    ffi_write_i32(out_lens, 4, rlen).
+    ffi_write_i32(out_lens, 8, flen).
+    xruti 1.
+fanmo fancu.
+
+# Build canonical key "wiki:<res>#<fld>" in out_ptr. Returns written length.
+fancu wreact_build_canonical_key(res_ptr, rlen, fld_ptr, flen, out_ptr, max_out) namcu gasnu
+    pos = 0.
+    ganai pos + 5 >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    ffi_write_u8(out_ptr, pos, 119).
+    ffi_write_u8(out_ptr, pos + 1, 105).
+    ffi_write_u8(out_ptr, pos + 2, 107).
+    ffi_write_u8(out_ptr, pos + 3, 105).
+    ffi_write_u8(out_ptr, pos + 4, 58).
+    pos = pos + 5.
+    ganai pos + rlen + 1 + flen >= max_out gi
+        xruti -1.
+    fanmo ganai.
+    pos = pos + wreact_copy_range(out_ptr, pos, res_ptr, 0, rlen).
+    ffi_write_u8(out_ptr, pos, 35).
+    pos = pos + 1.
+    pos = pos + wreact_copy_range(out_ptr, pos, fld_ptr, 0, flen).
+    xruti pos.
+fanmo fancu.
+
+# ---- Dynamic [expr] target bracket matcher ----
+# Returns index of '[', writes matching ']' into out_end_ptr (i32).
+# Returns -1 if no '[', -2 if unclosed '['.
+fancu wreact_find_dyn_bracket(src, s_off, s_end, out_end_ptr) namcu gasnu
+    open_p = wreact_find_byte(src, s_off, s_end, 91).
+    ganai open_p < 0 gi
+        xruti -1.
+    fanmo ganai.
+    depth = 1.
+    i = open_p + 1.
+    cabna i < s_end && depth > 0 gasnu
+        c = ffi_read_u8(src, i).
+        ganai c == 91 gi
+            depth = depth + 1.
+        fanmo ganai.
+        ganai c == 93 gi
+            depth = depth - 1.
+            ganai depth == 0 gi
+                ffi_write_i32(out_end_ptr, 0, i).
+                xruti open_p.
+            fanmo ganai.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti -2.
+fanmo fancu.
+
+# ---- Escape-aware {{...}} scanner ----
+# Respects \{{, \}}, \\{{. Writes expr start/end offsets into out_start_ptr / out_end_ptr (i32).
+# Returns 1 if found, 0 if none remaining, -1 if unclosed '{{'.
+fancu wreact_next_expr(src, s_off, s_len, out_start_ptr, out_end_ptr) namcu gasnu
+    i = s_off.
+    cabna i < s_len gasnu
+        c = ffi_read_u8(src, i).
+        skipped = 0.
+        ganai c == 92 && i + 2 < s_len gi
+            n1 = ffi_read_u8(src, i + 1).
+            n2 = ffi_read_u8(src, i + 2).
+            ganai n1 == 92 && i + 3 < s_len && ((n2 == 123 && ffi_read_u8(src, i + 3) == 123) || (n2 == 125 && ffi_read_u8(src, i + 3) == 125)) gi
+                i = i + 2.
+                skipped = 1.
+            fanmo ganai.
+            ganai skipped == 0 && ((n1 == 123 && n2 == 123) || (n1 == 125 && n2 == 125)) gi
+                i = i + 3.
+                skipped = 1.
+            fanmo ganai.
+        fanmo ganai.
+        ganai skipped == 0 && c == 123 && i + 1 < s_len && ffi_read_u8(src, i + 1) == 123 gi
+            j = i + 2.
+            cabna j + 1 < s_len gasnu
+                ganai ffi_read_u8(src, j) == 125 && ffi_read_u8(src, j + 1) == 125 gi
+                    ffi_write_i32(out_start_ptr, 0, i + 2).
+                    ffi_write_i32(out_end_ptr, 0, j).
+                    xruti 1.
+                fanmo ganai.
+                j = j + 1.
+            fanmo cabna.
+            xruti -1.
+        fanmo ganai.
+        ganai skipped == 0 gi
+            i = i + 1.
+        fanmo ganai.
+    fanmo cabna.
+    xruti 0.
+fanmo fancu.
+
+# ---- Arithmetic helpers & FNV-1a key hash ----
+
 fancu wreact_add(a, b) namcu gasnu
     xruti a + b.
 fanmo fancu.
@@ -103,4 +332,133 @@ fancu wreact_mod(a, b) namcu gasnu
         xruti 0.
     fanmo ganai.
     xruti a % b.
+fanmo fancu.
+
+# Simple deterministic 31-bit hash for canonical dependency keys.
+fancu wreact_key_hash(src, s_len) namcu gasnu
+    h = 5381.
+    i = 0.
+    cabna i < s_len gasnu
+        h = (h * 33 + ffi_read_u8(src, i)) % 2147483647.
+        i = i + 1.
+    fanmo cabna.
+    xruti h.
+fanmo fancu.
+
+# ---- Dependency graph (target + value edges, pruning & cycle guard) ----
+# Each edge record is 12 bytes: [expr_id:i32, key_hash:i32, is_target:i32].
+# Graph header is 8 bytes: [cap:i32, count:i32].
+
+fancu wreact_dep_init(max_edges) namcu gasnu
+    bytes = 8 + max_edges * 12.
+    g = ffi_alloc(bytes).
+    ffi_write_i32(g, 0, max_edges).
+    ffi_write_i32(g, 4, 0).
+    xruti g.
+fanmo fancu.
+
+fancu wreact_dep_add(g, expr_id, key_hash, is_target) namcu gasnu
+    cap = ffi_read_i32(g, 0).
+    cnt = ffi_read_i32(g, 4).
+    ganai cnt >= cap gi
+        xruti 0.
+    fanmo ganai.
+    off = 8 + cnt * 12.
+    ffi_write_i32(g, off, expr_id).
+    ffi_write_i32(g, off + 4, key_hash).
+    ffi_write_i32(g, off + 8, is_target).
+    ffi_write_i32(g, 4, cnt + 1).
+    xruti 1.
+fanmo fancu.
+
+# Remove all edges belonging to expr_id (used when a dynamic target switches).
+fancu wreact_dep_clear_expr(g, expr_id) namcu gasnu
+    cnt = ffi_read_i32(g, 4).
+    w = 0.
+    r = 0.
+    cabna r < cnt gasnu
+        roff = 8 + r * 12.
+        eid = ffi_read_i32(g, roff).
+        ganai eid != expr_id gi
+            ganai w != r gi
+                woff = 8 + w * 12.
+                ffi_write_i32(g, woff, eid).
+                ffi_write_i32(g, woff + 4, ffi_read_i32(g, roff + 4)).
+                ffi_write_i32(g, woff + 8, ffi_read_i32(g, roff + 8)).
+            fanmo ganai.
+            w = w + 1.
+        fanmo ganai.
+        r = r + 1.
+    fanmo cabna.
+    ffi_write_i32(g, 4, w).
+    xruti cnt - w.
+fanmo fancu.
+
+fancu wreact_dep_count_for_key(g, key_hash) namcu gasnu
+    cnt = ffi_read_i32(g, 4).
+    hits = 0.
+    i = 0.
+    cabna i < cnt gasnu
+        ganai ffi_read_i32(g, 8 + i * 12 + 4) == key_hash gi
+            hits = hits + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti hits.
+fanmo fancu.
+
+fancu wreact_dep_count_for_expr(g, expr_id) namcu gasnu
+    cnt = ffi_read_i32(g, 4).
+    hits = 0.
+    i = 0.
+    cabna i < cnt gasnu
+        ganai ffi_read_i32(g, 8 + i * 12) == expr_id gi
+            hits = hits + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti hits.
+fanmo fancu.
+
+# Cycle-detection visiting stack: header [cap:i32, count:i32], entries [key_hash:i32].
+fancu wreact_visit_init(max_depth) namcu gasnu
+    v = ffi_alloc(8 + max_depth * 4).
+    ffi_write_i32(v, 0, max_depth).
+    ffi_write_i32(v, 4, 0).
+    xruti v.
+fanmo fancu.
+
+fancu wreact_visit_has(v, key_hash) namcu gasnu
+    cnt = ffi_read_i32(v, 4).
+    i = 0.
+    cabna i < cnt gasnu
+        ganai ffi_read_i32(v, 8 + i * 4) == key_hash gi
+            xruti 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti 0.
+fanmo fancu.
+
+fancu wreact_visit_push(v, key_hash) namcu gasnu
+    ganai wreact_visit_has(v, key_hash) == 1 gi
+        xruti -1.
+    fanmo ganai.
+    cap = ffi_read_i32(v, 0).
+    cnt = ffi_read_i32(v, 4).
+    ganai cnt >= cap gi
+        xruti -2.
+    fanmo ganai.
+    ffi_write_i32(v, 8 + cnt * 4, key_hash).
+    ffi_write_i32(v, 4, cnt + 1).
+    xruti 1.
+fanmo fancu.
+
+fancu wreact_visit_pop(v) namcu gasnu
+    cnt = ffi_read_i32(v, 4).
+    ganai cnt <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    ffi_write_i32(v, 4, cnt - 1).
+    xruti 1.
 fanmo fancu.

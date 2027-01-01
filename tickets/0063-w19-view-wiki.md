@@ -1,6 +1,6 @@
 # W-19: Migrate `view-wiki` (`Wiki` + Row/Column Editor) to WASM JBO
 
-**Status:** IN_PROGRESS
+**Status:** COMPLETE
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-10, W-11, W-12, W-13, W-14

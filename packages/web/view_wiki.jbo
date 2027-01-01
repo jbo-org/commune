@@ -1,7 +1,22 @@
-# W-19: Client-side Wiki view module for WASM JBO (packages/web/view_wiki.jbo).
+# W-19: Client-side Wiki view & Row/Column editor module for WASM JBO (packages/web/view_wiki.jbo).
+# Covers view state, Row/Column rules, insert-after-selection, per-column controls,
+# Enter-as-Done tag sanitization, floating popover clamping, and real DOM mount helpers.
+
+# ---- View identity & mode ----
+
 fancu vwiki_view_id() namcu gasnu
     xruti 5.
 fanmo fancu.
+
+fancu vwiki_is_valid_mode(mode) namcu gasnu
+    # 0 = html, 1 = markdown, 2 = json
+    ganai mode >= 0 && mode <= 2 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# ---- Row / Column layout model ----
 
 fancu vwiki_col_denom_after_add(cur_cols) namcu gasnu
     ganai cur_cols < 1 gi
@@ -15,4 +30,140 @@ fancu vwiki_col_denom_after_del(cur_cols) namcu gasnu
         xruti 1.
     fanmo ganai.
     xruti cur_cols - 1.
+fanmo fancu.
+
+# All content blocks (including +Column) require at least one Row container.
+fancu vwiki_can_add_block(row_count) namcu gasnu
+    ganai row_count >= 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Insert directly after active_idx when selected; otherwise append at end.
+fancu vwiki_insert_after_index(active_idx, count) namcu gasnu
+    ganai count <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    ganai active_idx >= 0 && active_idx < count gi
+        xruti active_idx + 1.
+    fanmo ganai.
+    xruti count.
+fanmo fancu.
+
+fancu vwiki_clamp_col_idx(col_idx, col_count) namcu gasnu
+    ganai col_count <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    ganai col_idx < 0 gi
+        xruti 0.
+    fanmo ganai.
+    ganai col_idx >= col_count gi
+        xruti col_count - 1.
+    fanmo ganai.
+    xruti col_idx.
+fanmo fancu.
+
+fancu vwiki_swap_left_idx(col_idx) namcu gasnu
+    ganai col_idx <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    xruti col_idx - 1.
+fanmo fancu.
+
+fancu vwiki_swap_right_idx(col_idx, col_count) namcu gasnu
+    ganai col_count <= 1 || col_idx >= col_count - 1 gi
+        xruti col_count - 1.
+    fanmo ganai.
+    xruti col_idx + 1.
+fanmo fancu.
+
+# ---- Tag Enter-as-Done & newline sanitizer ----
+
+fancu vwiki_is_tag_done_key(key_code) namcu gasnu
+    ganai key_code == 13 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+fancu vwiki_strip_newlines(src, s_len, dst, max_out) namcu gasnu
+    w = 0.
+    i = 0.
+    cabna i < s_len && w < max_out gasnu
+        c = ffi_read_u8(src, i).
+        ganai c != 10 && c != 13 gi
+            ffi_write_u8(dst, w, c).
+            w = w + 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti w.
+fanmo fancu.
+
+# ---- Floating popover geometry (Done button & pulsing Add: bar) ----
+
+fancu vwiki_popover_top(target_top, target_bottom, bar_h, vp_h) namcu gasnu
+    above = target_top - bar_h - 10.
+    ganai above >= 12 gi
+        xruti above.
+    fanmo ganai.
+    below = target_bottom + 10.
+    max_t = vp_h - bar_h - 12.
+    ganai max_t < 12 gi
+        xruti 12.
+    fanmo ganai.
+    ganai below > max_t gi
+        xruti max_t.
+    fanmo ganai.
+    xruti below.
+fanmo fancu.
+
+fancu vwiki_popover_left(target_left, bar_w, vp_w) namcu gasnu
+    max_l = vp_w - bar_w - 12.
+    ganai max_l < 8 gi
+        xruti 8.
+    fanmo ganai.
+    ganai target_left < 8 gi
+        xruti 8.
+    fanmo ganai.
+    ganai target_left > max_l gi
+        xruti max_l.
+    fanmo ganai.
+    xruti target_left.
+fanmo fancu.
+
+# ---- Real DOM mount helpers using wdom_* browser host imports ----
+
+fancu vwiki_mount_header(root_h, hdr_tag, hdr_len, cls_ptr, cls_len, h1_tag, h1_len, title_ptr, title_len) namcu gasnu
+    hdr = wdom_create_el(hdr_tag, hdr_len).
+    wdom_set_attr(hdr, cls_ptr, cls_len, cls_ptr, cls_len).
+    h1 = wdom_create_el(h1_tag, h1_len).
+    wdom_set_text(h1, title_ptr, title_len).
+    wdom_append(hdr, h1).
+    wdom_append(root_h, hdr).
+    xruti hdr.
+fanmo fancu.
+
+fancu vwiki_mount_row(parent_h, div_tag, div_len, col_count) namcu gasnu
+    row = wdom_create_el(div_tag, div_len).
+    n = col_count.
+    ganai n < 1 gi
+        n = 1.
+    fanmo ganai.
+    i = 0.
+    cabna i < n gasnu
+        col = wdom_create_el(div_tag, div_len).
+        wdom_append(row, col).
+        i = i + 1.
+    fanmo cabna.
+    wdom_append(parent_h, row).
+    xruti row.
+fanmo fancu.
+
+fancu vwiki_mount_error_badge(parent_h, span_tag, span_len, msg_ptr, msg_len) namcu gasnu
+    sp = wdom_create_el(span_tag, span_len).
+    wdom_set_text(sp, msg_ptr, msg_len).
+    wdom_append(parent_h, sp).
+    xruti sp.
 fanmo fancu.

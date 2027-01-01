@@ -1,6 +1,6 @@
 # Epic: Rewrite the ENTIRE Commune Frontend in Client-Side WebAssembly JBO
 
-**Status:** IN_PROGRESS (16/27 Complete, 10/27 In Progress, 1/27 Open — verified at `ac158f2`)
+**Status:** IN_PROGRESS (18/27 Complete, 8/27 In Progress, 1/27 Open)
 **Priority:** HIGH
 
 ## Live Verified Artifacts
@@ -8,9 +8,9 @@
 - `web/jbo_vm.wasm` (40 KB) + `web/jbo_vm.wasm.sri` (`sha256-3DDBUu4ZCGnfJQYFamvyWJP7WHx+l+1WIdVZcYxIdSQ=`)
 - `web/jbo_browser_host.js` (zero-`eval` browser host trampoline)
 - `web/jbo_boot.js` (SRI-verified non-blocking loader wired into `web/index.html`)
-- `web/commune_web.jbvm` (8.7 KB — all 17 `packages/web/*.jbo` modules compiled via `jbo --jbvm`)
+- `web/commune_web.jbvm` (16 KB — all 17 `packages/web/*.jbo` modules compiled via `jbo --jbvm`, including full W-13 `wiki_reactive.jbo` & W-19 `view_wiki.jbo`)
 - `web/commune.css` (extracted 987-line stylesheet with fixed A16 mobile `@media (max-width: 640px)` cascade)
-- `scripts/build-wasm-frontend.sh`, `scripts/wasm-sri.sh`, `tests/wasm_runtime_test.mjs`, `tests/wiki_reactive_test.mjs`
+- `scripts/build-wasm-frontend.sh`, `scripts/wasm-sri.sh`, `tests/wasm_runtime_test.mjs`, `tests/wasm_wiki_reactive_test.mjs`, `tests/wiki_reactive_test.mjs`
 
 ## Ground-Truth Baseline (Verified)
 ### Commune frontend (`web/` — `10,451` lines, `8` views, `229` `window.*` handlers)

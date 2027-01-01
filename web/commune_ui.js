@@ -1746,7 +1746,13 @@
     if (kind === "autoformat") {
       filesJsonPrefs.autoformat = Boolean(enabled);
       try { localStorage.setItem("commune.files.jsonAutoFormat", enabled ? "1" : "0"); } catch (_) {}
-      if (enabled) maybeAutoFormatJson();
+      if (enabled) {
+        const wasClean = Boolean(markdownSelection && fileEditor.value === markdownSelection.content);
+        if (maybeAutoFormatJson() && wasClean && markdownSelection) {
+          markdownSelection.content = fileEditor.value;
+        }
+        updateFileSaveVisibility();
+      }
     } else if (kind === "autocheck") {
       filesJsonPrefs.autocheck = Boolean(enabled);
       try { localStorage.setItem("commune.files.jsonAutoCheck", enabled ? "1" : "0"); } catch (_) {}
@@ -2040,7 +2046,7 @@
   function openMarkdownFile(file, checkDraft = true) {
     const editor = document.getElementById("markdown-content");
     if (checkDraft && markdownSelection && editor.value !== markdownSelection.content &&
-        !window.confirm("Discard the unsaved edits in this Markdown editor?")) return false;
+        !window.confirm("Discard the unsaved edits in this file editor?")) return false;
     const currentText = file.current
       ? (markdownLibrary.current?.[file.kind] ?? file.content ?? "")
       : (file.content ?? "");
@@ -2062,11 +2068,13 @@
     const emptyEl = document.getElementById("files-empty-state");
     if (formEl) formEl.classList.remove("hidden");
     if (emptyEl) emptyEl.classList.add("hidden");
+    if (maybeAutoFormatJson()) {
+      markdownSelection.content = fileEditor.value;
+    }
     updateFileSaveVisibility();
     document.getElementById("markdown-apply").classList.toggle("hidden", !file.id || file.kind === "other");
     document.getElementById("markdown-status").textContent = "";
     renderMarkdownTree();
-    maybeAutoFormatJson();
     renderFileEditor();
     return true;
   }

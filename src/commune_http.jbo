@@ -3794,7 +3794,7 @@ ganai is_health == 0 gi
             ganai qpos34 < 0 || qpos34 == sp2 - 1 gi
                 empty_b34 = ffi_alloc(16).
                 ignored = memcpy(empty_b34, "{}", 2).
-                handled_s34 = .cnative .handle_tickets_list(peer, empty_b34, 2, workspace_path, nosignal).
+                handled_s34 = .cnative .handle_tickets_list_ex(peer, empty_b34, 2, workspace_path, nosignal, 0).
                 ffi_free(empty_b34).
             fanmo ganai.
             ganai qpos34 >= 0 && qpos34 < sp2 - 1 gi

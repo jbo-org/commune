@@ -357,7 +357,7 @@ fanmo fancu.
 # Pure-JBO handler for POST /api/tools/exec {"tool":"tickets.list","args":{}}.
 # Lists tickets/*.md via .cfs .list_dir_names_json and parses headers via .ccore.
 # Falls back to Python if status/priority filter is set or approval_required is non-empty.
-fancu .handle_tickets_list(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+fancu .handle_tickets_list_ex(peer, bbuf, blen, workspace_path, nosignal, check_perms) namcu gasnu
     kb = ffi_alloc(32).
     tb = ffi_alloc(128).
     ignored = memcpy(kb, "args", 4).
@@ -385,45 +385,47 @@ fancu .handle_tickets_list(peer, bbuf, blen, workspace_path, nosignal) namcu gas
         fanmo ganai.
     fanmo ganai.
 
-    # Check permissions in commune.json
-    cp = ffi_alloc(4096).
-    ignored = snprintf(cp, 4096, "%s/commune.json", workspace_path).
-    cb = ffi_alloc(16384).
-    cl = .cfs .read_all(cp, cb, 16383).
-    ffi_free(cp).
-    ganai cl <= 0 || cl >= 16383 gi
+    # Check permissions in commune.json when invoked as an agent tool (check_perms == 1).
+    ganai check_perms == 1 gi
+        cp = ffi_alloc(4096).
+        ignored = snprintf(cp, 4096, "%s/commune.json", workspace_path).
+        cb = ffi_alloc(16384).
+        cl = .cfs .read_all(cp, cb, 16383).
+        ffi_free(cp).
+        ganai cl <= 0 || cl >= 16383 gi
+            ffi_free(cb).
+            ffi_free(tb).
+            ffi_free(kb).
+            xruti 0.
+        fanmo ganai.
+        ignored = memcpy(kb, "agent", 5).
+        agp = .cjson .find_key(cb, 0, cl, kb, 5).
+        ganai agp < 0 || .cstr .byte_at(cb, agp) != 123 gi
+            ffi_free(cb).
+            ffi_free(tb).
+            ffi_free(kb).
+            xruti 0.
+        fanmo ganai.
+        ignored = memcpy(kb, "permissions", 11).
+        pmp = .cjson .find_key(cb, agp, cl, kb, 11).
+        cap_b = ffi_alloc(32).
+        ignored = memcpy(cap_b, "tickets.list", 12).
+        star_b = ffi_alloc(4).
+        ignored = memcpy(star_b, "*", 1).
+        allowed = 0.
+        ganai pmp >= 0 && .cstr .byte_at(cb, pmp) == 91 gi
+            pme = .cjson .skip_value(cb, pmp, cl).
+            allowed = .ccore .eval_perm_list(cb, pmp, pme, cap_b, 12, star_b, 1).
+        fanmo ganai.
+        ffi_free(star_b).
+        ffi_free(cap_b).
         ffi_free(cb).
-        ffi_free(tb).
-        ffi_free(kb).
-        xruti 0.
-    fanmo ganai.
-    ignored = memcpy(kb, "agent", 5).
-    agp = .cjson .find_key(cb, 0, cl, kb, 5).
-    ganai agp < 0 || .cstr .byte_at(cb, agp) != 123 gi
-        ffi_free(cb).
-        ffi_free(tb).
-        ffi_free(kb).
-        xruti 0.
-    fanmo ganai.
-    ignored = memcpy(kb, "permissions", 11).
-    pmp = .cjson .find_key(cb, agp, cl, kb, 11).
-    cap_b = ffi_alloc(32).
-    ignored = memcpy(cap_b, "tickets.list", 12).
-    star_b = ffi_alloc(4).
-    ignored = memcpy(star_b, "*", 1).
-    allowed = 0.
-    ganai pmp >= 0 && .cstr .byte_at(cb, pmp) == 91 gi
-        pme = .cjson .skip_value(cb, pmp, cl).
-        allowed = .ccore .eval_perm_list(cb, pmp, pme, cap_b, 12, star_b, 1).
-    fanmo ganai.
-    ffi_free(star_b).
-    ffi_free(cap_b).
-    ffi_free(cb).
-    ganai allowed != 1 gi
-        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\": false, \"error\": \"Permission denied for tickets.list\"}", nosignal).
-        ffi_free(tb).
-        ffi_free(kb).
-        xruti 1.
+        ganai allowed != 1 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\": false, \"error\": \"Permission denied for tickets.list\"}", nosignal).
+            ffi_free(tb).
+            ffi_free(kb).
+            xruti 1.
+        fanmo ganai.
     fanmo ganai.
 
     repo = getenv("COMMUNE_REPO_ROOT").
@@ -550,6 +552,10 @@ fancu .handle_tickets_list(peer, bbuf, blen, workspace_path, nosignal) namcu gas
     ffi_free(tb).
     ffi_free(kb).
     xruti 1.
+fanmo fancu.
+
+fancu .handle_tickets_list(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    xruti .cnative .handle_tickets_list_ex(peer, bbuf, blen, workspace_path, nosignal, 1).
 fanmo fancu.
 
 # Route 38: POST /api/tools/exec (fs.read, fs.list, tickets.list with .ccore .eval_perm_list).

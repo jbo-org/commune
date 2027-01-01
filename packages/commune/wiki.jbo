@@ -426,26 +426,43 @@ fancu .resolve_data_path(buf, d_start, d_end, path_buf, p_off, p_len, out_buf, o
 fanmo fancu.
 
 # Expand {{key}} and {{a.b.c}} placeholders in src[0..s_len) using JSON object buf[d_start..d_end).
+# Escape literal braces with backslash: \{{ -> {{, \}} -> }}, \\{{ -> \ + expanded {{...}}.
 # Unresolved placeholders remain literal. Returns expanded length in out_buf.
 fancu .expand_vars(buf, d_start, d_end, src, s_len, out_buf, out_max) namcu gasnu
-    ganai d_start < 0 || d_end <= d_start || s_len <= 0 gi
-        clen = s_len.
-        ganai clen >= out_max gi
-            clen = out_max - 1.
-        fanmo ganai.
-        ganai clen > 0 gi
-            ignored = .cstr .copy_range(out_buf, 0, src, 0, clen).
-        fanmo ganai.
-        ignored = .cstr .set_byte(out_buf, clen, 0).
-        xruti clen.
+    ganai s_len <= 0 gi
+        ignored = .cstr .set_byte(out_buf, 0, 0).
+        xruti 0.
     fanmo ganai.
+    has_data = d_start >= 0 && d_end > d_start.
     i = 0.
     pos = 0.
     val_b = ffi_alloc(4096).
     cabna i < s_len && pos >= 0 gasnu
         c = .cstr .byte_at(src, i).
         matched = 0.
-        ganai c == 123 && i + 3 < s_len && .cstr .byte_at(src, i + 1) == 123 gi
+        # Backslash escapes: \\{{ -> \ + {{, \\}} -> \ + }}, \{{ -> literal {{, \}} -> literal }}
+        ganai c == 92 && i + 2 < s_len gi
+            n1 = .cstr .byte_at(src, i + 1).
+            n2 = .cstr .byte_at(src, i + 2).
+            ganai n1 == 92 && i + 3 < s_len && ((n2 == 123 && .cstr .byte_at(src, i + 3) == 123) || (n2 == 125 && .cstr .byte_at(src, i + 3) == 125)) gi
+                pos = .cwiki .append_byte(out_buf, pos, out_max, 92).
+                i = i + 2.
+                matched = 1.
+            fanmo ganai.
+            ganai matched == 0 && n1 == 123 && n2 == 123 gi
+                pos = .cwiki .append_byte(out_buf, pos, out_max, 123).
+                pos = .cwiki .append_byte(out_buf, pos, out_max, 123).
+                i = i + 3.
+                matched = 1.
+            fanmo ganai.
+            ganai matched == 0 && n1 == 125 && n2 == 125 gi
+                pos = .cwiki .append_byte(out_buf, pos, out_max, 125).
+                pos = .cwiki .append_byte(out_buf, pos, out_max, 125).
+                i = i + 3.
+                matched = 1.
+            fanmo ganai.
+        fanmo ganai.
+        ganai matched == 0 && has_data == 1 && c == 123 && i + 3 < s_len && .cstr .byte_at(src, i + 1) == 123 gi
             j = i + 2.
             close_p = -1.
             cabna j + 1 < s_len && close_p < 0 gasnu

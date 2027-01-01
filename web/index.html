@@ -873,7 +873,11 @@
   .wiki-table th, .wiki-table td { padding: 7px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
   .wiki-table th { background: var(--panel-2); font-weight: 700; }
   .wiki-link, .wiki-link-ext { color: #7dd3fc; text-decoration: underline; text-underline-offset: 2px; }
-  .wiki-divider { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .wiki-divider { border: 0; border-top: 2px solid rgba(148, 163, 184, 0.35); margin: 14px 0; width: 100%; }
+  .wiki-edit-divider-wrap { position: relative; padding: 10px 4px; display: flex; align-items: center; gap: 8px; }
+  .wiki-edit-divider-wrap .wiki-divider { margin: 0; }
+  .wiki-edit-divider-label { font: 0.68rem var(--mono); color: var(--muted); opacity: 0; transition: opacity 0.12s ease; white-space: nowrap; }
+  .wiki-edit-block:hover .wiki-edit-divider-label, .wiki-edit-block:focus-within .wiki-edit-divider-label { opacity: 0.85; }
   .wiki-source-pre { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; max-height: 62vh; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); }
   #wiki-json-editor { min-height: 16rem; font: 13px/1.5 var(--mono); tab-size: 2; }
   .wiki-error { color: #fca5a5; }
@@ -920,6 +924,7 @@
   .wiki-var-valid { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; }
   .wiki-var-invalid { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.55); color: #fca5a5; text-decoration: wavy underline rgba(248, 113, 113, 0.8); }
   .wiki-var-partial { background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.45); color: #fde68a; }
+  .wiki-var-escaped { background: rgba(148, 163, 184, 0.14); border: 1px dashed rgba(148, 163, 184, 0.45); color: #cbd5e1; }
   .wiki-var-val { color: #a7f3d0; opacity: 0.9; font-size: 0.85em; }
   .wiki-var-err { color: #fecaca; font-size: 0.85em; }
   .wiki-field-var-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; font-size: 0.72rem; }
@@ -1439,7 +1444,7 @@
             </div>
             <details id="wiki-raw-json-drawer" class="wiki-edit-drawer">
               <summary>Data &amp; raw JSON source</summary>
-              <p class="small">Everything is saved strictly as JSON. Reference values from <code>"data"</code> with <code>{{key}}</code> or <code>{{nested.key}}</code>, and link pages with <code>[[slug]]</code> or <code>[[slug|Label]]</code>.</p>
+              <p class="small">Everything is saved strictly as JSON. Reference values from <code>"data"</code> with <code>{{key}}</code> or <code>{{nested.key}}</code>. Escape literal braces with <code>\{{</code> and <code>\}}</code> (or <code>\\{{</code> for a literal backslash before a variable). Use <strong>+ Divider</strong> for horizontal section rules (<code>{"type":"divider"}</code>), and link pages with <code>[[slug]]</code> or <code>[[slug|Label]]</code>.</p>
               <textarea id="wiki-json-editor" class="mono" spellcheck="false" oninput="syncWikiDraftFromJson()"></textarea>
             </details>
             <p id="wiki-editor-error" class="small wiki-error" role="alert"></p>

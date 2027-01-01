@@ -2487,7 +2487,8 @@
         { type: "heading", level: 2, text: "How {{app.name}} works" },
         { type: "paragraph", text: "Every page is stored strictly as JSON and rendered deterministically as Markdown and safe HTML by {{author}}." },
         { type: "list", ordered: false, items: ["Structured blocks ({{block_count}} in this template)", "Safe HTML escaping: {{safe_html}}", "Wiki cross-links like [[getting-started]]"] },
-        { type: "callout", tone: "info", title: "Tip for {{app.name}}", text: "Reference values from the \"data\" object using {{key}} or {{nested.key}}." },
+        { type: "callout", tone: "info", title: "Tip for {{app.name}}", text: "Reference values from the \"data\" object using \\{{key}} or \\{{nested.key}}." },
+        { type: "divider" },
         { type: "table", headers: ["Format", "Purpose"], rows: [["JSON", "Source of truth for {{app.name}}"], ["Markdown", "Portable text view"], ["HTML", "Safe web display"]] },
         { type: "code", language: "json", code: JSON.stringify({ app: "{{app.name}}", version: "{{app.version}}" }, null, 2) },
       ],
@@ -2564,21 +2565,38 @@
 
   function expandWikiVars(text, data) {
     const src = String(text ?? "");
-    if (!data || typeof data !== "object" || src.indexOf("{{") === -1) return src;
-    return src.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, key) => {
-      const parts = key.split(".");
-      let cur = data;
-      for (const part of parts) {
-        if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, part)) {
-          cur = cur[part];
-        } else {
-          return match;
+    if (!src.includes("{{") && !src.includes("\\}}")) return src;
+    let out = "";
+    let i = 0;
+    while (i < src.length) {
+      if (src[i] === "\\" && i + 2 < src.length) {
+        if (src[i + 1] === "\\" && i + 3 < src.length && (src.slice(i + 2, i + 4) === "{{" || src.slice(i + 2, i + 4) === "}}")) {
+          out += "\\";
+          i += 2;
+          continue;
+        }
+        if (src.slice(i + 1, i + 3) === "{{" || src.slice(i + 1, i + 3) === "}}") {
+          out += src.slice(i + 1, i + 3);
+          i += 3;
+          continue;
         }
       }
-      if (cur === null || cur === undefined) return "";
-      if (typeof cur === "object") return JSON.stringify(cur);
-      return String(cur);
-    });
+      if (data && typeof data === "object" && src[i] === "{" && src[i + 1] === "{") {
+        const close = src.indexOf("}}", i + 2);
+        if (close > i + 2 && !src.slice(i + 2, close).includes("{")) {
+          const key = src.slice(i + 2, close).trim();
+          const res = resolveWikiVar(key, data);
+          if (res.status === "valid") {
+            out += res.value;
+            i = close + 2;
+            continue;
+          }
+        }
+      }
+      out += src[i];
+      i++;
+    }
+    return out;
   }
 
   function renderWikiActivePage() {
@@ -2699,19 +2717,38 @@
     const data = wikiState.draft.data || {};
     const found = new Map();
     let partials = 0;
-    const reClosed = /\{\{([^{}]*)\}\}/g;
+    let escaped = 0;
     for (const str of collectWikiStringsFromDraft(wikiState.draft)) {
       const s = String(str ?? "");
-      let m;
-      reClosed.lastIndex = 0;
-      while ((m = reClosed.exec(s)) !== null) {
-        const key = m[1].trim();
-        if (!found.has(key)) found.set(key, resolveWikiVar(key, data));
+      let i = 0;
+      while (i < s.length) {
+        if (s[i] === "\\" && i + 2 < s.length) {
+          if (s[i + 1] === "\\" && i + 3 < s.length && (s.slice(i + 2, i + 4) === "{{" || s.slice(i + 2, i + 4) === "}}")) {
+            i += 2;
+            continue;
+          }
+          if (s.slice(i + 1, i + 3) === "{{" || s.slice(i + 1, i + 3) === "}}") {
+            escaped++;
+            i += 3;
+            continue;
+          }
+        }
+        if (s[i] === "{" && s[i + 1] === "{") {
+          const close = s.indexOf("}}", i + 2);
+          if (close >= i + 2 && !s.slice(i + 2, close).includes("{")) {
+            const key = s.slice(i + 2, close).trim();
+            if (!found.has(key)) found.set(key, resolveWikiVar(key, data));
+            i = close + 2;
+            continue;
+          }
+          partials++;
+          i += 2;
+          continue;
+        }
+        i++;
       }
-      const stripped = s.replace(/\{\{[^{}]*\}\}/g, "");
-      if (stripped.includes("{{")) partials++;
     }
-    if (!found.size && !partials) {
+    if (!found.size && !partials && !escaped) {
       bar.innerHTML = "";
       return;
     }
@@ -2741,10 +2778,17 @@
         partials + " unclosed {{…</span>"
       );
     }
+    if (escaped > 0) {
+      chips.push(
+        '<span class="wiki-var-chip wiki-var-escaped" title="Escaped literal braces (\\{{ / \\}})">' +
+        escaped + " escaped</span>"
+      );
+    }
     const summary =
       '<span class="small" style="color:var(--muted);margin-right:4px;">Vars: ' +
       validCount + " valid" +
       (invalidCount ? ' · <strong style="color:#fca5a5;">' + invalidCount + " error" + (invalidCount === 1 ? "" : "s") + "</strong>" : "") +
+      (escaped ? " · " + escaped + " escaped" : "") +
       "</span>";
     bar.innerHTML = summary + chips.join("");
   }
@@ -2752,37 +2796,66 @@
   function renderHighlightedWikiText(el, rawText) {
     const text = rawText == null ? "" : String(rawText);
     const data = wikiState.draft?.data || {};
-    if (!text.includes("{{")) {
+    if (!text.includes("{{") && !text.includes("\\}}")) {
       el.textContent = text;
       return;
     }
     const frag = document.createDocumentFragment();
-    const re = /\{\{([^{}]*)\}\}|\{\{([a-zA-Z0-9_.-]*)$/g;
-    let last = 0;
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
-      if (m[1] !== undefined) {
-        const key = m[1].trim();
-        const res = resolveWikiVar(key, data);
-        const chip = document.createElement("span");
-        chip.className = "wiki-var-chip " + (res.status === "valid" ? "wiki-var-valid" : "wiki-var-invalid");
-        chip.title = res.status === "valid" ? "= " + res.value : "Error: " + res.reason;
-        chip.textContent = "{{" + key + "}}";
-        const badge = document.createElement("span");
-        badge.className = res.status === "valid" ? "wiki-var-val" : "wiki-var-err";
-        badge.textContent = res.status === "valid" ? "→ " + formatWikiVarValue(res.value) : "✕ " + res.reason;
-        chip.appendChild(badge);
-        frag.appendChild(chip);
-      } else {
-        const chip = document.createElement("span");
-        chip.className = "wiki-var-chip wiki-var-partial";
-        chip.textContent = m[0];
-        frag.appendChild(chip);
+    let buf = "";
+    const flush = () => {
+      if (buf) {
+        frag.appendChild(document.createTextNode(buf));
+        buf = "";
       }
-      last = m.index + m[0].length;
+    };
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "\\" && i + 2 < text.length) {
+        if (text[i + 1] === "\\" && i + 3 < text.length && (text.slice(i + 2, i + 4) === "{{" || text.slice(i + 2, i + 4) === "}}")) {
+          buf += "\\\\";
+          i += 2;
+          continue;
+        }
+        if (text.slice(i + 1, i + 3) === "{{" || text.slice(i + 1, i + 3) === "}}") {
+          flush();
+          const escChip = document.createElement("span");
+          escChip.className = "wiki-var-chip wiki-var-escaped";
+          escChip.title = "Escaped literal " + text.slice(i + 1, i + 3);
+          escChip.textContent = text.slice(i, i + 3);
+          frag.appendChild(escChip);
+          i += 3;
+          continue;
+        }
+      }
+      if (text[i] === "{" && text[i + 1] === "{") {
+        const close = text.indexOf("}}", i + 2);
+        if (close >= i + 2 && !text.slice(i + 2, close).includes("{")) {
+          flush();
+          const key = text.slice(i + 2, close).trim();
+          const res = resolveWikiVar(key, data);
+          const chip = document.createElement("span");
+          chip.className = "wiki-var-chip " + (res.status === "valid" ? "wiki-var-valid" : "wiki-var-invalid");
+          chip.title = res.status === "valid" ? "= " + res.value : "Error: " + res.reason;
+          chip.textContent = "{{" + key + "}}";
+          const badge = document.createElement("span");
+          badge.className = res.status === "valid" ? "wiki-var-val" : "wiki-var-err";
+          badge.textContent = res.status === "valid" ? "→ " + formatWikiVarValue(res.value) : "✕ " + res.reason;
+          chip.appendChild(badge);
+          frag.appendChild(chip);
+          i = close + 2;
+          continue;
+        }
+        flush();
+        const partial = document.createElement("span");
+        partial.className = "wiki-var-chip wiki-var-partial";
+        partial.textContent = text.slice(i);
+        frag.appendChild(partial);
+        break;
+      }
+      buf += text[i];
+      i++;
     }
-    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    flush();
     el.innerHTML = "";
     el.appendChild(frag);
   }
@@ -2906,6 +2979,13 @@
     const prefix = raw.slice(0, cursor);
     const openIdx = prefix.lastIndexOf("{{");
     if (openIdx < 0 || prefix.slice(openIdx + 2).includes("}}")) {
+      hideWikiAutocomplete();
+      return;
+    }
+    // Count preceding backslashes: odd count means \{{ is escaped (do not autocomplete)
+    let bsCount = 0;
+    for (let bi = openIdx - 1; bi >= 0 && prefix[bi] === "\\"; bi--) bsCount++;
+    if (bsCount % 2 === 1) {
       hideWikiAutocomplete();
       return;
     }
@@ -3296,9 +3376,16 @@
         lRow.appendChild(urlInput);
         wrap.appendChild(lRow);
       } else if (block.type === "divider") {
+        const dWrap = document.createElement("div");
+        dWrap.className = "wiki-edit-divider-wrap";
         const hr = document.createElement("hr");
         hr.className = "wiki-divider";
-        wrap.appendChild(hr);
+        const lbl = document.createElement("span");
+        lbl.className = "wiki-edit-divider-label";
+        lbl.textContent = "divider";
+        dWrap.appendChild(hr);
+        dWrap.appendChild(lbl);
+        wrap.appendChild(dWrap);
       }
 
       root.appendChild(wrap);

@@ -552,84 +552,90 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 9 gi
-            # Native pure-JBO handler for GET /api/inbox (fast-path when inbox is empty and no ticket question files exist)
+            # Native pure-JBO handler for GET /api/inbox (fast-path when empty; reads inbox.json and ticket-questions when present)
             in_path = ffi_alloc(4096).
             in_n = snprintf(in_path, 4096, "%s/data/inbox.json", workspace_path).
-            in_buf = ffi_alloc(65536).
-            in_len = .cfs .read_all(in_path, in_buf, 65535).
-            msg_arr9 = ffi_alloc(65536).
-            msg_al9 = 2.
-            ignored = memcpy(msg_arr9, "[]", 2).
-            ganai in_len > 0 && in_len < 65535 gi
-                in_s = .cjson .skip_ws(in_buf, 0, in_len).
-                ganai in_s < in_len && .cstr .byte_at(in_buf, in_s) == 91 gi
-                    in_e = .cjson .skip_value(in_buf, in_s, in_len).
-                    ganai in_e > in_s gi
-                        msg_al9 = .cstr .copy_range(msg_arr9, 0, in_buf, in_s, in_e - in_s).
-                    fanmo ganai.
-                fanmo ganai.
-            fanmo ganai.
             tq_path = ffi_alloc(4096).
             tq_n = snprintf(tq_path, 4096, "%s/data/ticket-questions", workspace_path).
-            tq_arr9 = ffi_alloc(131072).
-            tq_ol9 = 0.
-            ignored = .cstr .set_byte(tq_arr9, 0, 91).
-            tq_ol9 = 1.
-            tq_d9 = opendir(tq_path).
-            ganai tq_d9 != 0 gi
-                tq_nm9 = ffi_alloc(512).
-                tq_fp9 = ffi_alloc(4096).
-                tq_fb9 = ffi_alloc(65536).
-                tq_first9 = 1.
-                tq_ent9 = readdir(tq_d9).
-                cabna tq_ent9 != 0 gasnu
-                    tq_nl9 = 0.
-                    cabna tq_nl9 < 255 && ffi_read_u8(tq_ent9, 19 + tq_nl9) != 0 gasnu
-                        ignored = .cstr .set_byte(tq_nm9, tq_nl9, ffi_read_u8(tq_ent9, 19 + tq_nl9)).
-                        tq_nl9 = tq_nl9 + 1.
-                    fanmo cabna.
-                    ignored = .cstr .set_byte(tq_nm9, tq_nl9, 0).
-                    tq_isj9 = tq_nl9 > 5 && .cstr .byte_at(tq_nm9, tq_nl9 - 5) == 46 && .cstr .byte_at(tq_nm9, tq_nl9 - 4) == 106 && .cstr .byte_at(tq_nm9, tq_nl9 - 3) == 115 && .cstr .byte_at(tq_nm9, tq_nl9 - 2) == 111 && .cstr .byte_at(tq_nm9, tq_nl9 - 1) == 110.
-                    ganai tq_isj9 == 1 gi
-                        tq_flp9 = .cfs .path_join(tq_fp9, 0, tq_path, strlen(tq_path), tq_nm9, tq_nl9).
-                        tq_fl9 = .cfs .read_all(tq_fp9, tq_fb9, 65535).
-                        ganai tq_fl9 > 0 && tq_ol9 + tq_fl9 + 4 < 131072 gi
-                            ganai tq_first9 == 0 gi
-                                ignored = .cstr .set_byte(tq_arr9, tq_ol9, 44).
-                                tq_ol9 = tq_ol9 + 1.
-                            fanmo ganai.
-                            tq_first9 = 0.
-                            tq_ol9 = tq_ol9 + .cstr .copy_range(tq_arr9, tq_ol9, tq_fb9, 0, tq_fl9).
+            has_in9 = .cfs .exists(in_path).
+            has_tq9 = .cfs .is_dir(tq_path).
+            ganai has_in9 == 0 && has_tq9 == 0 gi
+                ignored = .cnative .send_json_lit(peer, "HTTP/1.1 200 OK", "{\"ok\": true, \"messages\": [], \"ticket_questions\": []}", nosignal).
+            fanmo ganai.
+            ganai has_in9 != 0 || has_tq9 != 0 gi
+                in_buf = ffi_alloc(65536).
+                in_len = .cfs .read_all(in_path, in_buf, 65535).
+                msg_arr9 = ffi_alloc(65536).
+                msg_al9 = 2.
+                ignored = memcpy(msg_arr9, "[]", 2).
+                ganai in_len > 0 && in_len < 65535 gi
+                    in_s = .cjson .skip_ws(in_buf, 0, in_len).
+                    ganai in_s < in_len && .cstr .byte_at(in_buf, in_s) == 91 gi
+                        in_e = .cjson .skip_value(in_buf, in_s, in_len).
+                        ganai in_e > in_s && (in_e - in_s) < 65530 gi
+                            msg_al9 = .cstr .copy_range(msg_arr9, 0, in_buf, in_s, in_e - in_s).
                         fanmo ganai.
                     fanmo ganai.
+                fanmo ganai.
+                tq_arr9 = ffi_alloc(131072).
+                ignored = .cstr .set_byte(tq_arr9, 0, 91).
+                tq_ol9 = 1.
+                tq_d9 = opendir(tq_path).
+                ganai tq_d9 != 0 gi
+                    tq_nm9 = ffi_alloc(512).
+                    tq_fp9 = ffi_alloc(4096).
+                    tq_fb9 = ffi_alloc(65536).
+                    tq_first9 = 1.
                     tq_ent9 = readdir(tq_d9).
-                fanmo cabna.
-                ignored = closedir(tq_d9).
-                ffi_free(tq_fb9).
-                ffi_free(tq_fp9).
-                ffi_free(tq_nm9).
+                    cabna tq_ent9 != 0 gasnu
+                        tq_nl9 = 0.
+                        cabna tq_nl9 < 255 && ffi_read_u8(tq_ent9, 19 + tq_nl9) != 0 gasnu
+                            ignored = .cstr .set_byte(tq_nm9, tq_nl9, ffi_read_u8(tq_ent9, 19 + tq_nl9)).
+                            tq_nl9 = tq_nl9 + 1.
+                        fanmo cabna.
+                        ignored = .cstr .set_byte(tq_nm9, tq_nl9, 0).
+                        tq_isj9 = tq_nl9 > 5 && .cstr .byte_at(tq_nm9, tq_nl9 - 5) == 46 && .cstr .byte_at(tq_nm9, tq_nl9 - 4) == 106 && .cstr .byte_at(tq_nm9, tq_nl9 - 3) == 115 && .cstr .byte_at(tq_nm9, tq_nl9 - 2) == 111 && .cstr .byte_at(tq_nm9, tq_nl9 - 1) == 110.
+                        ganai tq_isj9 == 1 gi
+                            tq_flp9 = .cfs .path_join(tq_fp9, 0, tq_path, strlen(tq_path), tq_nm9, tq_nl9).
+                            tq_fl9 = .cfs .read_all(tq_fp9, tq_fb9, 65535).
+                            ganai tq_fl9 > 0 && tq_ol9 + tq_fl9 + 4 < 131072 gi
+                                ganai tq_first9 == 0 gi
+                                    ignored = .cstr .set_byte(tq_arr9, tq_ol9, 44).
+                                    tq_ol9 = tq_ol9 + 1.
+                                fanmo ganai.
+                                tq_first9 = 0.
+                                tq_ol9 = tq_ol9 + .cstr .copy_range(tq_arr9, tq_ol9, tq_fb9, 0, tq_fl9).
+                            fanmo ganai.
+                        fanmo ganai.
+                        tq_ent9 = readdir(tq_d9).
+                    fanmo cabna.
+                    ignored = closedir(tq_d9).
+                    ffi_free(tq_fb9).
+                    ffi_free(tq_fp9).
+                    ffi_free(tq_nm9).
+                fanmo ganai.
+                ignored = .cstr .set_byte(tq_arr9, tq_ol9, 93).
+                tq_ol9 = tq_ol9 + 1.
+                out9 = ffi_alloc(200000).
+                seg9 = ffi_alloc(64).
+                p9a = "{\"ok\": true, \"messages\": ".
+                ol9 = strlen(p9a).
+                ignored = memcpy(out9, p9a, ol9).
+                ol9 = ol9 + .cstr .copy_range(out9, ol9, msg_arr9, 0, msg_al9).
+                p9b = ", \"ticket_questions\": ".
+                ignored = memcpy(seg9, p9b, strlen(p9b)).
+                ol9 = ol9 + .cstr .copy_range(out9, ol9, seg9, 0, strlen(p9b)).
+                ol9 = ol9 + .cstr .copy_range(out9, ol9, tq_arr9, 0, tq_ol9).
+                ignored = .cstr .set_byte(out9, ol9, 125).
+                ol9 = ol9 + 1.
+                ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out9, ol9, nosignal).
+                ffi_free(seg9).
+                ffi_free(out9).
+                ffi_free(tq_arr9).
+                ffi_free(msg_arr9).
+                ffi_free(in_buf).
             fanmo ganai.
-            ignored = .cstr .set_byte(tq_arr9, tq_ol9, 93).
-            tq_ol9 = tq_ol9 + 1.
-            out9 = ffi_alloc(200000).
-            seg9 = ffi_alloc(64).
-            p9a = "{\"ok\": true, \"messages\": ".
-            ol9 = strlen(p9a).
-            ignored = memcpy(out9, p9a, ol9).
-            ol9 = ol9 + .cstr .copy_range(out9, ol9, msg_arr9, 0, msg_al9).
-            p9b = ", \"ticket_questions\": ".
-            ignored = memcpy(seg9, p9b, strlen(p9b)).
-            ol9 = ol9 + .cstr .copy_range(out9, ol9, seg9, 0, strlen(p9b)).
-            ol9 = ol9 + .cstr .copy_range(out9, ol9, tq_arr9, 0, tq_ol9).
-            ignored = .cstr .set_byte(out9, ol9, 125).
-            ol9 = ol9 + 1.
-            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out9, ol9, nosignal).
-            ffi_free(seg9).
-            ffi_free(out9).
-            ffi_free(tq_arr9).
-            ffi_free(msg_arr9).
             ffi_free(tq_path).
-            ffi_free(in_buf).
             ffi_free(in_path).
         fanmo ganai.
 
@@ -1820,8 +1826,8 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 ffi_free(kb19).
             fanmo ganai.
-            ganai has_kit19 == 0 gi
-                tr_p19 = ffi_alloc(128).
+            # Always serve tools_registry.json in pure JBO (avoid 501 when custom toolkit is configured)
+            tr_p19 = ffi_alloc(128).
                 tr_s19 = "packages/commune/tools_registry.json".
                 ignored = memcpy(tr_p19, tr_s19, strlen(tr_s19)).
                 ignored = .cstr .set_byte(tr_p19, strlen(tr_s19), 0).
@@ -1845,7 +1851,6 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 ffi_free(tr_b19).
                 ffi_free(tr_p19).
-            fanmo ganai.
             ganai handled_t19 == 0 gi
                 native_route = 0.
             fanmo ganai.

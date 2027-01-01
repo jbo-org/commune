@@ -3220,4 +3220,601 @@ fancu .handle_agent_setups_post(peer, bbuf, blen, workspace_path, nosignal) namc
     xruti 1.
 fanmo fancu.
 
+# Helper: extract JSON array slice [s, e) for key lit in buf[0..len), or return s=-1.
+fancu .rag_find_array_end(buf, blen, key_lit, out_start) namcu gasnu
+    p = .cwiki .find_key_lit(buf, 0, blen, key_lit).
+    ganai p < 0 || .cstr .byte_at(buf, p) != 91 gi
+        ffi_write_i32(out_start, 0, -1).
+        xruti -1.
+    fanmo ganai.
+    e = .cjson .skip_value(buf, p, blen).
+    ganai e <= p gi
+        ffi_write_i32(out_start, 0, -1).
+        xruti -1.
+    fanmo ganai.
+    ffi_write_i32(out_start, 0, p).
+    xruti e.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/rag/ingest (persists strictly to data/rag_store.json).
+fancu .handle_rag_ingest(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    content_b = ffi_alloc(65536).
+    cl = .cwiki .read_str_field(bbuf, s, blen, "content", content_b).
+    ganai cl < 0 gi
+        cl = 0.
+    fanmo ganai.
+    cs = .cstr .trim_start(content_b, 0, cl).
+    ce = .cstr .trim_end(content_b, cs, cl).
+    ganai ce <= cs gi
+        ffi_free(content_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Document 'content' is required\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    content_len = ce - cs.
+    ganai cs > 0 gi
+        ignored = .cstr .copy_range(content_b, 0, content_b, cs, content_len).
+    fanmo ganai.
+
+    col_b = ffi_alloc(256).
+    col_l = .cwiki .read_str_field(bbuf, s, blen, "collection", col_b).
+    ganai col_l <= 0 gi
+        col_l = .cwiki .append_lit(col_b, 0, 256, "default").
+    fanmo ganai.
+    cols = .cstr .trim_start(col_b, 0, col_l).
+    cole = .cstr .trim_end(col_b, cols, col_l).
+    col_l = cole - cols.
+    ganai cols > 0 && col_l > 0 gi
+        ignored = .cstr .copy_range(col_b, 0, col_b, cols, col_l).
+    fanmo ganai.
+    ganai col_l <= 0 gi
+        col_l = .cwiki .append_lit(col_b, 0, 256, "default").
+    fanmo ganai.
+
+    # Reject reserved automatic workspace collections
+    col_id = ffi_alloc(256).
+    col_id_l = .cnative .slugify_name(col_b, col_l, col_id, 256).
+    cmp = ffi_alloc(32).
+    bad_col = 0.
+    ignored = memcpy(cmp, "workspace:files", 15).
+    ganai col_l == 15 && .cstr .buf_eq_range(col_b, 0, cmp, 0, 15) == 1 gi
+        bad_col = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "Workspace files", 15).
+    ganai col_l == 15 && .cstr .buf_eq_range(col_b, 0, cmp, 0, 15) == 1 gi
+        bad_col = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "workspace:shared", 16).
+    ganai col_l == 16 && .cstr .buf_eq_range(col_b, 0, cmp, 0, 16) == 1 gi
+        bad_col = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "Shared files", 12).
+    ganai col_l == 12 && .cstr .buf_eq_range(col_b, 0, cmp, 0, 12) == 1 gi
+        bad_col = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ganai bad_col == 1 gi
+        ffi_free(col_id).
+        ffi_free(col_b).
+        ffi_free(content_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Workspace files are indexed automatically. Choose another collection.\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    title_b = ffi_alloc(512).
+    title_l = .cwiki .read_str_field(bbuf, s, blen, "title", title_b).
+    ganai title_l <= 0 gi
+        title_l = .cwiki .append_lit(title_b, 0, 512, "Untitled").
+    fanmo ganai.
+    ts = .cstr .trim_start(title_b, 0, title_l).
+    te = .cstr .trim_end(title_b, ts, title_l).
+    title_l = te - ts.
+    ganai ts > 0 && title_l > 0 gi
+        ignored = .cstr .copy_range(title_b, 0, title_b, ts, title_l).
+    fanmo ganai.
+    ganai title_l <= 0 gi
+        title_l = .cwiki .append_lit(title_b, 0, 512, "Untitled").
+    fanmo ganai.
+
+    chunk_size = 500.
+    csp = .cwiki .find_key_lit(bbuf, s, blen, "chunk_size").
+    ganai csp >= 0 gi
+        cv = .cjson .read_int_at(bbuf, csp, blen).
+        ganai cv >= 50 && cv <= 4000 gi
+            chunk_size = cv.
+        fanmo ganai.
+    fanmo ganai.
+
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    rp = ffi_alloc(4200).
+    ignored = snprintf(rp, 4200, "%s/rag_store.json", data_dir).
+    ffi_free(data_dir).
+
+    rb = ffi_alloc(262144).
+    rl = .cfs .read_all(rp, rb, 262143).
+    ganai rl <= 0 gi
+        rl = .cwiki .append_lit(rb, 0, 262144, "{\"collections\":[],\"documents\":[],\"chunks\":[]}").
+    fanmo ganai.
+
+    st_box = ffi_alloc(8).
+    c_end = .cnative .rag_find_array_end(rb, rl, "collections", st_box).
+    c_start = ffi_read_i32(st_box, 0).
+    d_end = .cnative .rag_find_array_end(rb, rl, "documents", st_box).
+    d_start = ffi_read_i32(st_box, 0).
+    k_end = .cnative .rag_find_array_end(rb, rl, "chunks", st_box).
+    k_start = ffi_read_i32(st_box, 0).
+    ffi_free(st_box).
+
+    doc_count = 0.
+    ganai d_start >= 0 && d_end > d_start gi
+        doc_count = .cjson .count_array(rb, d_start, rl).
+    fanmo ganai.
+    now = time(null).
+    doc_id = ffi_alloc(128).
+    doc_id_l = .cwiki .append_lit(doc_id, 0, 128, "doc-").
+    doc_id_l = .cwiki .append_uint(doc_id, doc_id_l, 128, now).
+    doc_id_l = .cwiki .append_byte(doc_id, doc_id_l, 128, 45).
+    doc_id_l = .cwiki .append_uint(doc_id, doc_id_l, 128, doc_count + 1).
+    ignored = .cstr .set_byte(doc_id, doc_id_l, 0).
+
+    # Check if collection already exists
+    has_col = 0.
+    ganai c_start >= 0 && c_end > c_start gi
+        cid_tmp = ffi_alloc(256).
+        cur = .cjson .skip_ws(rb, c_start + 1, c_end).
+        cabna cur < c_end && .cstr .byte_at(rb, cur) != 93 && has_col == 0 gasnu
+            ev = .cjson .skip_value(rb, cur, c_end).
+            ganai ev <= cur gi
+                cur = c_end.
+            fanmo ganai.
+            ganai ev > cur && cur < c_end gi
+                el = .cnative .json_str_field(rb, cur, ev, "id", cid_tmp).
+                ganai el == col_id_l && .cstr .buf_eq_range(cid_tmp, 0, col_id, 0, col_id_l) == 1 gi
+                    has_col = 1.
+                fanmo ganai.
+                cur = .cjson .skip_ws(rb, ev, c_end).
+                ganai cur < c_end && .cstr .byte_at(rb, cur) == 44 gi
+                    cur = .cjson .skip_ws(rb, cur + 1, c_end).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ffi_free(cid_tmp).
+    fanmo ganai.
+
+    out = ffi_alloc(327680).
+    ol = .cwiki .append_lit(out, 0, 327680, "{\"collections\":[").
+    c_inner_has = 0.
+    ganai c_start >= 0 && c_end > c_start + 2 gi
+        cs_in = .cjson .skip_ws(rb, c_start + 1, c_end - 1).
+        ganai cs_in < c_end - 1 gi
+            ol = .cwiki .append_slice(out, ol, 327680, rb, cs_in, (c_end - 1) - cs_in).
+            c_inner_has = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ganai has_col == 0 gi
+        ganai c_inner_has == 1 gi
+            ol = .cwiki .append_byte(out, ol, 327680, 44).
+        fanmo ganai.
+        ol = .cwiki .append_lit(out, ol, 327680, "{\"id\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, col_id, col_id_l).
+        ol = .cwiki .append_lit(out, ol, 327680, ",\"name\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, col_b, col_l).
+        ol = .cwiki .append_byte(out, ol, 327680, 125).
+    fanmo ganai.
+
+    # Calculate chunks count
+    chunks_added = 0.
+    off = 0.
+    cabna off < content_len && chunks_added < 200 gasnu
+        chunks_added = chunks_added + 1.
+        off = off + chunk_size.
+    fanmo cabna.
+
+    # Documents array
+    ol = .cwiki .append_lit(out, ol, 327680, "],\"documents\":[").
+    d_inner_has = 0.
+    ganai d_start >= 0 && d_end > d_start + 2 gi
+        ds_in = .cjson .skip_ws(rb, d_start + 1, d_end - 1).
+        ganai ds_in < d_end - 1 gi
+            ol = .cwiki .append_slice(out, ol, 327680, rb, ds_in, (d_end - 1) - ds_in).
+            d_inner_has = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ganai d_inner_has == 1 gi
+        ol = .cwiki .append_byte(out, ol, 327680, 44).
+    fanmo ganai.
+    ol = .cwiki .append_lit(out, ol, 327680, "{\"id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, doc_id, doc_id_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"collection_id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, col_id, col_id_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"title\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, title_b, title_l).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"content\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, content_b, content_len).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"chunks_count\":").
+    ol = .cwiki .append_uint(out, ol, 327680, chunks_added).
+    ol = .cwiki .append_lit(out, ol, 327680, ",\"created_at\":").
+    ol = .cwiki .append_uint(out, ol, 327680, now).
+    ol = .cwiki .append_byte(out, ol, 327680, 125).
+
+    # Chunks array
+    ol = .cwiki .append_lit(out, ol, 327680, "],\"chunks\":[").
+    k_inner_has = 0.
+    ganai k_start >= 0 && k_end > k_start + 2 gi
+        ks_in = .cjson .skip_ws(rb, k_start + 1, k_end - 1).
+        ganai ks_in < k_end - 1 gi
+            ol = .cwiki .append_slice(out, ol, 327680, rb, ks_in, (k_end - 1) - ks_in).
+            k_inner_has = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(rb).
+
+    cid_b = ffi_alloc(160).
+    chunk_buf = ffi_alloc(4100).
+    off = 0.
+    ci2 = 0.
+    cabna off < content_len && ci2 < chunks_added gasnu
+        take = content_len - off.
+        ganai take > chunk_size gi
+            take = chunk_size.
+        fanmo ganai.
+        ganai k_inner_has == 1 || ci2 > 0 gi
+            ol = .cwiki .append_byte(out, ol, 327680, 44).
+        fanmo ganai.
+        cid_len = .cwiki .append_lit(cid_b, 0, 160, "chk-").
+        cid_len = .cwiki .append_uint(cid_b, cid_len, 160, now).
+        cid_len = .cwiki .append_byte(cid_b, cid_len, 160, 45).
+        cid_len = .cwiki .append_uint(cid_b, cid_len, 160, doc_count + 1).
+        cid_len = .cwiki .append_byte(cid_b, cid_len, 160, 45).
+        cid_len = .cwiki .append_uint(cid_b, cid_len, 160, ci2).
+        ignored = .cstr .set_byte(cid_b, cid_len, 0).
+        ignored = .cstr .copy_range(chunk_buf, 0, content_b, off, take).
+        ol = .cwiki .append_lit(out, ol, 327680, "{\"id\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, cid_b, cid_len).
+        ol = .cwiki .append_lit(out, ol, 327680, ",\"doc_id\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, doc_id, doc_id_l).
+        ol = .cwiki .append_lit(out, ol, 327680, ",\"collection_id\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, col_id, col_id_l).
+        ol = .cwiki .append_lit(out, ol, 327680, ",\"title\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, title_b, title_l).
+        ol = .cwiki .append_lit(out, ol, 327680, ",\"text\":").
+        ol = ol + .cjson .write_escaped_string(out, ol, chunk_buf, take).
+        ol = .cwiki .append_byte(out, ol, 327680, 125).
+        off = off + take.
+        ci2 = ci2 + 1.
+    fanmo cabna.
+    ffi_free(chunk_buf).
+    ffi_free(cid_b).
+    ffi_free(content_b).
+    ol = .cwiki .append_lit(out, ol, 327680, "]}").
+
+    tmp_p = ffi_alloc(4250).
+    ignored = snprintf(tmp_p, 4250, "%s.tmp", rp).
+    wrote = .cfs .write_all(tmp_p, out, ol).
+    ffi_free(out).
+    ganai wrote != ol gi
+        ignored = unlink(tmp_p).
+        ffi_free(tmp_p).
+        ffi_free(doc_id).
+        ffi_free(title_b).
+        ffi_free(col_id).
+        ffi_free(col_b).
+        ffi_free(rp).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to write rag_store.json\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ignored = rename(tmp_p, rp).
+    ffi_free(tmp_p).
+    ffi_free(rp).
+
+    resp = ffi_alloc(1024).
+    rl2 = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"status\":\"indexed\",\"doc_id\":").
+    rl2 = rl2 + .cjson .write_escaped_string(resp, rl2, doc_id, doc_id_l).
+    rl2 = .cwiki .append_lit(resp, rl2, 1024, ",\"collection_id\":").
+    rl2 = rl2 + .cjson .write_escaped_string(resp, rl2, col_id, col_id_l).
+    rl2 = .cwiki .append_lit(resp, rl2, 1024, ",\"title\":").
+    rl2 = rl2 + .cjson .write_escaped_string(resp, rl2, title_b, title_l).
+    rl2 = .cwiki .append_lit(resp, rl2, 1024, ",\"chunks_added\":").
+    rl2 = .cwiki .append_uint(resp, rl2, 1024, chunks_added).
+    rl2 = .cwiki .append_byte(resp, rl2, 1024, 125).
+    ffi_free(doc_id).
+    ffi_free(title_b).
+    ffi_free(col_id).
+    ffi_free(col_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl2, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/rag/search (case-insensitive lexical search over data/rag_store.json).
+fancu .handle_rag_search(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    qb = ffi_alloc(512).
+    ql = .cwiki .read_str_field(bbuf, s, blen, "query", qb).
+    ganai ql < 0 gi
+        ql = 0.
+    fanmo ganai.
+    qs = .cstr .trim_start(qb, 0, ql).
+    qe = .cstr .trim_end(qb, qs, ql).
+    ql = qe - qs.
+    ganai qs > 0 && ql > 0 gi
+        ignored = .cstr .copy_range(qb, 0, qb, qs, ql).
+    fanmo ganai.
+
+    mode_b = ffi_alloc(64).
+    mode_l = .cwiki .read_str_field(bbuf, s, blen, "mode", mode_b).
+    ganai mode_l <= 0 gi
+        mode_l = .cwiki .append_lit(mode_b, 0, 64, "hybrid").
+    fanmo ganai.
+
+    col_f = ffi_alloc(256).
+    col_fl = .cwiki .read_str_field(bbuf, s, blen, "collection_id", col_f).
+    ganai col_fl < 0 gi
+        col_fl = 0.
+    fanmo ganai.
+
+    top_k = 5.
+    tkp = .cwiki .find_key_lit(bbuf, s, blen, "top_k").
+    ganai tkp >= 0 gi
+        tkv = .cjson .read_int_at(bbuf, tkp, blen).
+        ganai tkv > 0 && tkv <= 50 gi
+            top_k = tkv.
+        fanmo ganai.
+    fanmo ganai.
+
+    out = ffi_alloc(65536).
+    ol = .cwiki .append_lit(out, 0, 65536, "{\"ok\":true,\"query\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, qb, ql).
+    ol = .cwiki .append_lit(out, ol, 65536, ",\"mode\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, mode_b, mode_l).
+    ol = .cwiki .append_lit(out, ol, 65536, ",\"results\":[").
+    ffi_free(mode_b).
+
+    ganai ql > 0 gi
+        rp = ffi_alloc(4200).
+        ignored = snprintf(rp, 4200, "%s/data/rag_store.json", workspace_path).
+        rb = ffi_alloc(262144).
+        rl = .cfs .read_all(rp, rb, 262143).
+        ffi_free(rp).
+        ganai rl > 0 gi
+            st_box = ffi_alloc(8).
+            k_end = .cnative .rag_find_array_end(rb, rl, "chunks", st_box).
+            k_start = ffi_read_i32(st_box, 0).
+            ffi_free(st_box).
+            ganai k_start >= 0 && k_end > k_start gi
+                txt_b = ffi_alloc(4200).
+                ttl_b = ffi_alloc(512).
+                cid_b = ffi_alloc(256).
+                did_b = ffi_alloc(256).
+                hits = 0.
+                cur = .cjson .skip_ws(rb, k_start + 1, k_end).
+                cabna cur < k_end && .cstr .byte_at(rb, cur) != 93 && hits < top_k && ol < 60000 gasnu
+                    ev = .cjson .skip_value(rb, cur, k_end).
+                    ganai ev <= cur gi
+                        cur = k_end.
+                    fanmo ganai.
+                    ganai ev > cur && cur < k_end gi
+                        ok_col = 1.
+                        c_l = .cnative .json_str_field(rb, cur, ev, "collection_id", cid_b).
+                        ganai col_fl > 0 && (c_l != col_fl || .cstr .buf_eq_range(cid_b, 0, col_f, 0, col_fl) != 1) gi
+                            ok_col = 0.
+                        fanmo ganai.
+                        ganai ok_col == 1 gi
+                            t_l = .cwiki .read_str_field(rb, cur, ev, "text", txt_b).
+                            ganai t_l < 0 gi
+                                t_l = 0.
+                            fanmo ganai.
+                            ttl_l = .cwiki .read_str_field(rb, cur, ev, "title", ttl_b).
+                            ganai ttl_l < 0 gi
+                                ttl_l = 0.
+                            fanmo ganai.
+                            m_txt = .cwiki .contains_ci(txt_b, t_l, qb, ql).
+                            m_ttl = .cwiki .contains_ci(ttl_b, ttl_l, qb, ql).
+                            ganai m_txt == 1 || m_ttl == 1 gi
+                                d_l = .cnative .json_str_field(rb, cur, ev, "doc_id", did_b).
+                                ganai hits > 0 gi
+                                    ol = .cwiki .append_byte(out, ol, 65536, 44).
+                                fanmo ganai.
+                                ol = .cwiki .append_lit(out, ol, 65536, "{\"doc_id\":").
+                                ol = ol + .cjson .write_escaped_string(out, ol, did_b, d_l).
+                                ol = .cwiki .append_lit(out, ol, 65536, ",\"collection_id\":").
+                                ol = ol + .cjson .write_escaped_string(out, ol, cid_b, c_l).
+                                ol = .cwiki .append_lit(out, ol, 65536, ",\"title\":").
+                                ol = ol + .cjson .write_escaped_string(out, ol, ttl_b, ttl_l).
+                                ol = .cwiki .append_lit(out, ol, 65536, ",\"text\":").
+                                ol = ol + .cjson .write_escaped_string(out, ol, txt_b, t_l).
+                                ol = .cwiki .append_lit(out, ol, 65536, ",\"score\":1.0,\"semantic_score\":0.0,\"lexical_score\":1.0}").
+                                hits = hits + 1.
+                            fanmo ganai.
+                        fanmo ganai.
+                        cur = .cjson .skip_ws(rb, ev, k_end).
+                        ganai cur < k_end && .cstr .byte_at(rb, cur) == 44 gi
+                            cur = .cjson .skip_ws(rb, cur + 1, k_end).
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo cabna.
+                ffi_free(did_b).
+                ffi_free(cid_b).
+                ffi_free(ttl_b).
+                ffi_free(txt_b).
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(rb).
+    fanmo ganai.
+    ffi_free(col_f).
+    ffi_free(qb).
+    ol = .cwiki .append_lit(out, ol, 65536, "]}").
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+    ffi_free(out).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for GET /api/rag?doc_id=<id>.
+fancu .handle_rag_get_doc(peer, did_buf, did_len, workspace_path, nosignal) namcu gasnu
+    rp = ffi_alloc(4200).
+    ignored = snprintf(rp, 4200, "%s/data/rag_store.json", workspace_path).
+    rb = ffi_alloc(262144).
+    rl = .cfs .read_all(rp, rb, 262143).
+    ffi_free(rp).
+    ganai rl <= 0 gi
+        ffi_free(rb).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Document not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    st_box = ffi_alloc(8).
+    d_end = .cnative .rag_find_array_end(rb, rl, "documents", st_box).
+    d_start = ffi_read_i32(st_box, 0).
+    ffi_free(st_box).
+    ganai d_start < 0 || d_end <= d_start gi
+        ffi_free(rb).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Document not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    eid = ffi_alloc(256).
+    cur = .cjson .skip_ws(rb, d_start + 1, d_end).
+    cabna cur < d_end && .cstr .byte_at(rb, cur) != 93 gasnu
+        ev = .cjson .skip_value(rb, cur, d_end).
+        ganai ev <= cur gi
+            cur = d_end.
+        fanmo ganai.
+        ganai ev > cur && cur < d_end gi
+            el = .cnative .json_str_field(rb, cur, ev, "id", eid).
+            ganai el == did_len && .cstr .buf_eq_range(eid, 0, did_buf, 0, did_len) == 1 gi
+                out = ffi_alloc(131072).
+                ol = .cwiki .append_lit(out, 0, 131072, "{\"ok\":true,\"document\":").
+                ol = .cwiki .append_slice(out, ol, 131072, rb, cur, ev - cur).
+                ol = .cwiki .append_byte(out, ol, 131072, 125).
+                ffi_free(eid).
+                ffi_free(rb).
+                ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", out, ol, nosignal).
+                ffi_free(out).
+                xruti 1.
+            fanmo ganai.
+            cur = .cjson .skip_ws(rb, ev, d_end).
+            ganai cur < d_end && .cstr .byte_at(rb, cur) == 44 gi
+                cur = .cjson .skip_ws(rb, cur + 1, d_end).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(eid).
+    ffi_free(rb).
+    ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Document not found\"}", nosignal).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for DELETE /api/rag?doc_id=<id>.
+fancu .handle_rag_delete_doc(peer, did_buf, did_len, workspace_path, nosignal) namcu gasnu
+    rp = ffi_alloc(4200).
+    ignored = snprintf(rp, 4200, "%s/data/rag_store.json", workspace_path).
+    rb = ffi_alloc(262144).
+    rl = .cfs .read_all(rp, rb, 262143).
+    ganai rl <= 0 gi
+        ffi_free(rb).
+        ffi_free(rp).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Document not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    st_box = ffi_alloc(8).
+    c_end = .cnative .rag_find_array_end(rb, rl, "collections", st_box).
+    c_start = ffi_read_i32(st_box, 0).
+    d_end = .cnative .rag_find_array_end(rb, rl, "documents", st_box).
+    d_start = ffi_read_i32(st_box, 0).
+    k_end = .cnative .rag_find_array_end(rb, rl, "chunks", st_box).
+    k_start = ffi_read_i32(st_box, 0).
+    ffi_free(st_box).
+
+    out = ffi_alloc(266240).
+    ol = .cwiki .append_lit(out, 0, 266240, "{\"collections\":[").
+    ganai c_start >= 0 && c_end > c_start + 2 gi
+        cs_in = .cjson .skip_ws(rb, c_start + 1, c_end - 1).
+        ganai cs_in < c_end - 1 gi
+            ol = .cwiki .append_slice(out, ol, 266240, rb, cs_in, (c_end - 1) - cs_in).
+        fanmo ganai.
+    fanmo ganai.
+    ol = .cwiki .append_lit(out, ol, 266240, "],\"documents\":[").
+    eid = ffi_alloc(256).
+    found = 0.
+    em = 0.
+    ganai d_start >= 0 && d_end > d_start gi
+        cur = .cjson .skip_ws(rb, d_start + 1, d_end).
+        cabna cur < d_end && .cstr .byte_at(rb, cur) != 93 gasnu
+            ev = .cjson .skip_value(rb, cur, d_end).
+            ganai ev <= cur gi
+                cur = d_end.
+            fanmo ganai.
+            ganai ev > cur && cur < d_end gi
+                el = .cnative .json_str_field(rb, cur, ev, "id", eid).
+                is_del = el == did_len && .cstr .buf_eq_range(eid, 0, did_buf, 0, did_len) == 1.
+                ganai is_del == 1 gi
+                    found = 1.
+                fanmo ganai.
+                ganai is_del == 0 gi
+                    ganai em > 0 gi
+                        ol = .cwiki .append_byte(out, ol, 266240, 44).
+                    fanmo ganai.
+                    ol = .cwiki .append_slice(out, ol, 266240, rb, cur, ev - cur).
+                    em = em + 1.
+                fanmo ganai.
+                cur = .cjson .skip_ws(rb, ev, d_end).
+                ganai cur < d_end && .cstr .byte_at(rb, cur) == 44 gi
+                    cur = .cjson .skip_ws(rb, cur + 1, d_end).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+    ganai found == 0 gi
+        ffi_free(eid).
+        ffi_free(out).
+        ffi_free(rb).
+        ffi_free(rp).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Document not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ol = .cwiki .append_lit(out, ol, 266240, "],\"chunks\":[").
+    em = 0.
+    ganai k_start >= 0 && k_end > k_start gi
+        cur = .cjson .skip_ws(rb, k_start + 1, k_end).
+        cabna cur < k_end && .cstr .byte_at(rb, cur) != 93 gasnu
+            ev = .cjson .skip_value(rb, cur, k_end).
+            ganai ev <= cur gi
+                cur = k_end.
+            fanmo ganai.
+            ganai ev > cur && cur < k_end gi
+                el = .cnative .json_str_field(rb, cur, ev, "doc_id", eid).
+                is_del = el == did_len && .cstr .buf_eq_range(eid, 0, did_buf, 0, did_len) == 1.
+                ganai is_del == 0 gi
+                    ganai em > 0 gi
+                        ol = .cwiki .append_byte(out, ol, 266240, 44).
+                    fanmo ganai.
+                    ol = .cwiki .append_slice(out, ol, 266240, rb, cur, ev - cur).
+                    em = em + 1.
+                fanmo ganai.
+                cur = .cjson .skip_ws(rb, ev, k_end).
+                ganai cur < k_end && .cstr .byte_at(rb, cur) == 44 gi
+                    cur = .cjson .skip_ws(rb, cur + 1, k_end).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+    fanmo ganai.
+    ffi_free(eid).
+    ffi_free(rb).
+    ol = .cwiki .append_lit(out, ol, 266240, "]}").
+    tmp_p = ffi_alloc(4250).
+    ignored = snprintf(tmp_p, 4250, "%s.tmp", rp).
+    ignored = .cfs .write_all(tmp_p, out, ol).
+    ignored = rename(tmp_p, rp).
+    ffi_free(tmp_p).
+    ffi_free(out).
+    ffi_free(rp).
+    ignored = .cnative .send_json_lit(peer, "HTTP/1.1 200 OK", "{\"ok\":true,\"deleted\":true}", nosignal).
+    xruti 1.
+fanmo fancu.
+
 girzu .

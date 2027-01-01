@@ -3037,9 +3037,9 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 28 gi
-            # Native pure-JBO validation for POST /api/rag/ingest (blank content / reserved workspace collections -> 400).
+            # Native pure-JBO handler for POST /api/rag/ingest.
             handled_s28 = 0.
-            bbuf28 = ffi_alloc(4096).
+            bbuf28 = ffi_alloc(65536).
             blen28 = 0.
             clen28 = 0.
             hcur28 = lineend + 2.
@@ -3060,7 +3060,7 @@ ganai is_health == 0 gi
                 fanmo cabna.
                 hcur28 = hcur28 + 1.
             fanmo cabna.
-            ganai headerend > 0 && clen28 <= 4000 gi
+            ganai headerend > 0 && clen28 <= 65000 gi
                 idx28 = headerend.
                 cabna idx28 < total && blen28 < clen28 gasnu
                     ignored = .cstr .set_byte(bbuf28, blen28, message[idx28]).
@@ -3163,6 +3163,9 @@ ganai is_health == 0 gi
                 ffi_free(seg28).
                 ffi_free(cb28).
                 ffi_free(kb28).
+                ganai handled_s28 == 0 gi
+                    handled_s28 = .cnative .handle_rag_ingest(peer, bbuf28, blen28, workspace_path, nosignal).
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s28 == 0 gi
                 native_route = 0.
@@ -3394,6 +3397,9 @@ ganai is_health == 0 gi
                 ffi_free(mode30).
                 ffi_free(qb30).
                 ffi_free(kb30).
+                ganai handled_s30 == 0 gi
+                    handled_s30 = .cnative .handle_rag_search(peer, bbuf30, blen30, workspace_path, nosignal).
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s30 == 0 gi
                 native_route = 0.
@@ -4274,30 +4280,7 @@ ganai is_health == 0 gi
                 fanmo cabna.
                 ffi_free(k36).
                 ganai did_len36 > 0 gi
-                    rp36 = ffi_alloc(4096).
-                    rn36 = snprintf(rp36, 4096, "%s/data/rag_store.json", workspace_path).
-                    no_doc36 = 0.
-                    ganai .cfs .exists(rp36) == 0 gi
-                        no_doc36 = 1.
-                    fanmo ganai.
-                    ffi_free(rp36).
-                    ganai no_doc36 == 1 gi
-                        body36 = "{\"ok\": false, \"error\": \"Knowledge document not found\"}".
-                        hdr36 = ffi_alloc(256).
-                        seg36 = ffi_alloc(64).
-                        hp36a = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: ".
-                        hl36 = strlen(hp36a).
-                        ignored = memcpy(hdr36, hp36a, hl36).
-                        hl36 = hl36 + .cstr .write_uint(hdr36, hl36, strlen(body36)).
-                        hp36b = "\r\nConnection: close\r\n\r\n".
-                        ignored = memcpy(seg36, hp36b, strlen(hp36b)).
-                        hl36 = hl36 + .cstr .copy_range(hdr36, hl36, seg36, 0, strlen(hp36b)).
-                        sh36 = send(peer, hdr36, hl36, nosignal).
-                        sb36 = send(peer, body36, strlen(body36), nosignal).
-                        ffi_free(seg36).
-                        ffi_free(hdr36).
-                        handled_s36 = 1.
-                    fanmo ganai.
+                    handled_s36 = .cnative .handle_rag_get_doc(peer, did36, did_len36, workspace_path, nosignal).
                 fanmo ganai.
                 ffi_free(did36).
             fanmo ganai.
@@ -4317,7 +4300,34 @@ ganai is_health == 0 gi
                 ri37 = ri37 + 1.
             fanmo cabna.
             has_q37 = .cstr .find_byte(rline37, sp1 + 1, sp2, 63).
+            did37 = ffi_alloc(256).
+            did_len37 = 0.
+            ganai has_q37 >= 0 gi
+                k37 = ffi_alloc(16).
+                ignored = memcpy(k37, "doc_id=", 7).
+                qc37 = has_q37 + 1.
+                cabna qc37 < sp2 gasnu
+                    am37 = .cstr .find_byte(rline37, qc37, sp2, 38).
+                    qe37 = sp2.
+                    ganai am37 >= 0 gi
+                        qe37 = am37.
+                    fanmo ganai.
+                    ganai (qe37 - qc37) > 7 && .cstr .buf_eq_range(rline37, qc37, k37, 0, 7) == 1 gi
+                        vs37 = qc37 + 7.
+                        vl37 = qe37 - vs37.
+                        ganai vl37 < 240 gi
+                            did_len37 = .cstr .copy_range(did37, 0, rline37, vs37, vl37).
+                        fanmo ganai.
+                    fanmo ganai.
+                    qc37 = qe37 + 1.
+                fanmo cabna.
+                ffi_free(k37).
+            fanmo ganai.
             ffi_free(rline37).
+            ganai did_len37 > 0 gi
+                handled_s37 = .cnative .handle_rag_delete_doc(peer, did37, did_len37, workspace_path, nosignal).
+            fanmo ganai.
+            ffi_free(did37).
             clen37 = 0.
             hcur37 = lineend + 2.
             cabna headerend > 0 && hcur37 + 15 < headerend gasnu

@@ -1,6 +1,6 @@
 # W-25: Mobile A16-Sized Layout & Touch Polish Across All 8 Views
 
-**Status:** OPEN
+**Status:** COMPLETE
 **Priority:** MEDIUM
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-15..W-22

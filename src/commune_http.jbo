@@ -1321,17 +1321,26 @@ ganai is_health == 0 gi
                     out14 = ffi_alloc(16384).
                     seg14 = ffi_alloc(128).
                     tmp14 = ffi_alloc(512).
-                    p14 = "{\"ok\": true, \"active_id\": null, \"setups\": [".
+                    p14 = "{\"ok\": true, \"active_id\": ".
                     ol14 = strlen(p14).
                     ignored = memcpy(out14, p14, ol14).
-                    # Check if active_id is non-null (fall back if populated)
                     ignored = memcpy(kb14, "active_id", 9).
                     act_p14 = .cjson .find_key(as_b14, 0, as_l14, kb14, 9).
                     act_is_null = 1.
-                    ganai act_p14 >= 0 && .cstr .byte_at(as_b14, act_p14) != 110 gi
+                    ganai act_p14 >= 0 && .cstr .byte_at(as_b14, act_p14) == 34 gi
+                        act_l14 = .cjson .read_string_at(as_b14, act_p14, as_l14, tmp14).
+                        ol14 = ol14 + .cjson .write_escaped_string(out14, ol14, tmp14, act_l14).
                         act_is_null = 0.
                     fanmo ganai.
                     ganai act_is_null == 1 gi
+                        p14n = "null".
+                        ignored = memcpy(seg14, p14n, 4).
+                        ol14 = ol14 + .cstr .copy_range(out14, ol14, seg14, 0, 4).
+                    fanmo ganai.
+                    p14s = ", \"setups\": [".
+                    ignored = memcpy(seg14, p14s, strlen(p14s)).
+                    ol14 = ol14 + .cstr .copy_range(out14, ol14, seg14, 0, strlen(p14s)).
+                    ganai 1 == 1 gi
                         cur14 = .cjson .skip_ws(as_b14, sa14 + 1, as_l14).
                         em14 = 0.
                         bad14 = 0.
@@ -4438,7 +4447,7 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 42 gi
-            # Pure-JBO validation gate for POST /api/agent-setups (400/404 fast-path; valid writes fall through).
+            # Pure-JBO handler for POST /api/agent-setups (save and activate).
             mbuf42 = ffi_alloc(total + 4).
             mi42 = 0.
             cabna mi42 < total gasnu
@@ -4450,7 +4459,7 @@ ganai is_health == 0 gi
             ffi_free(mbuf42).
             handled_s42 = 0.
             ganai blen42 > 0 gi
-                handled_s42 = .cnative .handle_agent_setups_validate(peer, bbuf42, blen42, nosignal).
+                handled_s42 = .cnative .handle_agent_setups_post(peer, bbuf42, blen42, workspace_path, nosignal).
             fanmo ganai.
             ganai handled_s42 == 0 gi
                 native_route = 0.

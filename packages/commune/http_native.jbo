@@ -2886,4 +2886,338 @@ fancu .handle_config_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasn
     xruti 1.
 fanmo fancu.
 
+# Build a lowercase slug id from setup name (fallback "setup"). Returns slug length.
+fancu .slugify_name(src, slen, dst, max_out) namcu gasnu
+    ol = 0.
+    prev_dash = 1.
+    i = 0.
+    cabna i < slen && ol < max_out - 1 gasnu
+        c = .cstr .byte_at(src, i).
+        ganai c >= 65 && c <= 90 gi
+            c = c + 32.
+        fanmo ganai.
+        is_alnum = (c >= 97 && c <= 122) || (c >= 48 && c <= 57).
+        ganai is_alnum == 1 gi
+            ignored = .cstr .set_byte(dst, ol, c).
+            ol = ol + 1.
+            prev_dash = 0.
+        fanmo ganai.
+        ganai is_alnum == 0 && prev_dash == 0 && ol > 0 gi
+            ignored = .cstr .set_byte(dst, ol, 45).
+            ol = ol + 1.
+            prev_dash = 1.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    cabna ol > 0 && .cstr .byte_at(dst, ol - 1) == 45 gasnu
+        ol = ol - 1.
+    fanmo cabna.
+    ganai ol <= 0 gi
+        ol = .cwiki .append_lit(dst, 0, max_out, "setup").
+    fanmo ganai.
+    ignored = .cstr .set_byte(dst, ol, 0).
+    xruti ol.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/agent-setups (action: save | activate).
+# Persists to <workspace_path>/data/agent-setups.json atomically.
+fancu .handle_agent_setups_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    act = ffi_alloc(64).
+    al = .cnative .json_str_field(bbuf, s, blen, "action", act).
+    cmp = ffi_alloc(32).
+    is_save = 0.
+    is_act = 0.
+    ignored = memcpy(cmp, "save", 4).
+    ganai al == 4 && .cstr .buf_eq_range(act, 0, cmp, 0, 4) == 1 gi
+        is_save = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "activate", 8).
+    ganai al == 8 && .cstr .buf_eq_range(act, 0, cmp, 0, 8) == 1 gi
+        is_act = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(act).
+    ganai is_save == 0 && is_act == 0 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Choose save or activate\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    as_p = ffi_alloc(4200).
+    ignored = snprintf(as_p, 4200, "%s/agent-setups.json", data_dir).
+    ffi_free(data_dir).
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+
+    # Load existing setups array slice [arr_s, arr_e)
+    as_b = ffi_alloc(65536).
+    as_l = .cfs .read_all(as_p, as_b, 65535).
+    arr_s = -1.
+    arr_e = -1.
+    ganai as_l > 0 gi
+        fs = .cjson .skip_ws(as_b, 0, as_l).
+        ganai fs < as_l && .cstr .byte_at(as_b, fs) == 91 gi
+            arr_s = fs.
+            arr_e = .cjson .skip_value(as_b, fs, as_l).
+        fanmo ganai.
+        ganai arr_s < 0 && fs < as_l && .cstr .byte_at(as_b, fs) == 123 gi
+            sp = .cwiki .find_key_lit(as_b, fs, as_l, "setups").
+            ganai sp >= 0 && .cstr .byte_at(as_b, sp) == 91 gi
+                arr_s = sp.
+                arr_e = .cjson .skip_value(as_b, sp, as_l).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+
+    ganai is_save == 1 gi
+        name_b = ffi_alloc(512).
+        nl = .cnative .json_str_field(bbuf, s, blen, "name", name_b).
+        ns = .cstr .trim_start(name_b, 0, nl).
+        ne = .cstr .trim_end(name_b, ns, nl).
+        tl = ne - ns.
+        ganai tl <= 0 || tl > 100 gi
+            ffi_free(name_b).
+            ffi_free(as_b).
+            ffi_free(cfg_p).
+            ffi_free(as_p).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Enter a setup name of up to 100 characters\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        ganai ns > 0 gi
+            ignored = .cstr .copy_range(name_b, 0, name_b, ns, tl).
+        fanmo ganai.
+        id_b = ffi_alloc(128).
+        id_l = .cnative .slugify_name(name_b, tl, id_b, 128).
+
+        # Read current agent object and agent_name from commune.json
+        cfg_b = ffi_alloc(65536).
+        cfg_l = .cfs .read_all(cfg_p, cfg_b, 65535).
+        ag_slice = ffi_alloc(32768).
+        ag_len = 2.
+        ignored = memcpy(ag_slice, "{}", 2).
+        ag_name = ffi_alloc(256).
+        ag_name_l = 0.
+        ganai cfg_l > 0 gi
+            agp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "agent").
+            ganai agp >= 0 && .cstr .byte_at(cfg_b, agp) == 123 gi
+                age = .cjson .skip_value(cfg_b, agp, cfg_l).
+                ganai age > agp && (age - agp) < 32700 gi
+                    ag_len = age - agp.
+                    ignored = .cstr .copy_range(ag_slice, 0, cfg_b, agp, ag_len).
+                fanmo ganai.
+                ag_name_l = .cnative .json_str_field(cfg_b, agp, age, "name", ag_name).
+                ganai ag_name_l < 0 gi
+                    ag_name_l = 0.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(cfg_b).
+        ffi_free(cfg_p).
+
+        # Build entry JSON
+        entry_b = ffi_alloc(36000).
+        el = .cwiki .append_lit(entry_b, 0, 36000, "{\"id\":").
+        el = el + .cjson .write_escaped_string(entry_b, el, id_b, id_l).
+        el = .cwiki .append_lit(entry_b, el, 36000, ",\"name\":").
+        el = el + .cjson .write_escaped_string(entry_b, el, name_b, tl).
+        el = .cwiki .append_lit(entry_b, el, 36000, ",\"agent_name\":").
+        el = el + .cjson .write_escaped_string(entry_b, el, ag_name, ag_name_l).
+        el = .cwiki .append_lit(entry_b, el, 36000, ",\"agent\":").
+        el = .cwiki .append_slice(entry_b, el, 36000, ag_slice, 0, ag_len).
+        el = .cwiki .append_lit(entry_b, el, 36000, ",\"updated_at\":").
+        el = .cwiki .append_uint(entry_b, el, 36000, time(null)).
+        el = .cwiki .append_byte(entry_b, el, 36000, 125).
+        ffi_free(ag_name).
+        ffi_free(ag_slice).
+
+        # Rebuild setups file keeping all other entries
+        out_f = ffi_alloc(65536).
+        fl = .cwiki .append_lit(out_f, 0, 65536, "{\"active_id\":").
+        fl = fl + .cjson .write_escaped_string(out_f, fl, id_b, id_l).
+        fl = .cwiki .append_lit(out_f, fl, 65536, ",\"setups\":[").
+        em = 0.
+        eid = ffi_alloc(256).
+        ganai arr_s >= 0 && arr_e > arr_s gi
+            cur = .cjson .skip_ws(as_b, arr_s + 1, arr_e).
+            cabna cur < arr_e && .cstr .byte_at(as_b, cur) != 93 gasnu
+                end_v = .cjson .skip_value(as_b, cur, arr_e).
+                ganai end_v <= cur gi
+                    cur = arr_e.
+                fanmo ganai.
+                ganai end_v > cur && cur < arr_e gi
+                    eidl = .cnative .json_str_field(as_b, cur, end_v, "id", eid).
+                    is_dup = eidl == id_l && .cstr .buf_eq_range(eid, 0, id_b, 0, id_l) == 1.
+                    ganai is_dup == 0 gi
+                        ganai em > 0 gi
+                            fl = .cwiki .append_byte(out_f, fl, 65536, 44).
+                        fanmo ganai.
+                        fl = .cwiki .append_slice(out_f, fl, 65536, as_b, cur, end_v - cur).
+                        em = em + 1.
+                    fanmo ganai.
+                    cur = .cjson .skip_ws(as_b, end_v, arr_e).
+                    ganai cur < arr_e && .cstr .byte_at(as_b, cur) == 44 gi
+                        cur = .cjson .skip_ws(as_b, cur + 1, arr_e).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo cabna.
+        fanmo ganai.
+        ffi_free(eid).
+        ffi_free(as_b).
+        ganai em > 0 gi
+            fl = .cwiki .append_byte(out_f, fl, 65536, 44).
+        fanmo ganai.
+        fl = .cwiki .append_slice(out_f, fl, 65536, entry_b, 0, el).
+        fl = .cwiki .append_lit(out_f, fl, 65536, "]}").
+
+        tmp_p = ffi_alloc(4250).
+        ignored = snprintf(tmp_p, 4250, "%s.tmp", as_p).
+        wrote = .cfs .write_all(tmp_p, out_f, fl).
+        ffi_free(out_f).
+        ganai wrote != fl gi
+            ignored = unlink(tmp_p).
+            ffi_free(tmp_p).
+            ffi_free(entry_b).
+            ffi_free(id_b).
+            ffi_free(name_b).
+            ffi_free(as_p).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to save agent setup\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        ignored = rename(tmp_p, as_p).
+        ffi_free(tmp_p).
+        ffi_free(as_p).
+
+        resp = ffi_alloc(40000).
+        rl = .cwiki .append_lit(resp, 0, 40000, "{\"ok\":true,\"id\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, id_b, id_l).
+        rl = .cwiki .append_lit(resp, rl, 40000, ",\"name\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, name_b, tl).
+        rl = .cwiki .append_lit(resp, rl, 40000, ",\"active_id\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, id_b, id_l).
+        rl = .cwiki .append_lit(resp, rl, 40000, ",\"setup\":").
+        rl = .cwiki .append_slice(resp, rl, 40000, entry_b, 0, el).
+        rl = .cwiki .append_byte(resp, rl, 40000, 125).
+        ffi_free(entry_b).
+        ffi_free(id_b).
+        ffi_free(name_b).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+        ffi_free(resp).
+        xruti 1.
+    fanmo ganai.
+
+    # action: "activate"
+    id_b = ffi_alloc(256).
+    id_l = .cnative .json_str_field(bbuf, s, blen, "id", id_b).
+    ganai id_l <= 0 || arr_s < 0 || arr_e <= arr_s gi
+        ffi_free(id_b).
+        ffi_free(as_b).
+        ffi_free(cfg_p).
+        ffi_free(as_p).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Agent setup not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    found_ag = ffi_alloc(32768).
+    found_ag_l = -1.
+    found_name = ffi_alloc(256).
+    found_name_l = 0.
+    eid = ffi_alloc(256).
+    cur = .cjson .skip_ws(as_b, arr_s + 1, arr_e).
+    cabna cur < arr_e && .cstr .byte_at(as_b, cur) != 93 && found_ag_l < 0 gasnu
+        end_v = .cjson .skip_value(as_b, cur, arr_e).
+        ganai end_v <= cur gi
+            cur = arr_e.
+        fanmo ganai.
+        ganai end_v > cur && cur < arr_e gi
+            eidl = .cnative .json_str_field(as_b, cur, end_v, "id", eid).
+            ganai eidl == id_l && .cstr .buf_eq_range(eid, 0, id_b, 0, id_l) == 1 gi
+                found_name_l = .cnative .json_str_field(as_b, cur, end_v, "name", found_name).
+                agp = .cwiki .find_key_lit(as_b, cur, end_v, "agent").
+                ganai agp >= 0 && .cstr .byte_at(as_b, agp) == 123 gi
+                    age = .cjson .skip_value(as_b, agp, end_v).
+                    ganai age > agp && (age - agp) < 32700 gi
+                        found_ag_l = age - agp.
+                        ignored = .cstr .copy_range(found_ag, 0, as_b, agp, found_ag_l).
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+            cur = .cjson .skip_ws(as_b, end_v, arr_e).
+            ganai cur < arr_e && .cstr .byte_at(as_b, cur) == 44 gi
+                cur = .cjson .skip_ws(as_b, cur + 1, arr_e).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(eid).
+    ganai found_ag_l < 0 gi
+        ffi_free(found_name).
+        ffi_free(found_ag).
+        ffi_free(id_b).
+        ffi_free(as_b).
+        ffi_free(cfg_p).
+        ffi_free(as_p).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Agent setup not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # Apply agent into commune.json
+    cfg_b = ffi_alloc(65536).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 65535).
+    ganai cfg_l <= 0 gi
+        ignored = memcpy(cfg_b, "{}", 2).
+        cfg_l = 2.
+    fanmo ganai.
+    next_cfg = ffi_alloc(65536).
+    ak = ffi_alloc(16).
+    ignored = memcpy(ak, "agent", 5).
+    nl_cfg = .cnative .json_set_top_key(cfg_b, cfg_l, ak, 5, found_ag, found_ag_l, next_cfg, 65535).
+    ffi_free(ak).
+    ffi_free(cfg_b).
+    ffi_free(found_ag).
+    ganai nl_cfg > 0 gi
+        tmp_cfg = ffi_alloc(4250).
+        ignored = snprintf(tmp_cfg, 4250, "%s.tmp", cfg_p).
+        ignored = .cfs .write_all(tmp_cfg, next_cfg, nl_cfg).
+        ignored = rename(tmp_cfg, cfg_p).
+        ffi_free(tmp_cfg).
+    fanmo ganai.
+    ffi_free(next_cfg).
+    ffi_free(cfg_p).
+
+    # Update active_id in data/agent-setups.json
+    out_f = ffi_alloc(65536).
+    fl = .cwiki .append_lit(out_f, 0, 65536, "{\"active_id\":").
+    fl = fl + .cjson .write_escaped_string(out_f, fl, id_b, id_l).
+    fl = .cwiki .append_lit(out_f, fl, 65536, ",\"setups\":").
+    fl = .cwiki .append_slice(out_f, fl, 65536, as_b, arr_s, arr_e - arr_s).
+    fl = .cwiki .append_byte(out_f, fl, 65536, 125).
+    ffi_free(as_b).
+    tmp_p = ffi_alloc(4250).
+    ignored = snprintf(tmp_p, 4250, "%s.tmp", as_p).
+    ignored = .cfs .write_all(tmp_p, out_f, fl).
+    ignored = rename(tmp_p, as_p).
+    ffi_free(tmp_p).
+    ffi_free(out_f).
+    ffi_free(as_p).
+
+    resp = ffi_alloc(1024).
+    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"id\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, id_b, id_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"name\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, found_name, found_name_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"active_id\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, id_b, id_l).
+    rl = .cwiki .append_byte(resp, rl, 1024, 125).
+    ffi_free(found_name).
+    ffi_free(id_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
 girzu .

@@ -7,6 +7,23 @@ girzu .cdeep.
 # Load host-only provider API key into out_buf (trimmed). Never expose to browser or logs.
 # Returns key length (> 0) or 0 if unavailable.
 fancu .load_api_key(out_buf, max_len) namcu gasnu
+    inst_dir = getenv("COMMUNE_INSTANCE_DIR").
+    ganai inst_dir != 0 gi
+        il = strlen(inst_dir).
+        ganai il > 0 && il < 3900 gi
+            pk_path = ffi_alloc(4096).
+            ignored = snprintf(pk_path, 4096, "%s/data/provider.key", inst_dir).
+            pk_got = .cfs .read_all(pk_path, out_buf, max_len - 1).
+            ffi_free(pk_path).
+            ganai pk_got > 0 gi
+                ptl = .cstr .trim_end(out_buf, 0, pk_got).
+                ignored = .cstr .set_byte(out_buf, ptl, 0).
+                ganai ptl > 0 gi
+                    xruti ptl.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
     env_k = getenv("DEEPINFRA_API_KEY").
     ganai env_k != 0 gi
         el = strlen(env_k).

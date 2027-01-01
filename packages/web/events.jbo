@@ -1,6 +1,4 @@
 # W-09: Client-side event listener & event inspection helpers (packages/web/events.jbo).
-
-bartu_cuxna browser "".
 bartu_fancu browser jbo_ev_listen i32 ptr i32 i32 -> i32.
 bartu_fancu browser jbo_ev_unlisten i32 -> void.
 bartu_fancu browser jbo_ev_prevent_default i32 -> void.
@@ -8,31 +6,29 @@ bartu_fancu browser jbo_ev_stop_prop i32 -> void.
 bartu_fancu browser jbo_ev_value i32 ptr i32 -> i32.
 bartu_fancu browser jbo_ev_key i32 ptr i32 -> i32.
 
-cmene .wev.
-
-fancu .on(h, ev_ptr, ev_len, cb_id) namcu gasnu
+fancu wev_on(h, ev_ptr, ev_len, cb_id) namcu gasnu
     xruti jbo_ev_listen(h, ev_ptr, ev_len, cb_id).
 fanmo fancu.
 
-fancu .off(listener_id) namcu gasnu
+fancu wev_off(listener_id) namcu gasnu
     jbo_ev_unlisten(listener_id).
     xruti 1.
 fanmo fancu.
 
-fancu .prevent_default(ev_h) namcu gasnu
+fancu wev_prevent_default(ev_h) namcu gasnu
     jbo_ev_prevent_default(ev_h).
     xruti 1.
 fanmo fancu.
 
-fancu .stop_prop(ev_h) namcu gasnu
+fancu wev_stop_prop(ev_h) namcu gasnu
     jbo_ev_stop_prop(ev_h).
     xruti 1.
 fanmo fancu.
 
-fancu .value(ev_h, out_ptr, out_max) namcu gasnu
+fancu wev_value(ev_h, out_ptr, out_max) namcu gasnu
     xruti jbo_ev_value(ev_h, out_ptr, out_max).
 fanmo fancu.
 
-fancu .key(ev_h, out_ptr, out_max) namcu gasnu
+fancu wev_key(ev_h, out_ptr, out_max) namcu gasnu
     xruti jbo_ev_key(ev_h, out_ptr, out_max).
 fanmo fancu.

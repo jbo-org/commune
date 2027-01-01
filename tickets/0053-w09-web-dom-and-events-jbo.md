@@ -1,6 +1,6 @@
 # W-09: DOM Handle & Event Runtime (`packages/web/dom.jbo`, `events.jbo`)
 
-**Status:** IN_PROGRESS
+**Status:** COMPLETE
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-06, W-07

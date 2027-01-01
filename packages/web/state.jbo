@@ -1,6 +1,4 @@
 # W-11: Client-side state persistence (localStorage) & hash router (packages/web/state.jbo).
-
-bartu_cuxna browser "".
 bartu_fancu browser jbo_storage_get ptr i32 ptr i32 -> i32.
 bartu_fancu browser jbo_storage_set ptr i32 ptr i32 -> void.
 bartu_fancu browser jbo_storage_del ptr i32 -> void.
@@ -10,37 +8,35 @@ bartu_fancu browser jbo_now_ms -> f64.
 bartu_fancu browser jbo_set_timeout i32 i32 -> void.
 bartu_fancu browser jbo_clear_timer i32 -> void.
 
-cmene .wstate.
-
-fancu .get(k_ptr, k_len, out_ptr, out_max) namcu gasnu
+fancu wstate_get(k_ptr, k_len, out_ptr, out_max) namcu gasnu
     xruti jbo_storage_get(k_ptr, k_len, out_ptr, out_max).
 fanmo fancu.
 
-fancu .set(k_ptr, k_len, v_ptr, v_len) namcu gasnu
+fancu wstate_set(k_ptr, k_len, v_ptr, v_len) namcu gasnu
     jbo_storage_set(k_ptr, k_len, v_ptr, v_len).
     xruti 1.
 fanmo fancu.
 
-fancu .del(k_ptr, k_len) namcu gasnu
+fancu wstate_del(k_ptr, k_len) namcu gasnu
     jbo_storage_del(k_ptr, k_len).
     xruti 1.
 fanmo fancu.
 
-fancu .hash_get(out_ptr, out_max) namcu gasnu
+fancu wstate_hash_get(out_ptr, out_max) namcu gasnu
     xruti jbo_hash_get(out_ptr, out_max).
 fanmo fancu.
 
-fancu .hash_set(v_ptr, v_len) namcu gasnu
+fancu wstate_hash_set(v_ptr, v_len) namcu gasnu
     jbo_hash_set(v_ptr, v_len).
     xruti 1.
 fanmo fancu.
 
-fancu .set_timeout(timer_id, ms) namcu gasnu
+fancu wstate_set_timeout(timer_id, ms) namcu gasnu
     jbo_set_timeout(timer_id, ms).
     xruti timer_id.
 fanmo fancu.
 
-fancu .clear_timer(timer_id) namcu gasnu
+fancu wstate_clear_timer(timer_id) namcu gasnu
     jbo_clear_timer(timer_id).
     xruti 1.
 fanmo fancu.

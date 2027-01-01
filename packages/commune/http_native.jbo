@@ -3888,4 +3888,790 @@ fancu .extract_messages_prompt(bbuf, blen, out_buf, max_out) namcu gasnu
     xruti ol.
 fanmo fancu.
 
+# Read this node's id ("node_id" or fallback "id") from commune.json. Returns length.
+fancu .read_self_node_id(workspace_path, out_buf, max_out) namcu gasnu
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    nl = 0.
+    ganai cfg_l > 0 gi
+        nl = .cnative .json_str_field(cfg_b, 0, cfg_l, "node_id", out_buf).
+        ganai nl <= 0 gi
+            nl = .cnative .json_str_field(cfg_b, 0, cfg_l, "id", out_buf).
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfg_b).
+    ganai nl <= 0 gi
+        nl = .cwiki .append_lit(out_buf, 0, max_out, "local").
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, nl, 0).
+    xruti nl.
+fanmo fancu.
+
+# Returns 1 if RFC1918 private HTTP is explicitly opted in via COMMUNE_ALLOW_PRIVATE_HTTP=1
+# or commune.json {"peer": {"allow_private_http": true}}.
+fancu .allow_private_peer_http(workspace_path) namcu gasnu
+    env_p = getenv("COMMUNE_ALLOW_PRIVATE_HTTP").
+    ganai env_p != 0 && strlen(env_p) == 1 && .cstr .byte_at(env_p, 0) == 49 gi
+        xruti 1.
+    fanmo ganai.
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    res = 0.
+    ganai cfg_l > 0 gi
+        pp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "peer").
+        ganai pp >= 0 && .cstr .byte_at(cfg_b, pp) == 123 gi
+            ap = .cwiki .find_key_lit(cfg_b, pp, cfg_l, "allow_private_http").
+            ganai ap >= 0 && .cstr .byte_at(cfg_b, ap) == 116 gi
+                res = 1.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfg_b).
+    xruti res.
+fanmo fancu.
+
+# Load peer token for node_id: checks host-only <workspace>/data/peer_tokens.json first,
+# then falls back to COMMUNE_PEER_TOKEN. Rejects empty or equal to COMMUNE_ADMIN_TOKEN.
+fancu .load_peer_token_for(workspace_path, nid_b, nid_l, out_buf, max_out) namcu gasnu
+    tl = 0.
+    ganai nid_l > 0 gi
+        tp = ffi_alloc(4200).
+        ignored = snprintf(tp, 4200, "%s/data/peer_tokens.json", workspace_path).
+        tb = ffi_alloc(16384).
+        tfl = .cfs .read_all(tp, tb, 16383).
+        ffi_free(tp).
+        ganai tfl > 0 gi
+            vp = .cjson .find_key(tb, 0, tfl, nid_b, nid_l).
+            ganai vp >= 0 && .cstr .byte_at(tb, vp) == 34 gi
+                tl = .cjson .read_string_at(tb, vp, tfl, out_buf).
+            fanmo ganai.
+        fanmo ganai.
+        ffi_free(tb).
+    fanmo ganai.
+    ganai tl <= 0 gi
+        ptok = getenv("COMMUNE_PEER_TOKEN").
+        ganai ptok != 0 gi
+            pl = strlen(ptok).
+            ganai pl > 0 && pl < max_out gi
+                ignored = memcpy(out_buf, ptok, pl).
+                tl = pl.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ganai tl <= 0 || tl >= max_out gi
+        xruti 0.
+    fanmo ganai.
+    atok = getenv("COMMUNE_ADMIN_TOKEN").
+    ganai atok != 0 gi
+        al = strlen(atok).
+        ganai al == tl && .cnative .ct_eq(out_buf, atok, tl) == 1 gi
+            xruti 0.
+        fanmo ganai.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, tl, 0).
+    xruti tl.
+fanmo fancu.
+
+# Returns 1 if node_id is present in hierarchy.json "revoked" array.
+fancu .is_node_revoked(workspace_path, nid_b, nid_l) namcu gasnu
+    ganai nid_l <= 0 gi
+        xruti 0.
+    fanmo ganai.
+    hp = ffi_alloc(4096).
+    ignored = snprintf(hp, 4096, "%s/hierarchy.json", workspace_path).
+    hb = ffi_alloc(65536).
+    hl = .cfs .read_all(hp, hb, 65535).
+    ffi_free(hp).
+    rev = 0.
+    ganai hl > 0 gi
+        st_box = ffi_alloc(8).
+        re = .cnative .rag_find_array_end(hb, hl, "revoked", st_box).
+        rs = ffi_read_i32(st_box, 0).
+        ffi_free(st_box).
+        ganai rs >= 0 && re > rs gi
+            tmp = ffi_alloc(256).
+            cur = .cjson .skip_ws(hb, rs + 1, re).
+            cabna cur < re && .cstr .byte_at(hb, cur) != 93 && rev == 0 gasnu
+                ev = .cjson .skip_value(hb, cur, re).
+                ganai ev <= cur gi
+                    cur = re.
+                fanmo ganai.
+                ganai ev > cur && cur < re && .cstr .byte_at(hb, cur) == 34 gi
+                    tl = .cjson .read_string_at(hb, cur, ev, tmp).
+                    ganai tl == nid_l && .cstr .buf_eq_range(tmp, 0, nid_b, 0, nid_l) == 1 gi
+                        rev = 1.
+                    fanmo ganai.
+                fanmo ganai.
+                cur = .cjson .skip_ws(hb, ev, re).
+                ganai cur < re && .cstr .byte_at(hb, cur) == 44 gi
+                    cur = .cjson .skip_ws(hb, cur + 1, re).
+                fanmo ganai.
+            fanmo cabna.
+            ffi_free(tmp).
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(hb).
+    xruti rev.
+fanmo fancu.
+
+# Read linked peer endpoint from hierarchy.json members[node_id].endpoint. Returns length or 0.
+fancu .lookup_member_endpoint(workspace_path, nid_b, nid_l, out_buf, max_out) namcu gasnu
+    hp = ffi_alloc(4096).
+    ignored = snprintf(hp, 4096, "%s/hierarchy.json", workspace_path).
+    hb = ffi_alloc(65536).
+    hl = .cfs .read_all(hp, hb, 65535).
+    ffi_free(hp).
+    el = 0.
+    ganai hl > 0 gi
+        mp = .cwiki .find_key_lit(hb, 0, hl, "members").
+        ganai mp >= 0 && .cstr .byte_at(hb, mp) == 123 gi
+            me = .cjson .skip_value(hb, mp, hl).
+            np = .cjson .find_key(hb, mp, me, nid_b, nid_l).
+            ganai np >= 0 && .cstr .byte_at(hb, np) == 123 gi
+                ne = .cjson .skip_value(hb, np, me).
+                ep = .cwiki .find_key_lit(hb, np, ne, "endpoint").
+                ganai ep >= 0 && .cstr .byte_at(hb, ep) == 34 gi
+                    el = .cjson .read_string_at(hb, ep, ne, out_buf).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(hb).
+    ganai el < 0 || el >= max_out gi
+        xruti 0.
+    fanmo ganai.
+    ignored = .cstr .set_byte(out_buf, el, 0).
+    xruti el.
+fanmo fancu.
+
+# Atomically write hierarchy.json with optional member upsert and revoked[] add/remove.
+fancu .update_hierarchy_entry(workspace_path, nid_b, nid_l, ep_b, ep_l, is_revoke) namcu gasnu
+    hp = ffi_alloc(4096).
+    ignored = snprintf(hp, 4096, "%s/hierarchy.json", workspace_path).
+    hb = ffi_alloc(65536).
+    hl = .cfs .read_all(hp, hb, 65535).
+    ganai hl <= 0 gi
+        hl = .cwiki .append_lit(hb, 0, 65536, "{\"members\":{},\"revoked\":[]}").
+    fanmo ganai.
+
+    mem_slice = ffi_alloc(48000).
+    mem_len = 2.
+    ignored = memcpy(mem_slice, "{}", 2).
+    mp = .cwiki .find_key_lit(hb, 0, hl, "members").
+    ganai mp >= 0 && .cstr .byte_at(hb, mp) == 123 gi
+        me = .cjson .skip_value(hb, mp, hl).
+        ganai me > mp && (me - mp) < 47000 gi
+            mem_len = .cstr .copy_range(mem_slice, 0, hb, mp, me - mp).
+        fanmo ganai.
+    fanmo ganai.
+
+    # Build updated member object
+    now = time(null).
+    m_obj = ffi_alloc(2048).
+    ml = .cwiki .append_lit(m_obj, 0, 2048, "{\"id\":").
+    ml = ml + .cjson .write_escaped_string(m_obj, ml, nid_b, nid_l).
+    ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"node_id\":").
+    ml = ml + .cjson .write_escaped_string(m_obj, ml, nid_b, nid_l).
+    ganai ep_l > 0 gi
+        ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"endpoint\":").
+        ml = ml + .cjson .write_escaped_string(m_obj, ml, ep_b, ep_l).
+    fanmo ganai.
+    ganai is_revoke == 1 gi
+        ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"status\":\"revoked\",\"revoked_at\":").
+    fanmo ganai.
+    ganai is_revoke == 0 gi
+        ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"status\":\"active\",\"connected_at\":").
+    fanmo ganai.
+    ml = .cwiki .append_uint(m_obj, ml, 2048, now).
+    ml = .cwiki .append_byte(m_obj, ml, 2048, 125).
+
+    # If revoking and no endpoint provided, preserve existing endpoint
+    ganai is_revoke == 1 && ep_l <= 0 gi
+        ex_ep = ffi_alloc(512).
+        ex_el = .cnative .lookup_member_endpoint(workspace_path, nid_b, nid_l, ex_ep, 511).
+        ganai ex_el > 0 gi
+            ml = .cwiki .append_lit(m_obj, 0, 2048, "{\"id\":").
+            ml = ml + .cjson .write_escaped_string(m_obj, ml, nid_b, nid_l).
+            ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"node_id\":").
+            ml = ml + .cjson .write_escaped_string(m_obj, ml, nid_b, nid_l).
+            ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"endpoint\":").
+            ml = ml + .cjson .write_escaped_string(m_obj, ml, ex_ep, ex_el).
+            ml = .cwiki .append_lit(m_obj, ml, 2048, ",\"status\":\"revoked\",\"revoked_at\":").
+            ml = .cwiki .append_uint(m_obj, ml, 2048, now).
+            ml = .cwiki .append_byte(m_obj, ml, 2048, 125).
+        fanmo ganai.
+        ffi_free(ex_ep).
+    fanmo ganai.
+
+    next_mem = ffi_alloc(50000).
+    nm_len = .cnative .json_set_top_key(mem_slice, mem_len, nid_b, nid_l, m_obj, ml, next_mem, 49999).
+    ffi_free(m_obj).
+    ffi_free(mem_slice).
+    ganai nm_len <= 0 gi
+        ffi_free(next_mem).
+        ffi_free(hb).
+        ffi_free(hp).
+        xruti 0.
+    fanmo ganai.
+
+    # Rebuild revoked array (remove nid_b; re-add only when is_revoke == 1)
+    rev_out = ffi_alloc(16384).
+    rl = .cwiki .append_byte(rev_out, 0, 16384, 91).
+    rem = 0.
+    st_box = ffi_alloc(8).
+    re = .cnative .rag_find_array_end(hb, hl, "revoked", st_box).
+    rs = ffi_read_i32(st_box, 0).
+    ffi_free(st_box).
+    ganai rs >= 0 && re > rs gi
+        tmp = ffi_alloc(256).
+        cur = .cjson .skip_ws(hb, rs + 1, re).
+        cabna cur < re && .cstr .byte_at(hb, cur) != 93 gasnu
+            ev = .cjson .skip_value(hb, cur, re).
+            ganai ev <= cur gi
+                cur = re.
+            fanmo ganai.
+            ganai ev > cur && cur < re && .cstr .byte_at(hb, cur) == 34 gi
+                tl = .cjson .read_string_at(hb, cur, ev, tmp).
+                is_same = tl == nid_l && .cstr .buf_eq_range(tmp, 0, nid_b, 0, nid_l) == 1.
+                ganai is_same == 0 gi
+                    ganai rem > 0 gi
+                        rl = .cwiki .append_byte(rev_out, rl, 16384, 44).
+                    fanmo ganai.
+                    rl = rl + .cjson .write_escaped_string(rev_out, rl, tmp, tl).
+                    rem = rem + 1.
+                fanmo ganai.
+            fanmo ganai.
+            cur = .cjson .skip_ws(hb, ev, re).
+            ganai cur < re && .cstr .byte_at(hb, cur) == 44 gi
+                cur = .cjson .skip_ws(hb, cur + 1, re).
+            fanmo ganai.
+        fanmo cabna.
+        ffi_free(tmp).
+    fanmo ganai.
+    ffi_free(hb).
+    ganai is_revoke == 1 gi
+        ganai rem > 0 gi
+            rl = .cwiki .append_byte(rev_out, rl, 16384, 44).
+        fanmo ganai.
+        rl = rl + .cjson .write_escaped_string(rev_out, rl, nid_b, nid_l).
+    fanmo ganai.
+    rl = .cwiki .append_byte(rev_out, rl, 16384, 93).
+
+    out = ffi_alloc(68000).
+    ol = .cwiki .append_lit(out, 0, 68000, "{\"members\":").
+    ol = .cwiki .append_slice(out, ol, 68000, next_mem, 0, nm_len).
+    ol = .cwiki .append_lit(out, ol, 68000, ",\"revoked\":").
+    ol = .cwiki .append_slice(out, ol, 68000, rev_out, 0, rl).
+    ol = .cwiki .append_byte(out, ol, 68000, 125).
+    ffi_free(rev_out).
+    ffi_free(next_mem).
+
+    tmp_p = ffi_alloc(4200).
+    ignored = snprintf(tmp_p, 4200, "%s.tmp", hp).
+    wrote = .cfs .write_all(tmp_p, out, ol).
+    ffi_free(out).
+    ganai wrote == ol gi
+        ignored = rename(tmp_p, hp).
+    fanmo ganai.
+    ffi_free(tmp_p).
+    ffi_free(hp).
+    ganai wrote == ol gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Atomically append a delivered message to <workspace>/data/inbox.json. Returns msg_id len.
+fancu .append_inbox_message(workspace_path, from_b, from_l, to_b, to_l, msg_b, msg_l, sid_b, sid_l, out_id, max_id) namcu gasnu
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    ip = ffi_alloc(4200).
+    ignored = snprintf(ip, 4200, "%s/inbox.json", data_dir).
+    ffi_free(data_dir).
+
+    ib = ffi_alloc(65536).
+    il = .cfs .read_all(ip, ib, 65535).
+    arr_s = -1.
+    arr_e = -1.
+    cnt = 0.
+    ganai il > 0 gi
+        fs = .cjson .skip_ws(ib, 0, il).
+        ganai fs < il && .cstr .byte_at(ib, fs) == 91 gi
+            arr_s = fs.
+            arr_e = .cjson .skip_value(ib, fs, il).
+            cnt = .cjson .count_array(ib, arr_s, il).
+        fanmo ganai.
+    fanmo ganai.
+
+    now = time(null).
+    mid_l = .cwiki .append_lit(out_id, 0, max_id, "msg-").
+    mid_l = .cwiki .append_uint(out_id, mid_l, max_id, now).
+    mid_l = .cwiki .append_byte(out_id, mid_l, max_id, 45).
+    mid_l = .cwiki .append_uint(out_id, mid_l, max_id, cnt + 1).
+    ignored = .cstr .set_byte(out_id, mid_l, 0).
+
+    out = ffi_alloc(70000).
+    ol = .cwiki .append_byte(out, 0, 70000, 91).
+    has_prev = 0.
+    ganai arr_s >= 0 && arr_e > arr_s + 2 gi
+        in_s = .cjson .skip_ws(ib, arr_s + 1, arr_e - 1).
+        ganai in_s < arr_e - 1 gi
+            ol = .cwiki .append_slice(out, ol, 70000, ib, in_s, (arr_e - 1) - in_s).
+            has_prev = 1.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(ib).
+    ganai has_prev == 1 gi
+        ol = .cwiki .append_byte(out, ol, 70000, 44).
+    fanmo ganai.
+    ol = .cwiki .append_lit(out, ol, 70000, "{\"id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, out_id, mid_l).
+    ol = .cwiki .append_lit(out, ol, 70000, ",\"from\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, from_b, from_l).
+    ol = .cwiki .append_lit(out, ol, 70000, ",\"to\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, to_b, to_l).
+    ol = .cwiki .append_lit(out, ol, 70000, ",\"message\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, msg_b, msg_l).
+    ol = .cwiki .append_lit(out, ol, 70000, ",\"session_id\":").
+    ol = ol + .cjson .write_escaped_string(out, ol, sid_b, sid_l).
+    ol = .cwiki .append_lit(out, ol, 70000, ",\"ts\":").
+    ol = .cwiki .append_uint(out, ol, 70000, now).
+    ol = .cwiki .append_lit(out, ol, 70000, ",\"status\":\"delivered\"}]").
+
+    tmp_p = ffi_alloc(4250).
+    ignored = snprintf(tmp_p, 4250, "%s.tmp", ip).
+    wrote = .cfs .write_all(tmp_p, out, ol).
+    ffi_free(out).
+    ganai wrote == ol gi
+        ignored = rename(tmp_p, ip).
+    fanmo ganai.
+    ffi_free(tmp_p).
+    ffi_free(ip).
+    ganai wrote == ol gi
+        xruti mid_l.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Outbound POST to <endpoint>/api/peer with per-peer or COMMUNE_PEER_TOKEN auth.
+# Returns response length (>0) or negative error code.
+fancu .call_remote_peer(workspace_path, target_id, tid_l, ep_b, ep_l, pay_b, tmp_path, out_buf, max_out) namcu gasnu
+    allow_priv = .cnative .allow_private_peer_http(workspace_path).
+    norm = ffi_alloc(320).
+    nlen = .cpeer .normalize_endpoint_ex(ep_b, ep_l, norm, allow_priv).
+    ganai nlen <= 0 gi
+        ffi_free(norm).
+        xruti -10.
+    fanmo ganai.
+    tok_b = ffi_alloc(520).
+    tlen = .cnative .load_peer_token_for(workspace_path, target_id, tid_l, tok_b, 512).
+    ganai tlen <= 0 gi
+        ffi_free(tok_b).
+        ffi_free(norm).
+        xruti -11.
+    fanmo ganai.
+    auth = ffi_alloc(600).
+    al = .cwiki .append_lit(auth, 0, 600, "Authorization: Bearer ").
+    al = .cwiki .append_slice(auth, al, 600, tok_b, 0, tlen).
+    ignored = .cstr .set_byte(auth, al, 0).
+    ffi_free(tok_b).
+
+    url = ffi_alloc(384).
+    ul = .cwiki .append_slice(url, 0, 384, norm, 0, nlen).
+    ul = .cwiki .append_lit(url, ul, 384, "/api/peer").
+    ignored = .cstr .set_byte(url, ul, 0).
+    ffi_free(norm).
+
+    got = .chttpc .post_json_to_buf(url, pay_b, auth, tmp_path, out_buf, max_out).
+    ffi_free(url).
+    ffi_free(auth).
+    xruti got.
+fanmo fancu.
+
+# Pure-JBO handler for POST /connect and POST /reconnect.
+# Verifies remote node_id via outbound /api/peer identity probe before linking.
+fancu .handle_connect_post(peer, bbuf, blen, workspace_path, is_reconnect, nosignal) namcu gasnu
+    nid_b = ffi_alloc(256).
+    nid_l = .cnative .json_str_field(bbuf, 0, blen, "node_id", nid_b).
+    ep_b = ffi_alloc(320).
+    ep_l = .cnative .json_str_field(bbuf, 0, blen, "endpoint", ep_b).
+    ganai nid_l <= 0 || .caddr .is_valid_node_id(nid_b, 0, nid_l) != 1 gi
+        ffi_free(ep_b).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Enter a valid child node ID distinct from this node\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    self_b = ffi_alloc(128).
+    self_l = .cnative .read_self_node_id(workspace_path, self_b, 128).
+    ganai nid_l == self_l && .cstr .buf_eq_range(nid_b, 0, self_b, 0, nid_l) == 1 gi
+        ffi_free(self_b).
+        ffi_free(ep_b).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Enter a valid child node ID distinct from this node\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # On reconnect, allow reusing stored endpoint if omitted
+    ganai ep_l <= 0 && is_reconnect == 1 gi
+        ep_l = .cnative .lookup_member_endpoint(workspace_path, nid_b, nid_l, ep_b, 310).
+    fanmo ganai.
+    allow_priv = .cnative .allow_private_peer_http(workspace_path).
+    norm_ep = ffi_alloc(320).
+    norm_l = .cpeer .normalize_endpoint_ex(ep_b, ep_l, norm_ep, allow_priv).
+    ffi_free(ep_b).
+    ganai norm_l <= 0 gi
+        ffi_free(norm_ep).
+        ffi_free(self_b).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Endpoint must be HTTPS (or loopback HTTP, or RFC1918 HTTP with allow_private_http opt-in)\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # Probe remote identity before linking
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    tmp_p = ffi_alloc(4200).
+    ignored = snprintf(tmp_p, 4200, "%s/peer-probe.tmp", data_dir).
+    ffi_free(data_dir).
+
+    pay = ffi_alloc(512).
+    pl = .cwiki .append_lit(pay, 0, 512, "{\"action\":\"identity\",\"from\":").
+    pl = pl + .cjson .write_escaped_string(pay, pl, self_b, self_l).
+    pl = .cwiki .append_byte(pay, pl, 512, 125).
+    ignored = .cstr .set_byte(pay, pl, 0).
+    ffi_free(self_b).
+
+    rb = ffi_alloc(16384).
+    got = .cnative .call_remote_peer(workspace_path, nid_b, nid_l, norm_ep, norm_l, pay, tmp_p, rb, 16383).
+    ffi_free(pay).
+    ffi_free(tmp_p).
+    ganai got <= 0 gi
+        ffi_free(rb).
+        ffi_free(norm_ep).
+        ffi_free(nid_b).
+        ganai got == -11 gi
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 401 Unauthorized", "{\"ok\":false,\"error\":\"Missing or invalid COMMUNE_PEER_TOKEN (must differ from COMMUNE_ADMIN_TOKEN)\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 502 Bad Gateway", "{\"ok\":false,\"error\":\"Could not reach peer /api/peer for identity verification\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    okp = .cwiki .find_key_lit(rb, 0, got, "ok").
+    ganai okp < 0 || .cstr .byte_at(rb, okp) != 116 gi
+        ffi_free(rb).
+        ffi_free(norm_ep).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 502 Bad Gateway", "{\"ok\":false,\"error\":\"Peer rejected identity probe\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    rem_id = ffi_alloc(256).
+    rem_l = .cnative .json_str_field(rb, 0, got, "node_id", rem_id).
+    ffi_free(rb).
+    ganai rem_l != nid_l || .cstr .buf_eq_range(rem_id, 0, nid_b, 0, nid_l) != 1 gi
+        ffi_free(rem_id).
+        ffi_free(norm_ep).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 409 Conflict", "{\"ok\":false,\"error\":\"Remote node_id does not match requested node_id\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ffi_free(rem_id).
+
+    ok_w = .cnative .update_hierarchy_entry(workspace_path, nid_b, nid_l, norm_ep, norm_l, 0).
+    ganai ok_w != 1 gi
+        ffi_free(norm_ep).
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 500 Internal Server Error", "{\"ok\":false,\"error\":\"Failed to update hierarchy.json\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    resp = ffi_alloc(1024).
+    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"status\":\"active\",\"node_id\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, nid_b, nid_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"endpoint\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, norm_ep, norm_l).
+    rl = .cwiki .append_byte(resp, rl, 1024, 125).
+    ffi_free(norm_ep).
+    ffi_free(nid_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for POST /revoke (soft-revoke in hierarchy.json).
+fancu .handle_revoke_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    nid_b = ffi_alloc(256).
+    nid_l = .cnative .json_str_field(bbuf, 0, blen, "node_id", nid_b).
+    ganai nid_l <= 0 || .caddr .is_valid_node_id(nid_b, 0, nid_l) != 1 gi
+        ffi_free(nid_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Enter a valid node_id to revoke\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ep_empty = ffi_alloc(8).
+    ignored = .cnative .update_hierarchy_entry(workspace_path, nid_b, nid_l, ep_empty, 0, 1).
+    ffi_free(ep_empty).
+    resp = ffi_alloc(512).
+    rl = .cwiki .append_lit(resp, 0, 512, "{\"ok\":true,\"status\":\"revoked\",\"node_id\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, nid_b, nid_l).
+    rl = .cwiki .append_byte(resp, rl, 512, 125).
+    ffi_free(nid_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/message (local inbox delivery or outbound peer forwarding).
+fancu .handle_message_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    to_b = ffi_alloc(256).
+    to_l = .cnative .json_str_field(bbuf, 0, blen, "to", to_b).
+    ganai to_l <= 0 gi
+        to_l = .cnative .json_str_field(bbuf, 0, blen, "recipient", to_b).
+    fanmo ganai.
+    msg_b = ffi_alloc(16384).
+    msg_l = .cwiki .read_str_field(bbuf, 0, blen, "message", msg_b).
+    ganai msg_l < 0 gi
+        msg_l = 0.
+    fanmo ganai.
+    sid_b = ffi_alloc(128).
+    sid_l = .cnative .json_str_field(bbuf, 0, blen, "session_id", sid_b).
+    ganai sid_l <= 0 gi
+        sid_l = .cwiki .append_lit(sid_b, 0, 128, "default").
+    fanmo ganai.
+    ganai to_l <= 0 || msg_l <= 0 gi
+        ffi_free(sid_b).
+        ffi_free(msg_b).
+        ffi_free(to_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Provide recipient and non-empty message\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    self_b = ffi_alloc(128).
+    self_l = .cnative .read_self_node_id(workspace_path, self_b, 128).
+    from_b = ffi_alloc(256).
+    from_l = .cnative .json_str_field(bbuf, 0, blen, "from", from_b).
+    ganai from_l <= 0 gi
+        from_l = .cwiki .append_slice(from_b, 0, 256, self_b, 0, self_l).
+    fanmo ganai.
+
+    ganai .cnative .is_node_revoked(workspace_path, to_b, to_l) == 1 gi
+        ffi_free(from_b).
+        ffi_free(self_b).
+        ffi_free(sid_b).
+        ffi_free(msg_b).
+        ffi_free(to_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\":false,\"error\":\"Recipient node is revoked\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # If recipient is a linked remote peer, forward via /api/peer
+    ep_b = ffi_alloc(320).
+    ep_l = .cnative .lookup_member_endpoint(workspace_path, to_b, to_l, ep_b, 310).
+    is_self = to_l == self_l && .cstr .buf_eq_range(to_b, 0, self_b, 0, to_l) == 1.
+    ffi_free(self_b).
+    ganai ep_l > 0 && is_self == 0 gi
+        pay = ffi_alloc(20480).
+        pl = .cwiki .append_lit(pay, 0, 20480, "{\"action\":\"message\",\"from\":").
+        pl = pl + .cjson .write_escaped_string(pay, pl, from_b, from_l).
+        pl = .cwiki .append_lit(pay, pl, 20480, ",\"to\":").
+        pl = pl + .cjson .write_escaped_string(pay, pl, to_b, to_l).
+        pl = .cwiki .append_lit(pay, pl, 20480, ",\"message\":").
+        pl = pl + .cjson .write_escaped_string(pay, pl, msg_b, msg_l).
+        pl = .cwiki .append_lit(pay, pl, 20480, ",\"session_id\":").
+        pl = pl + .cjson .write_escaped_string(pay, pl, sid_b, sid_l).
+        pl = .cwiki .append_byte(pay, pl, 20480, 125).
+        ignored = .cstr .set_byte(pay, pl, 0).
+        data_dir = ffi_alloc(4096).
+        ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+        ignored = mkdir(data_dir, 448).
+        tmp_p = ffi_alloc(4200).
+        ignored = snprintf(tmp_p, 4200, "%s/peer-msg.tmp", data_dir).
+        ffi_free(data_dir).
+        rb = ffi_alloc(16384).
+        got = .cnative .call_remote_peer(workspace_path, to_b, to_l, ep_b, ep_l, pay, tmp_p, rb, 16383).
+        ffi_free(pay).
+        ffi_free(tmp_p).
+        ffi_free(ep_b).
+        ffi_free(from_b).
+        ffi_free(sid_b).
+        ffi_free(msg_b).
+        ffi_free(to_b).
+        ganai got > 0 gi
+            ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", rb, got, nosignal).
+            ffi_free(rb).
+            xruti 1.
+        fanmo ganai.
+        ffi_free(rb).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 502 Bad Gateway", "{\"ok\":false,\"error\":\"Failed to deliver message to remote peer\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ffi_free(ep_b).
+
+    mid_b = ffi_alloc(128).
+    mid_l = .cnative .append_inbox_message(workspace_path, from_b, from_l, to_b, to_l, msg_b, msg_l, sid_b, sid_l, mid_b, 128).
+    ffi_free(sid_b).
+    ffi_free(msg_b).
+    resp = ffi_alloc(1024).
+    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"delivered\":true,\"id\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, mid_b, mid_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"from\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, from_b, from_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"to\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, to_b, to_l).
+    rl = .cwiki .append_byte(resp, rl, 1024, 125).
+    ffi_free(mid_b).
+    ffi_free(from_b).
+    ffi_free(to_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO handler for POST /api/peer (auth via data/peer_tokens.json or COMMUNE_PEER_TOKEN).
+# Actions: identity | status | message (inbox delivery) | chat (sync reply, tools disabled).
+fancu .handle_peer_post(peer, hbuf, lineend, headerend, bbuf, blen, workspace_path, nosignal) namcu gasnu
+    from_b = ffi_alloc(256).
+    from_l = .cnative .json_str_field(bbuf, 0, blen, "from", from_b).
+
+    # Authenticate against per-peer token (data/peer_tokens.json) or COMMUNE_PEER_TOKEN
+    exp_tok = ffi_alloc(520).
+    et_l = .cnative .load_peer_token_for(workspace_path, from_b, from_l, exp_tok, 512).
+    auth_ok = 0.
+    ganai et_l > 0 gi
+        exp_h = ffi_alloc(600).
+        sup_h = ffi_alloc(600).
+        el = .cwiki .append_lit(exp_h, 0, 600, "Bearer ").
+        el = .cwiki .append_slice(exp_h, el, 600, exp_tok, 0, et_l).
+        sl = .cnative .extract_header(hbuf, lineend, headerend, "authorization", sup_h, 599).
+        ganai sl == el && .cnative .ct_eq(sup_h, exp_h, el) == 1 gi
+            auth_ok = 1.
+        fanmo ganai.
+        ffi_free(sup_h).
+        ffi_free(exp_h).
+    fanmo ganai.
+    ffi_free(exp_tok).
+    ganai auth_ok == 0 gi
+        ffi_free(from_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 401 Unauthorized", "{\"ok\":false,\"error\":\"Valid Commune token required\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # Block revoked senders
+    ganai from_l > 0 && .cnative .is_node_revoked(workspace_path, from_b, from_l) == 1 gi
+        ffi_free(from_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 403 Forbidden", "{\"ok\":false,\"error\":\"Sender node is revoked\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    act_b = ffi_alloc(64).
+    act_l = .cnative .json_str_field(bbuf, 0, blen, "action", act_b).
+    cmp = ffi_alloc(32).
+    is_msg = 0.
+    is_chat = 0.
+    ignored = memcpy(cmp, "message", 7).
+    ganai act_l == 7 && .cstr .buf_eq_range(act_b, 0, cmp, 0, 7) == 1 gi
+        is_msg = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "chat", 4).
+    ganai act_l == 4 && .cstr .buf_eq_range(act_b, 0, cmp, 0, 4) == 1 gi
+        is_chat = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ffi_free(act_b).
+
+    self_b = ffi_alloc(128).
+    self_l = .cnative .read_self_node_id(workspace_path, self_b, 128).
+
+    ganai is_msg == 1 gi
+        msg_b = ffi_alloc(16384).
+        msg_l = .cwiki .read_str_field(bbuf, 0, blen, "message", msg_b).
+        sid_b = ffi_alloc(128).
+        sid_l = .cnative .json_str_field(bbuf, 0, blen, "session_id", sid_b).
+        ganai sid_l <= 0 gi
+            sid_l = .cwiki .append_lit(sid_b, 0, 128, "default").
+        fanmo ganai.
+        ganai from_l <= 0 gi
+            from_l = .cwiki .append_lit(from_b, 0, 256, "peer").
+        fanmo ganai.
+        mid_b = ffi_alloc(128).
+        mid_l = .cnative .append_inbox_message(workspace_path, from_b, from_l, self_b, self_l, msg_b, msg_l, sid_b, sid_l, mid_b, 128).
+        ffi_free(sid_b).
+        ffi_free(msg_b).
+        resp = ffi_alloc(1024).
+        rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"delivered\":true,\"node_id\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, self_b, self_l).
+        rl = .cwiki .append_lit(resp, rl, 1024, ",\"id\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, mid_b, mid_l).
+        rl = .cwiki .append_byte(resp, rl, 1024, 125).
+        ffi_free(mid_b).
+        ffi_free(self_b).
+        ffi_free(from_b).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+        ffi_free(resp).
+        xruti 1.
+    fanmo ganai.
+
+    ganai is_chat == 1 gi
+        msg_b = ffi_alloc(16384).
+        msg_l = .cwiki .read_str_field(bbuf, 0, blen, "message", msg_b).
+        sid_b = ffi_alloc(128).
+        sid_l = .cnative .json_str_field(bbuf, 0, blen, "session_id", sid_b).
+        ganai sid_l <= 0 gi
+            sid_l = .cwiki .append_lit(sid_b, 0, 128, "peer").
+        fanmo ganai.
+        ffi_free(self_b).
+        ffi_free(from_b).
+        ganai msg_l <= 0 gi
+            ffi_free(sid_b).
+            ffi_free(msg_b).
+            ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Peer chat requires a non-empty message\"}", nosignal).
+            xruti 1.
+        fanmo ganai.
+        # Tool execution strictly disabled on peer-routed chat (.handle_session_chat has no tool loop).
+        ignored = .cnative .handle_session_chat(peer, sid_b, sid_l, msg_b, msg_l, workspace_path, nosignal).
+        ffi_free(sid_b).
+        ffi_free(msg_b).
+        xruti 1.
+    fanmo ganai.
+
+    # Default: identity / status response
+    aname_b = ffi_alloc(128).
+    aname_l = 0.
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    ganai cfg_l > 0 gi
+        agp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "agent").
+        ganai agp >= 0 && .cstr .byte_at(cfg_b, agp) == 123 gi
+            aname_l = .cnative .json_str_field(cfg_b, agp, cfg_l, "name", aname_b).
+            ganai aname_l < 0 gi
+                aname_l = 0.
+            fanmo ganai.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(cfg_b).
+    ffi_free(from_b).
+
+    resp = ffi_alloc(1024).
+    rl = .cwiki .append_lit(resp, 0, 1024, "{\"ok\":true,\"node_id\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, self_b, self_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"agent\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, aname_b, aname_l).
+    rl = .cwiki .append_lit(resp, rl, 1024, ",\"status\":\"ok\"}").
+    ffi_free(aname_b).
+    ffi_free(self_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
 girzu .

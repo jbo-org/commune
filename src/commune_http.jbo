@@ -230,15 +230,19 @@ ganai is_health == 0 gi
                 fanmo ganai.
             fanmo ganai.
         fanmo ganai.
-        ganai admin_auth_ok == 1 && host_ok == 1 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
+        cand_route = 0.
+        ganai host_ok == 1 && sp2 > sp1 + 1 && lineend > 0 && lineend < 2048 gi
             rline = ffi_alloc(lineend + 4).
             ri = 0.
             cabna ri < lineend gasnu
                 ignored = .cstr .set_byte(rline, ri, message[ri]).
                 ri = ri + 1.
             fanmo cabna.
-            native_route = .chttp .classify_route(rline, sp1, sp1 + 1, sp2).
+            cand_route = .chttp .classify_route(rline, sp1, sp1 + 1, sp2).
             ffi_free(rline).
+        fanmo ganai.
+        ganai (admin_auth_ok == 1 || cand_route == 41) && host_ok == 1 gi
+            native_route = cand_route.
         fanmo ganai.
 
         ganai native_route == 1 gi
@@ -3481,6 +3485,17 @@ ganai is_health == 0 gi
                         rlen31 = rr31 - rs31.
                     fanmo ganai.
                 fanmo ganai.
+                ganai rlen31 == 0 gi
+                    ignored = memcpy(kb31, "to", 2).
+                    rp31 = .cjson .find_key(bbuf31, 0, blen31, kb31, 2).
+                    ganai rp31 >= 0 && .cstr .byte_at(bbuf31, rp31) == 34 gi
+                        rr31 = .cjson .read_string_at(bbuf31, rp31, blen31, rb31).
+                        ganai rr31 > 0 gi
+                            rs31 = .cstr .trim_start(rb31, 0, rr31).
+                            rlen31 = rr31 - rs31.
+                        fanmo ganai.
+                    fanmo ganai.
+                fanmo ganai.
                 ignored = memcpy(kb31, "message", 7).
                 mp31 = .cjson .find_key(bbuf31, 0, blen31, kb31, 7).
                 ganai mp31 >= 0 && .cstr .byte_at(bbuf31, mp31) == 34 gi
@@ -3519,6 +3534,9 @@ ganai is_health == 0 gi
                 ffi_free(mb31).
                 ffi_free(rb31).
                 ffi_free(kb31).
+                ganai handled_s31 == 0 gi
+                    handled_s31 = .cnative .handle_message_post(peer, bbuf31, blen31, workspace_path, nosignal).
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s31 == 0 gi
                 native_route = 0.
@@ -3622,6 +3640,16 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 ffi_free(nb32).
                 ffi_free(kb32).
+                ganai handled_s32 == 0 gi
+                    is_rev32 = (sp2 - sp1) == 8 && message[sp1 + 1] == 47 && message[sp1 + 2] == 114 && message[sp1 + 3] == 101 && message[sp1 + 4] == 118.
+                    is_rec32 = (sp2 - sp1) == 11 && message[sp1 + 1] == 47 && message[sp1 + 2] == 114 && message[sp1 + 3] == 101 && message[sp1 + 4] == 99.
+                    ganai is_rev32 == 1 gi
+                        handled_s32 = .cnative .handle_revoke_post(peer, bbuf32, blen32, workspace_path, nosignal).
+                    fanmo ganai.
+                    ganai is_rev32 == 0 gi
+                        handled_s32 = .cnative .handle_connect_post(peer, bbuf32, blen32, workspace_path, is_rec32, nosignal).
+                    fanmo ganai.
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s32 == 0 gi
                 native_route = 0.
@@ -4456,15 +4484,30 @@ ganai is_health == 0 gi
         fanmo ganai.
 
         ganai native_route == 41 gi
-            # Fail-closed pure-JBO auth gate for POST /api/peer (401 on missing/reused/invalid COMMUNE_PEER_TOKEN).
+            # Pure-JBO handler for POST /api/peer (per-peer data/peer_tokens.json or COMMUNE_PEER_TOKEN,
+            # revocation check, identity/status, async message -> inbox, sync chat with tools disabled).
+            mbuf41 = ffi_alloc(total + 4).
+            mi41 = 0.
+            cabna mi41 < total gasnu
+                ignored = .cstr .set_byte(mbuf41, mi41, message[mi41]).
+                mi41 = mi41 + 1.
+            fanmo cabna.
+            bbuf41 = ffi_alloc(32768).
+            blen41 = .cnative .read_body(mbuf41, total, headerend, lineend, peer, watch, chunk, bbuf41, 32000).
+            ffi_free(mbuf41).
             hbuf41 = ffi_alloc(headerend + 4).
             hi41 = 0.
             cabna hi41 < headerend gasnu
                 ignored = .cstr .set_byte(hbuf41, hi41, message[hi41]).
                 hi41 = hi41 + 1.
             fanmo cabna.
-            handled_s41 = .cnative .handle_peer_auth_gate(peer, hbuf41, lineend, headerend, nosignal).
+            ganai blen41 <= 0 gi
+                ignored = memcpy(bbuf41, "{}", 2).
+                blen41 = 2.
+            fanmo ganai.
+            handled_s41 = .cnative .handle_peer_post(peer, hbuf41, lineend, headerend, bbuf41, blen41, workspace_path, nosignal).
             ffi_free(hbuf41).
+            ffi_free(bbuf41).
             ganai handled_s41 == 0 gi
                 native_route = 0.
             fanmo ganai.

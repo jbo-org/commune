@@ -45,12 +45,76 @@ fancu .is_https(buf, start, end_pos) namcu gasnu
     xruti 0.
 fanmo fancu.
 
+# Returns 1 if buf[start..end_pos) starts with "http://" followed by an RFC1918 IPv4 literal
+# (10.x.x.x, 172.16-31.x.x, 192.168.x.x) and end/':'/'/'.
+fancu .is_rfc1918_http(buf, start, end_pos) namcu gasnu
+    length = end_pos - start.
+    ganai length < 14 gi
+        xruti 0.
+    fanmo ganai.
+    ganai .cstr .to_lower(.cstr .byte_at(buf, start + 0)) != 104 || .cstr .to_lower(.cstr .byte_at(buf, start + 1)) != 116 || .cstr .to_lower(.cstr .byte_at(buf, start + 2)) != 116 || .cstr .to_lower(.cstr .byte_at(buf, start + 3)) != 112 || .cstr .byte_at(buf, start + 4) != 58 || .cstr .byte_at(buf, start + 5) != 47 || .cstr .byte_at(buf, start + 6) != 47 gi
+        xruti 0.
+    fanmo ganai.
+    p = start + 7.
+    o0 = -1.
+    o1 = -1.
+    o2 = -1.
+    o3 = -1.
+    oi = 0.
+    bad = 0.
+    cabna oi < 4 && bad == 0 gasnu
+        val = 0.
+        digits = 0.
+        cabna p < end_pos && .cstr .is_digit(.cstr .byte_at(buf, p)) == 1 && digits < 4 gasnu
+            val = val * 10 + (.cstr .byte_at(buf, p) - 48).
+            p = p + 1.
+            digits = digits + 1.
+        fanmo cabna.
+        ganai digits == 0 || digits > 3 || val > 255 gi
+            bad = 1.
+        fanmo ganai.
+        ganai bad == 0 gi
+            ganai oi == 0 gi
+                o0 = val.
+            fanmo ganai.
+            ganai oi == 1 gi
+                o1 = val.
+            fanmo ganai.
+            ganai oi == 2 gi
+                o2 = val.
+            fanmo ganai.
+            ganai oi == 3 gi
+                o3 = val.
+            fanmo ganai.
+            ganai oi < 3 gi
+                ganai p >= end_pos || .cstr .byte_at(buf, p) != 46 gi
+                    bad = 1.
+                fanmo ganai.
+                p = p + 1.
+            fanmo ganai.
+        fanmo ganai.
+        oi = oi + 1.
+    fanmo cabna.
+    ganai bad == 1 gi
+        xruti 0.
+    fanmo ganai.
+    ganai p < end_pos gi
+        nc = .cstr .byte_at(buf, p).
+        ganai nc != 58 && nc != 47 gi
+            xruti 0.
+        fanmo ganai.
+    fanmo ganai.
+    ganai o0 == 10 || (o0 == 172 && o1 >= 16 && o1 <= 31) || (o0 == 192 && o1 == 168) gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
 # Validate and normalize a Commune peer endpoint origin.
-# Accepts "https://<host>[:port][/]" or "http://127.0.0.1[:port][/]".
-# Rejects control chars, whitespace, userinfo ('@'), queries ('?'), fragments ('#'),
-# extra path segments, and port 0. Writes normalized lowercase origin to out_buf.
+# Accepts "https://<host>[:port][/]" or "http://127.0.0.1[:port][/]",
+# plus RFC1918 private HTTP only when allow_private_http == 1.
 # Returns normalized length (>= 1) on success, or -1 on invalid endpoint.
-fancu .normalize_endpoint(buf, buf_len, out_buf) namcu gasnu
+fancu .normalize_endpoint_ex(buf, buf_len, out_buf, allow_private_http) namcu gasnu
     ganai buf_len < 9 || buf_len > 256 gi
         xruti -1.
     fanmo ganai.
@@ -64,7 +128,11 @@ fancu .normalize_endpoint(buf, buf_len, out_buf) namcu gasnu
     fanmo cabna.
     is_local = .cpeer .is_loopback_http(buf, 0, buf_len).
     is_sec = .cpeer .is_https(buf, 0, buf_len).
-    ganai is_local == 0 && is_sec == 0 gi
+    is_priv = 0.
+    ganai allow_private_http == 1 && is_local == 0 && is_sec == 0 gi
+        is_priv = .cpeer .is_rfc1918_http(buf, 0, buf_len).
+    fanmo ganai.
+    ganai is_local == 0 && is_sec == 0 && is_priv == 0 gi
         xruti -1.
     fanmo ganai.
     scheme_end = 7.
@@ -103,6 +171,10 @@ fancu .normalize_endpoint(buf, buf_len, out_buf) namcu gasnu
     fanmo ganai.
     ignored = .cstr .copy_lower(out_buf, 0, buf, 0, end_pos).
     xruti end_pos.
+fanmo fancu.
+
+fancu .normalize_endpoint(buf, buf_len, out_buf) namcu gasnu
+    xruti .cpeer .normalize_endpoint_ex(buf, buf_len, out_buf, 0).
 fanmo fancu.
 
 girzu .

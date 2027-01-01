@@ -40,3 +40,67 @@ fancu wreact_namespace_sep(src_ptr, s_len) namcu gasnu
     fanmo cabna.
     xruti -1.
 fanmo fancu.
+
+# Returns index of '#' separating resource root from field path, or -1 if same-resource.
+fancu wreact_find_field_sep(src_ptr, s_len) namcu gasnu
+    i = 0.
+    cabna i < s_len gasnu
+        ganai ffi_read_u8(src_ptr, i) == 35 gi
+            xruti i.
+        fanmo ganai.
+        i = i + 1.
+    fanmo cabna.
+    xruti -1.
+fanmo fancu.
+
+# Returns 1 if ns[0..len) matches built-in namespaces: "wiki", "self", or "local".
+fancu wreact_is_builtin_ns(ns_ptr, ns_len) namcu gasnu
+    ganai ns_len == 4 gi
+        c0 = ffi_read_u8(ns_ptr, 0).
+        c1 = ffi_read_u8(ns_ptr, 1).
+        c2 = ffi_read_u8(ns_ptr, 2).
+        c3 = ffi_read_u8(ns_ptr, 3).
+        # "wiki" = 119 105 107 105
+        ganai c0 == 119 && c1 == 105 && c2 == 107 && c3 == 105 gi
+            xruti 1.
+        fanmo ganai.
+        # "self" = 115 101 108 102
+        ganai c0 == 115 && c1 == 101 && c2 == 108 && c3 == 102 gi
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+    ganai ns_len == 5 gi
+        # "local" = 108 111 99 97 108
+        ganai ffi_read_u8(ns_ptr, 0) == 108 && ffi_read_u8(ns_ptr, 1) == 111 && ffi_read_u8(ns_ptr, 2) == 99 && ffi_read_u8(ns_ptr, 3) == 97 && ffi_read_u8(ns_ptr, 4) == 108 gi
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Arithmetic helpers for reactive expressions (division/mod by zero returns 0).
+fancu wreact_add(a, b) namcu gasnu
+    xruti a + b.
+fanmo fancu.
+
+fancu wreact_sub(a, b) namcu gasnu
+    xruti a - b.
+fanmo fancu.
+
+fancu wreact_mul(a, b) namcu gasnu
+    xruti a * b.
+fanmo fancu.
+
+fancu wreact_div(a, b) namcu gasnu
+    ganai b == 0 gi
+        xruti 0.
+    fanmo ganai.
+    xruti a / b.
+fanmo fancu.
+
+fancu wreact_mod(a, b) namcu gasnu
+    ganai b == 0 gi
+        xruti 0.
+    fanmo ganai.
+    xruti a % b.
+fanmo fancu.

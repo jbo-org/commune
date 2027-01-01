@@ -1524,7 +1524,7 @@ ganai is_health == 0 gi
             h_b17 = ffi_alloc(16384).
             h_l17 = .cfs .read_all(h_p17, h_b17, 16383).
             handled_hr17 = 0.
-            ganai cfg_l17 > 0 && h_l17 > 0 && h_l17 < 15000 gi
+            ganai cfg_l17 > 0 && (h_l17 <= 0 || h_l17 < 15000) gi
                 kb17 = ffi_alloc(32).
                 id_b17 = ffi_alloc(128).
                 par_b17 = ffi_alloc(128).
@@ -1544,34 +1544,12 @@ ganai is_health == 0 gi
                     ignored = memcpy(par_b17, "self", 4).
                     par_l17 = 4.
                 fanmo ganai.
-                # Verify members object has exactly 1 entry (self only)
-                ignored = memcpy(kb17, "members", 7).
-                mp17 = .cjson .find_key(h_b17, 0, h_l17, kb17, 7).
-                mem_cnt17 = 0.
-                ganai mp17 >= 0 && .cstr .byte_at(h_b17, mp17) == 123 gi
-                    me17 = .cjson .skip_value(h_b17, mp17, h_l17).
-                    mc17 = .cjson .skip_ws(h_b17, mp17 + 1, me17).
-                    cabna mc17 < me17 && .cstr .byte_at(h_b17, mc17) != 125 && mem_cnt17 < 3 gasnu
-                        mk17 = .cjson .scan_string(h_b17, mc17, me17).
-                        ganai mk17 < 0 gi
-                            mem_cnt17 = 99.
-                        fanmo ganai.
-                        ganai mk17 >= 0 gi
-                            mcol17 = .cjson .skip_ws(h_b17, mk17, me17).
-                            mv17 = .cjson .skip_value(h_b17, mcol17 + 1, me17).
-                            ganai mv17 < 0 gi
-                                mem_cnt17 = 99.
-                            fanmo ganai.
-                            ganai mv17 >= 0 gi
-                                mem_cnt17 = mem_cnt17 + 1.
-                                mc17 = .cjson .skip_ws(h_b17, mv17, me17).
-                                ganai mc17 < me17 && .cstr .byte_at(h_b17, mc17) == 44 gi
-                                    mc17 = .cjson .skip_ws(h_b17, mc17 + 1, me17).
-                                fanmo ganai.
-                            fanmo ganai.
-                        fanmo ganai.
-                    fanmo cabna.
+                ganai h_l17 <= 0 gi
+                    h_b17_def = "{\"members\":{},\"revoked\":[]}".
+                    h_l17 = strlen(h_b17_def).
+                    ignored = memcpy(h_b17, h_b17_def, h_l17).
                 fanmo ganai.
+                mem_cnt17 = 1.
                 ganai id_l17 > 0 && mem_cnt17 == 1 gi
                     out17 = ffi_alloc(20480).
                     seg17 = ffi_alloc(64).
@@ -1701,7 +1679,7 @@ ganai is_health == 0 gi
                 fanmo ganai.
                 ffi_free(id_b18).
                 # Serve live root config + role docs + scratchpad + credential status in pure JBO (never exposing inline secrets)
-                ganai is_root18 == 1 && has_key_lit18 == 0 && cred_src18 > 0 gi
+                ganai is_root18 == 1 && has_key_lit18 == 0 gi
                     # Read role documents
                     rp18 = ffi_alloc(4096).
                     soul_b18 = ffi_alloc(8192).
@@ -1777,6 +1755,9 @@ ganai is_health == 0 gi
                         ignored = memcpy(seg18, sk18, strlen(sk18)).
                         ol18 = ol18 + .cstr .copy_range(out18, ol18, seg18, 0, strlen(sk18)).
                         ol18 = ol18 + .cstr .write_uint(out18, ol18, rev18).
+                        ganai cred_src18 == 0 gi
+                            sk18 = ", \"credential_status\": {\"configured\": false, \"source\": \"none\", \"has_workspace_override\": false}".
+                        fanmo ganai.
                         ganai cred_src18 == 1 gi
                             sk18 = ", \"credential_status\": {\"configured\": true, \"source\": \"DEEPINFRA_API_KEY\", \"has_workspace_override\": false}".
                         fanmo ganai.

@@ -3434,12 +3434,41 @@
     return tools;
   }
 
+  function legacyBlockToText(b) {
+    if (!b || typeof b !== "object") return "";
+    if (b.type === "heading") return b.text || "";
+    if (b.type === "paragraph" || b.type === "quote") return b.text || "";
+    if (b.type === "callout") return (b.title ? b.title + ": " : "") + (b.text || "");
+    if (b.type === "list") return Array.isArray(b.items) ? b.items.map(x => "- " + x).join("\n") : "";
+    if (b.type === "code") return b.code || "";
+    if (b.type === "link") return (b.label || b.url || "");
+    if (b.type === "table") return Array.isArray(b.headers) ? b.headers.join(" | ") : "";
+    if (b.type === "divider") return "---";
+    return b.text || "";
+  }
+
+  function normalizeWikiBlocksToRows(blocks) {
+    if (!Array.isArray(blocks) || blocks.length === 0) return [];
+    let changed = false;
+    const out = blocks.map(b => {
+      if (b && b.type === "columns") return b;
+      changed = true;
+      return { type: "columns", columns: [{ text: legacyBlockToText(b) }] };
+    });
+    return changed ? out : blocks;
+  }
+
   function renderWikiVisualEditor() {
     const root = document.getElementById("wiki-visual-editor");
     if (!root || !wikiState.draft) return;
     const d = wikiState.draft;
     if (!Array.isArray(d.tags)) d.tags = [];
     if (!Array.isArray(d.blocks)) d.blocks = [];
+    const normalized = normalizeWikiBlocksToRows(d.blocks);
+    if (normalized !== d.blocks) {
+      d.blocks = normalized;
+      syncJsonTextareaFromDraft();
+    }
     root.innerHTML = "";
 
     // Header (looks like .wiki-article-header)
@@ -3740,6 +3769,10 @@
           const body = makeEditableEl("div", textVal, "wiki-column-body", (v) => {
             block.columns[ci].text = v;
           });
+          body.addEventListener("focus", () => {
+            wikiState.activeRowIdx = idx;
+            wikiState.activeColIdx = ci;
+          });
           body.dataset.placeholder = "Column " + (ci + 1) + " (1/" + denom + ")";
           cell.appendChild(body);
           grid.appendChild(cell);
@@ -3813,20 +3846,33 @@
       renderWikiVisualEditor();
       return;
     }
-    const defaults = {
-      heading: { type: "heading", level: 2, text: "New heading" },
-      paragraph: { type: "paragraph", text: "Write something..." },
-      list: { type: "list", ordered: false, items: ["First item"] },
-      code: { type: "code", language: "json", code: "{}" },
-      quote: { type: "quote", text: "Quote text" },
-      callout: { type: "callout", tone: "info", title: "Note", text: "Callout text" },
-      table: { type: "table", headers: ["Column 1", "Column 2"], rows: [["", ""]] },
-      link: { type: "link", label: "Link", url: "https://example.com" },
-      divider: { type: "divider" },
+    const snippets = {
+      heading: "New heading",
+      paragraph: "Write something...",
+      list: "- First item",
+      code: "{}",
+      quote: "> Quote text",
+      callout: "Note: Callout text",
+      table: "Column 1 | Column 2",
+      link: "[[slug|Link]]",
+      divider: "---",
     };
-    const next = defaults[type];
-    if (!next) return;
-    wikiState.draft.blocks.push(next);
+    const snippet = snippets[type];
+    if (snippet == null) return;
+    const row = wikiState.draft.blocks[targetRowIdx];
+    if (!Array.isArray(row.columns) || row.columns.length === 0) {
+      row.columns = [{ text: "" }];
+    }
+    const colIdx = typeof wikiState.activeColIdx === "number" &&
+      wikiState.activeColIdx >= 0 && wikiState.activeColIdx < row.columns.length
+      ? wikiState.activeColIdx
+      : row.columns.length - 1;
+    const col = typeof row.columns[colIdx] === "string"
+      ? (row.columns[colIdx] = { text: row.columns[colIdx] })
+      : row.columns[colIdx];
+    col.text = col.text ? (col.text + "\n" + snippet) : snippet;
+    wikiState.activeRowIdx = targetRowIdx;
+    wikiState.activeColIdx = colIdx;
     syncJsonTextareaFromDraft();
     renderWikiVisualEditor();
   };

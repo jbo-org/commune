@@ -10,7 +10,7 @@ fancu .send_json_resp(peer, status_line, body_ptr, body_len, nosignal) namcu gas
     seg = ffi_alloc(64).
     hl = strlen(status_line).
     ignored = memcpy(hdr, status_line, hl).
-    p_ct = "\r\nContent-Type: application/json\r\nContent-Length: ".
+    p_ct = "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ".
     ignored = memcpy(seg, p_ct, strlen(p_ct)).
     hl = hl + .cstr .copy_range(hdr, hl, seg, 0, strlen(p_ct)).
     hl = hl + .cstr .write_uint(hdr, hl, body_len).

@@ -1,6 +1,6 @@
 # W-22: Migrate `view-settings` (`Settings`) to WASM JBO
 
-**Status:** OPEN
+**Status:** IN_PROGRESS
 **Priority:** MEDIUM
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-10, W-11, W-14

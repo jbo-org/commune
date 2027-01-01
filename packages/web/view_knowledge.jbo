@@ -1,0 +1,11 @@
+# W-18: Client-side Knowledge/RAG view module for WASM JBO (packages/web/view_knowledge.jbo).
+fancu vrag_view_id() namcu gasnu
+    xruti 4.
+fanmo fancu.
+
+fancu vrag_needs_url_encode(c) namcu gasnu
+    ganai c == 58 || c == 47 || c == 32 || c == 35 || c == 63 || c == 38 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

@@ -1,0 +1,12 @@
+# W-16: Client-side Tickets view module for WASM JBO (packages/web/view_tickets.jbo).
+fancu vtickets_view_id() namcu gasnu
+    xruti 2.
+fanmo fancu.
+
+fancu vtickets_poll_ms() namcu gasnu
+    xruti 2000.
+fanmo fancu.
+
+fancu vtickets_offline_backoff_ms() namcu gasnu
+    xruti 10000.
+fanmo fancu.

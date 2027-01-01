@@ -1,0 +1,11 @@
+# W-17: Client-side Network/Hierarchy view module for WASM JBO (packages/web/view_network.jbo).
+fancu vnet_view_id() namcu gasnu
+    xruti 3.
+fanmo fancu.
+
+fancu vnet_is_revoked_status(http_status) namcu gasnu
+    ganai http_status == 403 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

@@ -1,0 +1,11 @@
+# W-21: Client-side Files view module for WASM JBO (packages/web/view_files.jbo).
+fancu vfiles_view_id() namcu gasnu
+    xruti 7.
+fanmo fancu.
+
+fancu vfiles_is_branch_conflict(http_status) namcu gasnu
+    ganai http_status == 409 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

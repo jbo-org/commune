@@ -1,6 +1,6 @@
 # W-21: Migrate `view-files` (`Files` + Git Revisions & Branches) to WASM JBO
 
-**Status:** OPEN
+**Status:** IN_PROGRESS
 **Priority:** HIGH
 **Epic:** [0044-wasm-jbo-frontend-epic.md](0044-wasm-jbo-frontend-epic.md)
 **Depends on:** W-10, W-11, W-12, W-14

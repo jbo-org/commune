@@ -16,6 +16,14 @@ cat \
   "$ROOT/packages/web/render.jbo" \
   "$ROOT/packages/web/wiki_reactive.jbo" \
   "$ROOT/packages/web/ui_kit.jbo" \
+  "$ROOT/packages/web/view_chat.jbo" \
+  "$ROOT/packages/web/view_tickets.jbo" \
+  "$ROOT/packages/web/view_network.jbo" \
+  "$ROOT/packages/web/view_knowledge.jbo" \
+  "$ROOT/packages/web/view_wiki.jbo" \
+  "$ROOT/packages/web/view_agents.jbo" \
+  "$ROOT/packages/web/view_files.jbo" \
+  "$ROOT/packages/web/view_settings.jbo" \
   > "$TMP"
 "$JBO_BIN" --jbvm "$ROOT/web/commune_web.jbvm" "$TMP"
 "$ROOT/scripts/wasm-sri.sh" "$ROOT/web/jbo_vm.wasm"

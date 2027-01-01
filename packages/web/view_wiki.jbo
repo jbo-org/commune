@@ -1,0 +1,18 @@
+# W-19: Client-side Wiki view module for WASM JBO (packages/web/view_wiki.jbo).
+fancu vwiki_view_id() namcu gasnu
+    xruti 5.
+fanmo fancu.
+
+fancu vwiki_col_denom_after_add(cur_cols) namcu gasnu
+    ganai cur_cols < 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti cur_cols + 1.
+fanmo fancu.
+
+fancu vwiki_col_denom_after_del(cur_cols) namcu gasnu
+    ganai cur_cols <= 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti cur_cols - 1.
+fanmo fancu.

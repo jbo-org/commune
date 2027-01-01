@@ -1,0 +1,12 @@
+# W-15: Client-side Chat view module for WASM JBO (packages/web/view_chat.jbo).
+# Never calls external provider URLs directly; all inference goes through /api/session.
+fancu vchat_view_id() namcu gasnu
+    xruti 1.
+fanmo fancu.
+
+fancu vchat_is_empty_or_done(len) namcu gasnu
+    ganai len <= 0 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

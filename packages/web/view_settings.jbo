@@ -1,0 +1,12 @@
+# W-22: Client-side Settings view module for WASM JBO (packages/web/view_settings.jbo).
+# Provider keys remain strictly host-only (data/provider.key).
+fancu vsettings_view_id() namcu gasnu
+    xruti 8.
+fanmo fancu.
+
+fancu vsettings_has_token_conflict(baseline_hash, current_hash) namcu gasnu
+    ganai baseline_hash != current_hash gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

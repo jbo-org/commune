@@ -1,0 +1,11 @@
+# W-20: Client-side Agents view module for WASM JBO (packages/web/view_agents.jbo).
+fancu vagents_view_id() namcu gasnu
+    xruti 6.
+fanmo fancu.
+
+fancu vagents_is_deny_rule(first_byte) namcu gasnu
+    ganai first_byte == 33 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.

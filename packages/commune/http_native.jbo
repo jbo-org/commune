@@ -4674,4 +4674,467 @@ fancu .handle_peer_post(peer, hbuf, lineend, headerend, bbuf, blen, workspace_pa
     xruti 1.
 fanmo fancu.
 
+# Check agent.permissions in commune.json for scratchpad (key, verb).
+# Returns 1=allowed, -1=explicit deny, 0=default deny.
+fancu .check_scratchpad_perm(workspace_path, key_b, key_l, verb_b, verb_l) namcu gasnu
+    cfg_p = ffi_alloc(4096).
+    ignored = snprintf(cfg_p, 4096, "%s/commune.json", workspace_path).
+    cfg_b = ffi_alloc(16384).
+    cfg_l = .cfs .read_all(cfg_p, cfg_b, 16383).
+    ffi_free(cfg_p).
+    ganai cfg_l <= 0 gi
+        ffi_free(cfg_b).
+        xruti 0.
+    fanmo ganai.
+    agp = .cwiki .find_key_lit(cfg_b, 0, cfg_l, "agent").
+    ganai agp < 0 || .cstr .byte_at(cfg_b, agp) != 123 gi
+        ffi_free(cfg_b).
+        xruti 0.
+    fanmo ganai.
+    pmp = .cwiki .find_key_lit(cfg_b, agp, cfg_l, "permissions").
+    ganai pmp < 0 || .cstr .byte_at(cfg_b, pmp) != 91 gi
+        ffi_free(cfg_b).
+        xruti 0.
+    fanmo ganai.
+    pme = .cjson .skip_value(cfg_b, pmp, cfg_l).
+    res = .ccore .eval_scratchpad_perm(cfg_b, pmp, pme, key_b, key_l, verb_b, verb_l).
+    ffi_free(cfg_b).
+    xruti res.
+fanmo fancu.
+
+# Load <workspace>/data/scratchpads.json array into out_buf (seeds index 0 from scratchpad.md if missing).
+fancu .load_scratchpads_array(workspace_path, out_buf, max_out) namcu gasnu
+    sp_p = ffi_alloc(4200).
+    ignored = snprintf(sp_p, 4200, "%s/data/scratchpads.json", workspace_path).
+    sl = .cfs .read_all(sp_p, out_buf, max_out - 1).
+    ffi_free(sp_p).
+    ganai sl > 0 gi
+        fs = .cjson .skip_ws(out_buf, 0, sl).
+        ganai fs < sl && .cstr .byte_at(out_buf, fs) == 91 gi
+            xruti sl.
+        fanmo ganai.
+    fanmo ganai.
+    # Seed index 0 from legacy scratchpad.md
+    legacy_p = ffi_alloc(4096).
+    ignored = snprintf(legacy_p, 4096, "%s/scratchpad.md", workspace_path).
+    legacy_b = ffi_alloc(32768).
+    legacy_l = .cfs .read_all(legacy_p, legacy_b, 32767).
+    ffi_free(legacy_p).
+    ganai legacy_l < 0 gi
+        legacy_l = 0.
+    fanmo ganai.
+    ol = .cwiki .append_lit(out_buf, 0, max_out, "[{\"id\":\"0\",\"index\":0,\"title\":\"Global Scratchpad 0\",\"content\":").
+    ol = ol + .cjson .write_escaped_string(out_buf, ol, legacy_b, legacy_l).
+    ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"revision\":1,\"updated_at\":").
+    ol = .cwiki .append_uint(out_buf, ol, max_out, time(null)).
+    ol = .cwiki .append_lit(out_buf, ol, max_out, ",\"updated_by\":\"system\"}]").
+    ffi_free(legacy_b).
+    xruti ol.
+fanmo fancu.
+
+# Persist scratchpads array atomically to <workspace>/data/scratchpads.json.
+fancu .save_scratchpads_array(workspace_path, arr_b, arr_l) namcu gasnu
+    data_dir = ffi_alloc(4096).
+    ignored = snprintf(data_dir, 4096, "%s/data", workspace_path).
+    ignored = mkdir(data_dir, 448).
+    sp_p = ffi_alloc(4200).
+    ignored = snprintf(sp_p, 4200, "%s/scratchpads.json", data_dir).
+    ffi_free(data_dir).
+    tmp_p = ffi_alloc(4250).
+    ignored = snprintf(tmp_p, 4250, "%s.tmp", sp_p).
+    wrote = .cfs .write_all(tmp_p, arr_b, arr_l).
+    ganai wrote == arr_l gi
+        ignored = rename(tmp_p, sp_p).
+    fanmo ganai.
+    ffi_free(tmp_p).
+    ffi_free(sp_p).
+    ganai wrote == arr_l gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Send 403 error naming the exact missing/denied scratchpad permission.
+fancu .send_scratchpad_denied(peer, perm_res, key_b, key_l, verb_b, verb_l, nosignal) namcu gasnu
+    out = ffi_alloc(512).
+    ol = 0.
+    ganai perm_res == -1 gi
+        ol = .cwiki .append_lit(out, 0, 512, "{\"ok\":false,\"error\":\"Permission denied by explicit rule for scratchpad.").
+    fanmo ganai.
+    ganai perm_res != -1 gi
+        ol = .cwiki .append_lit(out, 0, 512, "{\"ok\":false,\"error\":\"Permission denied: requires scratchpad.").
+    fanmo ganai.
+    ganai key_l > 0 gi
+        ol = .cwiki .append_slice(out, ol, 512, key_b, 0, key_l).
+        ol = .cwiki .append_byte(out, ol, 512, 46).
+    fanmo ganai.
+    ol = .cwiki .append_slice(out, ol, 512, verb_b, 0, verb_l).
+    ol = .cwiki .append_lit(out, ol, 512, "\"}").
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 403 Forbidden", out, ol, nosignal).
+    ffi_free(out).
+    xruti 1.
+fanmo fancu.
+
+# Pure-JBO shared multi-scratchpad handler (read / create / edit / delete).
+# verb_override: pass "" to read "action" from JSON body.
+# enforce_perms: 1 to strictly enforce agent.permissions via .ccore .eval_scratchpad_perm.
+fancu .handle_scratchpad_ops(peer, bbuf, blen, workspace_path, enforce_perms, verb_override_b, verb_override_l, nosignal) namcu gasnu
+    s = .cjson .skip_ws(bbuf, 0, blen).
+    ganai s >= blen || .cstr .byte_at(bbuf, s) != 123 gi
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 400 Bad Request", "{\"ok\":false,\"error\":\"Invalid JSON object\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    verb_b = ffi_alloc(64).
+    verb_l = 0.
+    ganai verb_override_l > 0 gi
+        verb_l = .cwiki .append_slice(verb_b, 0, 64, verb_override_b, 0, verb_override_l).
+    fanmo ganai.
+    ganai verb_l <= 0 gi
+        verb_l = .cnative .json_str_field(bbuf, s, blen, "action", verb_b).
+    fanmo ganai.
+
+    # Normalize action: update -> edit
+    cmp = ffi_alloc(32).
+    is_read = 0.
+    is_create = 0.
+    is_edit = 0.
+    is_del = 0.
+    ignored = memcpy(cmp, "read", 4).
+    ganai verb_l == 4 && .cstr .buf_eq_range(verb_b, 0, cmp, 0, 4) == 1 gi
+        is_read = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "create", 6).
+    ganai verb_l == 6 && .cstr .buf_eq_range(verb_b, 0, cmp, 0, 6) == 1 gi
+        is_create = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "edit", 4).
+    ganai verb_l == 4 && .cstr .buf_eq_range(verb_b, 0, cmp, 0, 4) == 1 gi
+        is_edit = 1.
+    fanmo ganai.
+    ignored = memcpy(cmp, "update", 6).
+    ganai verb_l == 6 && .cstr .buf_eq_range(verb_b, 0, cmp, 0, 6) == 1 gi
+        is_edit = 1.
+        verb_l = .cwiki .append_lit(verb_b, 0, 64, "edit").
+    fanmo ganai.
+    ignored = memcpy(cmp, "delete", 6).
+    ganai verb_l == 6 && .cstr .buf_eq_range(verb_b, 0, cmp, 0, 6) == 1 gi
+        is_del = 1.
+    fanmo ganai.
+    ffi_free(cmp).
+    ganai is_read == 0 && is_create == 0 && is_edit == 0 && is_del == 0 gi
+        ffi_free(verb_b).
+        xruti 0.
+    fanmo ganai.
+
+    # Extract key / id / index (default "0" for non-create ops)
+    key_b = ffi_alloc(128).
+    key_l = 0.
+    ganai is_create == 0 gi
+        key_l = .cnative .json_str_field(bbuf, s, blen, "key", key_b).
+        ganai key_l <= 0 gi
+            key_l = .cnative .json_str_field(bbuf, s, blen, "id", key_b).
+        fanmo ganai.
+        ganai key_l <= 0 gi
+            ixp = .cwiki .find_key_lit(bbuf, s, blen, "index").
+            ganai ixp >= 0 gi
+                ixv = .cjson .read_int_at(bbuf, ixp, blen).
+                ganai ixv >= 0 gi
+                    key_l = .cwiki .append_uint(key_b, 0, 128, ixv).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo ganai.
+        ganai key_l <= 0 gi
+            key_l = .cwiki .append_lit(key_b, 0, 128, "0").
+        fanmo ganai.
+    fanmo ganai.
+
+    # Enforce agent.permissions when required
+    ganai enforce_perms == 1 gi
+        pr = .cnative .check_scratchpad_perm(workspace_path, key_b, key_l, verb_b, verb_l).
+        ganai pr != 1 gi
+            ignored = .cnative .send_scratchpad_denied(peer, pr, key_b, key_l, verb_b, verb_l, nosignal).
+            ffi_free(key_b).
+            ffi_free(verb_b).
+            xruti 1.
+        fanmo ganai.
+    fanmo ganai.
+    ffi_free(verb_b).
+
+    arr_b = ffi_alloc(131072).
+    arr_l = .cnative .load_scratchpads_array(workspace_path, arr_b, 131072).
+    arr_s = .cjson .skip_ws(arr_b, 0, arr_l).
+    arr_e = .cjson .skip_value(arr_b, arr_s, arr_l).
+    cnt = .cjson .count_array(arr_b, arr_s, arr_l).
+
+    # ACTION: CREATE
+    ganai is_create == 1 gi
+        title_b = ffi_alloc(256).
+        title_l = .cwiki .read_str_field(bbuf, s, blen, "title", title_b).
+        ganai title_l <= 0 gi
+            title_l = .cwiki .append_lit(title_b, 0, 256, "Scratchpad ").
+            title_l = .cwiki .append_uint(title_b, title_l, 256, cnt).
+        fanmo ganai.
+        cnt_b = ffi_alloc(32768).
+        cnt_l = .cwiki .read_str_field(bbuf, s, blen, "content", cnt_b).
+        ganai cnt_l < 0 gi
+            cnt_l = 0.
+        fanmo ganai.
+        by_b = ffi_alloc(128).
+        by_l = .cnative .json_str_field(bbuf, s, blen, "updated_by", by_b).
+        ganai by_l <= 0 gi
+            by_l = .cnative .json_str_field(bbuf, s, blen, "agent_id", by_b).
+        fanmo ganai.
+        ganai by_l <= 0 gi
+            by_l = .cwiki .append_lit(by_b, 0, 128, "agent").
+        fanmo ganai.
+        new_id = ffi_alloc(64).
+        new_idl = .cwiki .append_uint(new_id, 0, 64, cnt).
+
+        entry = ffi_alloc(40000).
+        el = .cwiki .append_lit(entry, 0, 40000, "{\"id\":").
+        el = el + .cjson .write_escaped_string(entry, el, new_id, new_idl).
+        el = .cwiki .append_lit(entry, el, 40000, ",\"index\":").
+        el = .cwiki .append_uint(entry, el, 40000, cnt).
+        el = .cwiki .append_lit(entry, el, 40000, ",\"title\":").
+        el = el + .cjson .write_escaped_string(entry, el, title_b, title_l).
+        el = .cwiki .append_lit(entry, el, 40000, ",\"content\":").
+        el = el + .cjson .write_escaped_string(entry, el, cnt_b, cnt_l).
+        el = .cwiki .append_lit(entry, el, 40000, ",\"revision\":1,\"updated_at\":").
+        el = .cwiki .append_uint(entry, el, 40000, time(null)).
+        el = .cwiki .append_lit(entry, el, 40000, ",\"updated_by\":").
+        el = el + .cjson .write_escaped_string(entry, el, by_b, by_l).
+        el = .cwiki .append_byte(entry, el, 40000, 125).
+        ffi_free(by_b).
+        ffi_free(cnt_b).
+        ffi_free(title_b).
+
+        out_a = ffi_alloc(180000).
+        ol = .cwiki .append_byte(out_a, 0, 180000, 91).
+        ganai arr_e > arr_s + 2 gi
+            ins = .cjson .skip_ws(arr_b, arr_s + 1, arr_e - 1).
+            ganai ins < arr_e - 1 gi
+                ol = .cwiki .append_slice(out_a, ol, 180000, arr_b, ins, (arr_e - 1) - ins).
+                ol = .cwiki .append_byte(out_a, ol, 180000, 44).
+            fanmo ganai.
+        fanmo ganai.
+        ol = .cwiki .append_slice(out_a, ol, 180000, entry, 0, el).
+        ol = .cwiki .append_byte(out_a, ol, 180000, 93).
+        ffi_free(arr_b).
+        ignored = .cnative .save_scratchpads_array(workspace_path, out_a, ol).
+        ffi_free(out_a).
+
+        resp = ffi_alloc(42000).
+        rl = .cwiki .append_lit(resp, 0, 42000, "{\"ok\":true,\"index\":").
+        rl = .cwiki .append_uint(resp, rl, 42000, cnt).
+        rl = .cwiki .append_lit(resp, rl, 42000, ",\"id\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, new_id, new_idl).
+        rl = .cwiki .append_lit(resp, rl, 42000, ",\"scratchpad\":").
+        rl = .cwiki .append_slice(resp, rl, 42000, entry, 0, el).
+        rl = .cwiki .append_byte(resp, rl, 42000, 125).
+        ffi_free(entry).
+        ffi_free(new_id).
+        ffi_free(key_b).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+        ffi_free(resp).
+        xruti 1.
+    fanmo ganai.
+
+    # ACTION: READ
+    ganai is_read == 1 gi
+        eid = ffi_alloc(128).
+        cur = .cjson .skip_ws(arr_b, arr_s + 1, arr_e).
+        idx_i = 0.
+        cabna cur < arr_e && .cstr .byte_at(arr_b, cur) != 93 gasnu
+            ev = .cjson .skip_value(arr_b, cur, arr_e).
+            ganai ev <= cur gi
+                cur = arr_e.
+            fanmo ganai.
+            ganai ev > cur && cur < arr_e gi
+                el_id = .cnative .json_str_field(arr_b, cur, ev, "id", eid).
+                idx_s = ffi_alloc(32).
+                idx_sl = .cwiki .append_uint(idx_s, 0, 32, idx_i).
+                m_id = el_id == key_l && .cstr .buf_eq_range(eid, 0, key_b, 0, key_l) == 1.
+                m_ix = idx_sl == key_l && .cstr .buf_eq_range(idx_s, 0, key_b, 0, key_l) == 1.
+                ffi_free(idx_s).
+                ganai m_id == 1 || m_ix == 1 gi
+                    resp = ffi_alloc(42000).
+                    rl = .cwiki .append_lit(resp, 0, 42000, "{\"ok\":true,\"index\":").
+                    rl = .cwiki .append_uint(resp, rl, 42000, idx_i).
+                    rl = .cwiki .append_lit(resp, rl, 42000, ",\"scratchpad\":").
+                    rl = .cwiki .append_slice(resp, rl, 42000, arr_b, cur, ev - cur).
+                    rl = .cwiki .append_byte(resp, rl, 42000, 125).
+                    ffi_free(eid).
+                    ffi_free(arr_b).
+                    ffi_free(key_b).
+                    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+                    ffi_free(resp).
+                    xruti 1.
+                fanmo ganai.
+                idx_i = idx_i + 1.
+                cur = .cjson .skip_ws(arr_b, ev, arr_e).
+                ganai cur < arr_e && .cstr .byte_at(arr_b, cur) == 44 gi
+                    cur = .cjson .skip_ws(arr_b, cur + 1, arr_e).
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ffi_free(eid).
+        ffi_free(arr_b).
+        ffi_free(key_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Scratchpad not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+
+    # ACTION: EDIT or DELETE
+    new_cnt_b = ffi_alloc(32768).
+    new_cnt_l = .cwiki .read_str_field(bbuf, s, blen, "content", new_cnt_b).
+    new_ttl_b = ffi_alloc(256).
+    new_ttl_l = .cwiki .read_str_field(bbuf, s, blen, "title", new_ttl_b).
+    by_b = ffi_alloc(128).
+    by_l = .cnative .json_str_field(bbuf, s, blen, "updated_by", by_b).
+    ganai by_l <= 0 gi
+        by_l = .cnative .json_str_field(bbuf, s, blen, "agent_id", by_b).
+    fanmo ganai.
+    ganai by_l <= 0 gi
+        by_l = .cwiki .append_lit(by_b, 0, 128, "agent").
+    fanmo ganai.
+
+    out_a = ffi_alloc(180000).
+    ol = .cwiki .append_byte(out_a, 0, 180000, 91).
+    updated_obj = ffi_alloc(40000).
+    updated_ol = 0.
+    found = 0.
+    em = 0.
+    eid = ffi_alloc(128).
+    cur = .cjson .skip_ws(arr_b, arr_s + 1, arr_e).
+    idx_i = 0.
+    cabna cur < arr_e && .cstr .byte_at(arr_b, cur) != 93 gasnu
+        ev = .cjson .skip_value(arr_b, cur, arr_e).
+        ganai ev <= cur gi
+            cur = arr_e.
+        fanmo ganai.
+        ganai ev > cur && cur < arr_e gi
+            el_id = .cnative .json_str_field(arr_b, cur, ev, "id", eid).
+            idx_s = ffi_alloc(32).
+            idx_sl = .cwiki .append_uint(idx_s, 0, 32, idx_i).
+            m_id = el_id == key_l && .cstr .buf_eq_range(eid, 0, key_b, 0, key_l) == 1.
+            m_ix = idx_sl == key_l && .cstr .buf_eq_range(idx_s, 0, key_b, 0, key_l) == 1.
+            ffi_free(idx_s).
+            is_target = m_id == 1 || m_ix == 1.
+            ganai is_target == 1 && is_del == 1 gi
+                found = 1.
+            fanmo ganai.
+            ganai is_target == 1 && is_edit == 1 gi
+                found = 1.
+                old_rev = 1.
+                rvp = .cwiki .find_key_lit(arr_b, cur, ev, "revision").
+                ganai rvp >= 0 gi
+                    old_rev = .cjson .read_int_at(arr_b, rvp, ev).
+                fanmo ganai.
+                use_ttl_b = new_ttl_b.
+                use_ttl_l = new_ttl_l.
+                old_ttl_b = ffi_alloc(256).
+                ganai use_ttl_l <= 0 gi
+                    use_ttl_l = .cwiki .read_str_field(arr_b, cur, ev, "title", old_ttl_b).
+                    ganai use_ttl_l < 0 gi
+                        use_ttl_l = 0.
+                    fanmo ganai.
+                    use_ttl_b = old_ttl_b.
+                fanmo ganai.
+                use_cnt_b = new_cnt_b.
+                use_cnt_l = new_cnt_l.
+                old_cnt_b = ffi_alloc(32768).
+                ganai use_cnt_l < 0 gi
+                    use_cnt_l = .cwiki .read_str_field(arr_b, cur, ev, "content", old_cnt_b).
+                    ganai use_cnt_l < 0 gi
+                        use_cnt_l = 0.
+                    fanmo ganai.
+                    use_cnt_b = old_cnt_b.
+                fanmo ganai.
+                updated_ol = .cwiki .append_lit(updated_obj, 0, 40000, "{\"id\":").
+                updated_ol = updated_ol + .cjson .write_escaped_string(updated_obj, updated_ol, eid, el_id).
+                updated_ol = .cwiki .append_lit(updated_obj, updated_ol, 40000, ",\"index\":").
+                updated_ol = .cwiki .append_uint(updated_obj, updated_ol, 40000, idx_i).
+                updated_ol = .cwiki .append_lit(updated_obj, updated_ol, 40000, ",\"title\":").
+                updated_ol = updated_ol + .cjson .write_escaped_string(updated_obj, updated_ol, use_ttl_b, use_ttl_l).
+                updated_ol = .cwiki .append_lit(updated_obj, updated_ol, 40000, ",\"content\":").
+                updated_ol = updated_ol + .cjson .write_escaped_string(updated_obj, updated_ol, use_cnt_b, use_cnt_l).
+                updated_ol = .cwiki .append_lit(updated_obj, updated_ol, 40000, ",\"revision\":").
+                updated_ol = .cwiki .append_uint(updated_obj, updated_ol, 40000, old_rev + 1).
+                updated_ol = .cwiki .append_lit(updated_obj, updated_ol, 40000, ",\"updated_at\":").
+                updated_ol = .cwiki .append_uint(updated_obj, updated_ol, 40000, time(null)).
+                updated_ol = .cwiki .append_lit(updated_obj, updated_ol, 40000, ",\"updated_by\":").
+                updated_ol = updated_ol + .cjson .write_escaped_string(updated_obj, updated_ol, by_b, by_l).
+                updated_ol = .cwiki .append_byte(updated_obj, updated_ol, 40000, 125).
+                # Sync index 0 to legacy scratchpad.md
+                ganai idx_i == 0 gi
+                    leg_p = ffi_alloc(4096).
+                    ignored = snprintf(leg_p, 4096, "%s/scratchpad.md", workspace_path).
+                    ignored = .cfs .write_all(leg_p, use_cnt_b, use_cnt_l).
+                    ffi_free(leg_p).
+                fanmo ganai.
+                ffi_free(old_cnt_b).
+                ffi_free(old_ttl_b).
+                ganai em > 0 gi
+                    ol = .cwiki .append_byte(out_a, ol, 180000, 44).
+                fanmo ganai.
+                ol = .cwiki .append_slice(out_a, ol, 180000, updated_obj, 0, updated_ol).
+                em = em + 1.
+            fanmo ganai.
+            ganai is_target == 0 gi
+                ganai em > 0 gi
+                    ol = .cwiki .append_byte(out_a, ol, 180000, 44).
+                fanmo ganai.
+                ol = .cwiki .append_slice(out_a, ol, 180000, arr_b, cur, ev - cur).
+                em = em + 1.
+            fanmo ganai.
+            idx_i = idx_i + 1.
+            cur = .cjson .skip_ws(arr_b, ev, arr_e).
+            ganai cur < arr_e && .cstr .byte_at(arr_b, cur) == 44 gi
+                cur = .cjson .skip_ws(arr_b, cur + 1, arr_e).
+            fanmo ganai.
+        fanmo ganai.
+    fanmo cabna.
+    ffi_free(eid).
+    ffi_free(by_b).
+    ffi_free(new_ttl_b).
+    ffi_free(new_cnt_b).
+    ffi_free(arr_b).
+
+    ganai found == 0 gi
+        ffi_free(updated_obj).
+        ffi_free(out_a).
+        ffi_free(key_b).
+        ignored = .cnative .send_json_lit(peer, "HTTP/1.1 404 Not Found", "{\"ok\":false,\"error\":\"Scratchpad not found\"}", nosignal).
+        xruti 1.
+    fanmo ganai.
+    ol = .cwiki .append_byte(out_a, ol, 180000, 93).
+    ignored = .cnative .save_scratchpads_array(workspace_path, out_a, ol).
+    ffi_free(out_a).
+
+    ganai is_del == 1 gi
+        ffi_free(updated_obj).
+        resp = ffi_alloc(512).
+        rl = .cwiki .append_lit(resp, 0, 512, "{\"ok\":true,\"deleted\":true,\"key\":").
+        rl = rl + .cjson .write_escaped_string(resp, rl, key_b, key_l).
+        rl = .cwiki .append_byte(resp, rl, 512, 125).
+        ffi_free(key_b).
+        ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+        ffi_free(resp).
+        xruti 1.
+    fanmo ganai.
+
+    resp = ffi_alloc(42000).
+    rl = .cwiki .append_lit(resp, 0, 42000, "{\"ok\":true,\"key\":").
+    rl = rl + .cjson .write_escaped_string(resp, rl, key_b, key_l).
+    rl = .cwiki .append_lit(resp, rl, 42000, ",\"scratchpad\":").
+    rl = .cwiki .append_slice(resp, rl, 42000, updated_obj, 0, updated_ol).
+    rl = .cwiki .append_byte(resp, rl, 42000, 125).
+    ffi_free(updated_obj).
+    ffi_free(key_b).
+    ignored = .cnative .send_json_resp(peer, "HTTP/1.1 200 OK", resp, rl, nosignal).
+    ffi_free(resp).
+    xruti 1.
+fanmo fancu.
+
 girzu .

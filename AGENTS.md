@@ -4,6 +4,7 @@
 - **`../compiler` is strictly YOUR JOB TO FIX**
 - **Use latest `jbo`**
 - **Git & Versioning**: commit and push obsessively unless explicitly instructed. When bumping versions, update both `VERSION` and `jbo.package.json` in lockstep.
+- **Tickets for `/goal`**: write a ticket under `tickets/` for every new `/goal` before implementing it.
 
 ## 2. Configuration, Naming & Completion Standards
 - **JSON-only configuration**: All configuration uses JSON (`commune.json`). Never introduce Lua (`config.lua`) or executable code as configuration.

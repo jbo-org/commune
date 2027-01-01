@@ -35,7 +35,47 @@ fancu .glob_match(pat, p_start, p_end, tgt, t_start, t_end) namcu gasnu
         ganai t_len < prefix_len gi
             xruti 0.
         fanmo ganai.
-        xruti .cstr .buf_eq_range(pat, p_start, tgt, t_start, prefix_len).
+        ganai .cstr .find_byte(pat, p_start, p_end - 1, 42) < 0 gi
+            xruti .cstr .buf_eq_range(pat, p_start, tgt, t_start, prefix_len).
+        fanmo ganai.
+    fanmo ganai.
+    # General wildcard '*' in any position (e.g. "scratchpad.*.delete")
+    star_pos = .cstr .find_byte(pat, p_start, p_end, 42).
+    ganai star_pos >= 0 gi
+        pi = p_start.
+        ti = t_start.
+        saved_star = -1.
+        saved_ti = t_start.
+        cabna ti < t_end gasnu
+            stepped = 0.
+            ganai pi < p_end && .cstr .byte_at(pat, pi) == 42 gi
+                saved_star = pi.
+                pi = pi + 1.
+                saved_ti = ti.
+                stepped = 1.
+            fanmo ganai.
+            ganai stepped == 0 && pi < p_end && .cstr .byte_at(pat, pi) == .cstr .byte_at(tgt, ti) gi
+                pi = pi + 1.
+                ti = ti + 1.
+                stepped = 1.
+            fanmo ganai.
+            ganai stepped == 0 && saved_star >= 0 gi
+                pi = saved_star + 1.
+                saved_ti = saved_ti + 1.
+                ti = saved_ti.
+                stepped = 1.
+            fanmo ganai.
+            ganai stepped == 0 gi
+                xruti 0.
+            fanmo ganai.
+        fanmo cabna.
+        cabna pi < p_end && .cstr .byte_at(pat, pi) == 42 gasnu
+            pi = pi + 1.
+        fanmo cabna.
+        ganai pi == p_end gi
+            xruti 1.
+        fanmo ganai.
+        xruti 0.
     fanmo ganai.
     # Exact match
     ganai p_len != t_len gi
@@ -55,6 +95,13 @@ fancu .eval_perm_rule(rule, r_len, cap, c_len, tgt, t_len) namcu gasnu
     fanmo ganai.
     colon = .cstr .find_byte(rule, r_start, r_len, 58).
     ganai colon < 0 gi
+        # Standalone dot-separated rule (e.g. "scratchpad.0.read", "scratchpad.create", "scratchpad.*.delete").
+        ganai .ccore .glob_match(rule, r_start, r_len, cap, 0, c_len) == 1 gi
+            ganai is_deny == 1 gi
+                xruti -1.
+            fanmo ganai.
+            xruti 1.
+        fanmo ganai.
         xruti 0.
     fanmo ganai.
     rcap_len = colon - r_start.
@@ -133,6 +180,54 @@ fancu .eval_perm_list(jbuf, arr_pos, end_pos, cap, c_len, tgt, t_len) namcu gasn
         xruti -1.
     fanmo ganai.
     ganai has_allow == 1 gi
+        xruti 1.
+    fanmo ganai.
+    xruti 0.
+fanmo fancu.
+
+# Evaluate scratchpad permission for (key, verb) against JSON array jbuf[arr_pos..end_pos).
+# Supports dot-separated rules:
+#   scratchpad.0.read, scratchpad.1.edit, scratchpad.create, scratchpad.*.delete, !scratchpad.0.delete
+# AND legacy colon rules:
+#   scratchpad.read:*, scratchpad.edit:*, scratchpad.propose:*, scratchpad.delete:*
+# Returns: 1 = allowed, -1 = denied_by_explicit_rule, 0 = denied_by_default.
+fancu .eval_scratchpad_perm(jbuf, arr_pos, end_pos, key_b, key_l, verb_b, verb_l) namcu gasnu
+    pfx = "scratchpad.".
+    plen = strlen(pfx).
+    pb = ffi_alloc(32).
+    ignored = memcpy(pb, pfx, plen).
+
+    cap_dot = ffi_alloc(256).
+    cl = .cstr .copy_range(cap_dot, 0, pb, 0, plen).
+    ganai key_l > 0 gi
+        cl = cl + .cstr .copy_range(cap_dot, cl, key_b, 0, key_l).
+        ignored = .cstr .set_byte(cap_dot, cl, 46).
+        cl = cl + 1.
+    fanmo ganai.
+    cl = cl + .cstr .copy_range(cap_dot, cl, verb_b, 0, verb_l).
+
+    cap_leg = ffi_alloc(128).
+    ll = .cstr .copy_range(cap_leg, 0, pb, 0, plen).
+    ll = ll + .cstr .copy_range(cap_leg, ll, verb_b, 0, verb_l).
+    ffi_free(pb).
+
+    tgt = ffi_alloc(128).
+    tl = 1.
+    ignored = .cstr .set_byte(tgt, 0, 42).
+    ganai key_l > 0 && key_l < 120 gi
+        tl = .cstr .copy_range(tgt, 0, key_b, 0, key_l).
+    fanmo ganai.
+
+    r_dot = .ccore .eval_perm_list(jbuf, arr_pos, end_pos, cap_dot, cl, tgt, tl).
+    r_leg = .ccore .eval_perm_list(jbuf, arr_pos, end_pos, cap_leg, ll, tgt, tl).
+    ffi_free(tgt).
+    ffi_free(cap_leg).
+    ffi_free(cap_dot).
+
+    ganai r_dot == -1 || r_leg == -1 gi
+        xruti -1.
+    fanmo ganai.
+    ganai r_dot == 1 || r_leg == 1 gi
         xruti 1.
     fanmo ganai.
     xruti 0.

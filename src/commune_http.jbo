@@ -2547,6 +2547,38 @@ ganai is_health == 0 gi
                 ffi_free(upd_b25).
             fanmo ganai.
             handled_s25 = 0.
+            # Dispatch multi-scratchpad actions (create/edit/delete/read) or permission-enforced calls.
+            enf25 = 0.
+            ignored = memcpy(kb25, "enforce_permissions", 19).
+            ep25 = .cjson .find_key(bbuf25, 0, blen25, kb25, 19).
+            ganai ep25 >= 0 && .cstr .byte_at(bbuf25, ep25) == 116 gi
+                enf25 = 1.
+            fanmo ganai.
+            ignored = memcpy(kb25, "agent_id", 8).
+            ganai .cjson .find_key(bbuf25, 0, blen25, kb25, 8) >= 0 gi
+                enf25 = 1.
+            fanmo ganai.
+            has_sp_key25 = 0.
+            ignored = memcpy(kb25, "key", 3).
+            ganai .cjson .find_key(bbuf25, 0, blen25, kb25, 3) >= 0 gi
+                has_sp_key25 = 1.
+            fanmo ganai.
+            ignored = memcpy(kb25, "index", 5).
+            ganai .cjson .find_key(bbuf25, 0, blen25, kb25, 5) >= 0 gi
+                has_sp_key25 = 1.
+            fanmo ganai.
+            ignored = memcpy(kb25, "id", 2).
+            ganai .cjson .find_key(bbuf25, 0, blen25, kb25, 2) >= 0 gi
+                has_sp_key25 = 1.
+            fanmo ganai.
+            ganai is_upd25 == 0 || enf25 == 1 || has_sp_key25 == 1 gi
+                no_ovr25 = ffi_alloc(8).
+                handled_s25 = .cnative .handle_scratchpad_ops(peer, bbuf25, blen25, workspace_path, enf25, no_ovr25, 0, nosignal).
+                ffi_free(no_ovr25).
+                ganai handled_s25 == 1 gi
+                    is_upd25 = 0.
+                fanmo ganai.
+            fanmo ganai.
             ganai is_upd25 == 1 gi
                 sm_p25 = ffi_alloc(4096).
                 n_sm25 = snprintf(sm_p25, 4096, "%s/data/scratchpad_meta.json", workspace_path).
@@ -4427,7 +4459,47 @@ ganai is_health == 0 gi
             ffi_free(mbuf38).
             handled_s38 = 0.
             ganai blen38 > 0 gi
-                handled_s38 = .cnative .handle_tools_exec(peer, bbuf38, blen38, workspace_path, nosignal).
+                # Dispatch shared scratchpad tools (strictly enforces scratchpad.<key>.<verb> / scratchpad.create).
+                sp_tb38 = ffi_alloc(64).
+                sp_tl38 = .cnative .json_str_field(bbuf38, 0, blen38, "tool", sp_tb38).
+                sp_vb38 = ffi_alloc(32).
+                sp_vl38 = 0.
+                sp_cmp38 = ffi_alloc(32).
+                ignored = memcpy(sp_cmp38, "scratchpad.read", 15).
+                ganai sp_tl38 == 15 && .cstr .buf_eq_range(sp_tb38, 0, sp_cmp38, 0, 15) == 1 gi
+                    sp_vl38 = .cwiki .append_lit(sp_vb38, 0, 32, "read").
+                fanmo ganai.
+                ignored = memcpy(sp_cmp38, "scratchpad.create", 17).
+                ganai sp_tl38 == 17 && .cstr .buf_eq_range(sp_tb38, 0, sp_cmp38, 0, 17) == 1 gi
+                    sp_vl38 = .cwiki .append_lit(sp_vb38, 0, 32, "create").
+                fanmo ganai.
+                ignored = memcpy(sp_cmp38, "scratchpad.edit", 15).
+                ganai sp_tl38 == 15 && .cstr .buf_eq_range(sp_tb38, 0, sp_cmp38, 0, 15) == 1 gi
+                    sp_vl38 = .cwiki .append_lit(sp_vb38, 0, 32, "edit").
+                fanmo ganai.
+                ignored = memcpy(sp_cmp38, "scratchpad.delete", 17).
+                ganai sp_tl38 == 17 && .cstr .buf_eq_range(sp_tb38, 0, sp_cmp38, 0, 17) == 1 gi
+                    sp_vl38 = .cwiki .append_lit(sp_vb38, 0, 32, "delete").
+                fanmo ganai.
+                ffi_free(sp_cmp38).
+                ffi_free(sp_tb38).
+                ganai sp_vl38 > 0 gi
+                    sp_ap38 = .cwiki .find_key_lit(bbuf38, 0, blen38, "args").
+                    ganai sp_ap38 >= 0 && .cstr .byte_at(bbuf38, sp_ap38) == 123 gi
+                        sp_ae38 = .cjson .skip_value(bbuf38, sp_ap38, blen38).
+                        sp_ab38 = ffi_alloc(sp_ae38 - sp_ap38 + 4).
+                        ignored = .cstr .copy_range(sp_ab38, 0, bbuf38, sp_ap38, sp_ae38 - sp_ap38).
+                        handled_s38 = .cnative .handle_scratchpad_ops(peer, sp_ab38, sp_ae38 - sp_ap38, workspace_path, 1, sp_vb38, sp_vl38, nosignal).
+                        ffi_free(sp_ab38).
+                    fanmo ganai.
+                    ganai handled_s38 == 0 gi
+                        handled_s38 = .cnative .handle_scratchpad_ops(peer, bbuf38, blen38, workspace_path, 1, sp_vb38, sp_vl38, nosignal).
+                    fanmo ganai.
+                fanmo ganai.
+                ffi_free(sp_vb38).
+                ganai handled_s38 == 0 gi
+                    handled_s38 = .cnative .handle_tools_exec(peer, bbuf38, blen38, workspace_path, nosignal).
+                fanmo ganai.
             fanmo ganai.
             ganai handled_s38 == 0 gi
                 native_route = 0.

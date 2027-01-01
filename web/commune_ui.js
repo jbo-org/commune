@@ -3675,10 +3675,62 @@
         hr.className = "wiki-divider";
         const lbl = document.createElement("span");
         lbl.className = "wiki-edit-divider-label";
-        lbl.textContent = "divider";
+        lbl.textContent = "rule";
         dWrap.appendChild(hr);
         dWrap.appendChild(lbl);
         wrap.appendChild(dWrap);
+      } else if (block.type === "columns") {
+        if (!Array.isArray(block.columns) || block.columns.length === 0) {
+          block.columns = [{ text: "" }, { text: "" }];
+        }
+        const denom = block.columns.length;
+        const grid = document.createElement("div");
+        grid.className = "wiki-columns";
+        grid.style.gridTemplateColumns = "repeat(" + denom + ", minmax(0, 1fr))";
+        block.columns.forEach((col, ci) => {
+          const textVal = typeof col === "string" ? col : (col?.text || "");
+          if (typeof col === "string") block.columns[ci] = { text: col };
+          const cell = document.createElement("div");
+          cell.className = "wiki-column";
+          const head = document.createElement("div");
+          head.className = "wiki-column-head";
+          const frac = document.createElement("span");
+          frac.textContent = (ci + 1) + "/" + denom;
+          head.appendChild(frac);
+          if (denom > 1) {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "wiki-column-del";
+            delBtn.textContent = "×";
+            delBtn.title = "Remove column (reduces denominator)";
+            delBtn.onclick = () => {
+              block.columns.splice(ci, 1);
+              syncJsonTextareaFromDraft();
+              renderWikiVisualEditor();
+            };
+            head.appendChild(delBtn);
+          }
+          cell.appendChild(head);
+          const body = makeEditable("div", textVal, (v) => {
+            block.columns[ci].text = v;
+            syncJsonTextareaFromDraft();
+          }, { className: "wiki-column-body", placeholder: "Column " + (ci + 1) + " (1/" + denom + ")", multiline: true });
+          cell.appendChild(body);
+          grid.appendChild(cell);
+        });
+        wrap.appendChild(grid);
+        const actions = document.createElement("div");
+        actions.className = "wiki-columns-actions";
+        const addCol = document.createElement("button");
+        addCol.type = "button";
+        addCol.textContent = "+ Horizontal divider (→ 1/" + (denom + 1) + ")";
+        addCol.onclick = () => {
+          block.columns.push({ text: "" });
+          syncJsonTextareaFromDraft();
+          renderWikiVisualEditor();
+        };
+        actions.appendChild(addCol);
+        wrap.appendChild(actions);
       }
 
       root.appendChild(wrap);
@@ -3703,10 +3755,21 @@
       table: { type: "table", headers: ["Column 1", "Column 2"], rows: [["", ""]] },
       link: { type: "link", label: "Link", url: "https://example.com" },
       divider: { type: "divider" },
+      columns: { type: "columns", columns: [{ text: "" }, { text: "" }] },
     };
     const next = defaults[type];
     if (!next) return;
     if (!Array.isArray(wikiState.draft.blocks)) wikiState.draft.blocks = [];
+    if (type === "columns") {
+      const last = wikiState.draft.blocks[wikiState.draft.blocks.length - 1];
+      if (last && last.type === "columns") {
+        if (!Array.isArray(last.columns)) last.columns = [{ text: "" }];
+        last.columns.push({ text: "" });
+        syncJsonTextareaFromDraft();
+        renderWikiVisualEditor();
+        return;
+      }
+    }
     wikiState.draft.blocks.push(next);
     syncJsonTextareaFromDraft();
     renderWikiVisualEditor();

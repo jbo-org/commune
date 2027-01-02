@@ -4590,8 +4590,8 @@ ganai is_health == 0 gi
                 ignored = .cstr .set_byte(mbuf39, mi39, message[mi39]).
                 mi39 = mi39 + 1.
             fanmo cabna.
-            bbuf39 = ffi_alloc(4096).
-            blen39 = .cnative .read_body(mbuf39, total, headerend, lineend, peer, watch, chunk, bbuf39, 4000).
+            bbuf39 = ffi_alloc(262144).
+            blen39 = .cnative .read_body(mbuf39, total, headerend, lineend, peer, watch, chunk, bbuf39, 262000).
             ffi_free(mbuf39).
             handled_s39 = 0.
             ganai blen39 > 0 gi

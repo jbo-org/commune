@@ -840,8 +840,14 @@ ganai is_health == 0 gi
                         fanmo ganai.
                     fanmo ganai.
                 fanmo ganai.
-                # Only serve in-process when pending counts are unambiguously 0 (else fallback computes exact pending filter)
-                ganai ap_cnt10 == 0 && sp_cnt10 == 0 gi
+                ganai ap_cnt10 < 0 gi
+                    ap_cnt10 = 0.
+                fanmo ganai.
+                ganai sp_cnt10 < 0 gi
+                    sp_cnt10 = 0.
+                fanmo ganai.
+                # Always serve /api/status in pure JBO (never fall through to 501 when approvals/proposals exist).
+                ganai 1 == 1 gi
                     # Read VERSION
                     ver_p10 = ffi_alloc(32).
                     ignored = memcpy(ver_p10, "VERSION", 7).
@@ -1005,10 +1011,18 @@ ganai is_health == 0 gi
                         ignored = memcpy(seg10, st_k, strlen(st_k)).
                         ol10 = ol10 + .cstr .copy_range(out10, ol10, seg10, 0, strlen(st_k)).
                         ol10 = ol10 + .cjson .write_escaped_string(out10, ol10, prv_b10, prv_l10).
-                        st_k = ", \"provider_ready\": false, \"usable\": false, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": 0, \"pending_proposals\": 0, \"rag_chunks\": ".
+                        st_k = ", \"provider_ready\": false, \"usable\": false, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": ".
                         ganai key_ok10 == 1 && ag_ok10 == 1 gi
-                            st_k = ", \"provider_ready\": true, \"usable\": true, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": 0, \"pending_proposals\": 0, \"rag_chunks\": ".
+                            st_k = ", \"provider_ready\": true, \"usable\": true, \"agent_mode\": \"local\", \"delegate\": \"\", \"pending_approvals\": ".
                         fanmo ganai.
+                        ignored = memcpy(seg10, st_k, strlen(st_k)).
+                        ol10 = ol10 + .cstr .copy_range(out10, ol10, seg10, 0, strlen(st_k)).
+                        ol10 = ol10 + .cstr .write_uint(out10, ol10, ap_cnt10).
+                        st_k = ", \"pending_proposals\": ".
+                        ignored = memcpy(seg10, st_k, strlen(st_k)).
+                        ol10 = ol10 + .cstr .copy_range(out10, ol10, seg10, 0, strlen(st_k)).
+                        ol10 = ol10 + .cstr .write_uint(out10, ol10, sp_cnt10).
+                        st_k = ", \"rag_chunks\": ".
                         ignored = memcpy(seg10, st_k, strlen(st_k)).
                         ol10 = ol10 + .cstr .copy_range(out10, ol10, seg10, 0, strlen(st_k)).
                         ol10 = ol10 + .cstr .write_uint(out10, ol10, rag_cnt10).

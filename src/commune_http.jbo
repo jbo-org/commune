@@ -810,6 +810,10 @@ ganai is_health == 0 gi
             n_cp10 = snprintf(cfg_p10, 4096, "%s/commune.json", workspace_path).
             cfg_b10 = ffi_alloc(16384).
             cfg_l10 = .cfs .read_all(cfg_p10, cfg_b10, 16383).
+            ganai cfg_l10 <= 0 gi
+                ignored = memcpy(cfg_b10, "{}", 2).
+                cfg_l10 = 2.
+            fanmo ganai.
             handled_st = 0.
             ganai cfg_l10 > 0 gi
                 # Fall back only when pending approvals or proposals exist (for exact pending count)

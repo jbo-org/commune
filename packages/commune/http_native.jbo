@@ -4716,6 +4716,98 @@ fancu .load_peer_token_for(workspace_path, nid_b, nid_l, out_buf, max_out) namcu
     xruti tl.
 fanmo fancu.
 
+# Filter legacy hierarchy.json members missing a valid endpoint or pointing at self's port.
+# Writes normalized {"members":{...},"revoked":[...]} into out[0..max_out). Returns length.
+fancu .filter_hierarchy_members(h_b, h_l, self_port, out, max_out) namcu gasnu
+    kb = ffi_alloc(32).
+    port_suf = ffi_alloc(32).
+    psl = .cwiki .append_byte(port_suf, 0, 32, 58).
+    psl = psl + .cstr .write_uint(port_suf, psl, self_port).
+
+    ol = .cwiki .append_lit(out, 0, max_out, "{\"members\":{").
+    wrote = 0.
+    ignored = memcpy(kb, "members", 7).
+    mp = .cjson .find_key(h_b, 0, h_l, kb, 7).
+    ganai mp >= 0 && .cstr .byte_at(h_b, mp) == 123 gi
+        me = .cjson .skip_value(h_b, mp, h_l).
+        p = .cjson .skip_ws(h_b, mp + 1, me - 1).
+        kb_ep = ffi_alloc(16).
+        ignored = memcpy(kb_ep, "endpoint", 8).
+        ep_b = ffi_alloc(512).
+        cabna p < me - 1 gasnu
+            prev_p = p.
+            ganai .cstr .byte_at(h_b, p) != 34 gi
+                p = me.
+            fanmo ganai.
+            ganai p < me - 1 gi
+                ke = .cjson .skip_value(h_b, p, me - 1).
+                colon = .cjson .skip_ws(h_b, ke, me - 1).
+                ganai colon >= me - 1 || .cstr .byte_at(h_b, colon) != 58 gi
+                    p = me.
+                fanmo ganai.
+                ganai p < me - 1 gi
+                    vs = .cjson .skip_ws(h_b, colon + 1, me - 1).
+                    ve = .cjson .skip_value(h_b, vs, me - 1).
+                    keep = 0.
+                    ganai .cstr .byte_at(h_b, vs) == 123 gi
+                        epp = .cjson .find_key(h_b, vs, ve, kb_ep, 8).
+                        ganai epp >= 0 && .cstr .byte_at(h_b, epp) == 34 gi
+                            epl = .cjson .read_string_at(h_b, epp, ve, ep_b).
+                            ganai epl > 0 gi
+                                keep = 1.
+                                # Reject endpoints matching self's :<self_port>
+                                hit = .cdeep .find_substr(ep_b, 0, epl, port_suf, psl).
+                                ganai hit >= 0 gi
+                                    after = hit + psl.
+                                    ganai after == epl || .cstr .byte_at(ep_b, after) == 47 gi
+                                        keep = 0.
+                                    fanmo ganai.
+                                fanmo ganai.
+                            fanmo ganai.
+                        fanmo ganai.
+                    fanmo ganai.
+                    ganai keep == 1 gi
+                        ganai wrote > 0 gi
+                            ol = .cwiki .append_byte(out, ol, max_out, 44).
+                        fanmo ganai.
+                        ol = .cwiki .append_slice(out, ol, max_out, h_b, p, ke - p).
+                        ol = .cwiki .append_byte(out, ol, max_out, 58).
+                        ol = .cwiki .append_slice(out, ol, max_out, h_b, vs, ve - vs).
+                        wrote = wrote + 1.
+                    fanmo ganai.
+                    np = .cjson .skip_ws(h_b, ve, me - 1).
+                    ganai np < me - 1 && .cstr .byte_at(h_b, np) == 44 gi
+                        np = .cjson .skip_ws(h_b, np + 1, me - 1).
+                    fanmo ganai.
+                    ganai np <= prev_p gi
+                        p = me.
+                    fanmo ganai.
+                    ganai np > prev_p gi
+                        p = np.
+                    fanmo ganai.
+                fanmo ganai.
+            fanmo ganai.
+        fanmo cabna.
+        ffi_free(ep_b).
+        ffi_free(kb_ep).
+    fanmo ganai.
+
+    ol = .cwiki .append_lit(out, ol, max_out, "},\"revoked\":").
+    ignored = memcpy(kb, "revoked", 7).
+    rp = .cjson .find_key(h_b, 0, h_l, kb, 7).
+    ganai rp >= 0 && .cstr .byte_at(h_b, rp) == 91 gi
+        re = .cjson .skip_value(h_b, rp, h_l).
+        ol = .cwiki .append_slice(out, ol, max_out, h_b, rp, re - rp).
+    fanmo ganai.
+    ganai rp < 0 || .cstr .byte_at(h_b, rp) != 91 gi
+        ol = .cwiki .append_lit(out, ol, max_out, "[]").
+    fanmo ganai.
+    ol = .cwiki .append_byte(out, ol, max_out, 125).
+    ffi_free(port_suf).
+    ffi_free(kb).
+    xruti ol.
+fanmo fancu.
+
 # Returns 1 if node_id is present in hierarchy.json "revoked" array.
 fancu .is_node_revoked(workspace_path, nid_b, nid_l) namcu gasnu
     ganai nid_l <= 0 gi

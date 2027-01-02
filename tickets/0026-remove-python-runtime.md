@@ -41,10 +41,11 @@ Eliminate all runtime `python3` invocations from `bin/commune` and `src/commune_
 - `packages/commune/http_native.jbo` and `packages/commune/fs_io.jbo` still have a few stale doc comments mentioning `api_handler.py`.
 - **Step 5 fixed**: Added deterministic `mock://` handling and `memory.json` turn persistence (`.append_session_turn`) to pure-JBO `.handle_session_chat` (`POST /api/session`).
 - **Step 6 fixed**: Added pure-JBO `.handle_scratchpad_propose` (`POST /api/tools/exec`) and `.handle_approvals_decide` (`POST /api/approvals/decide`) backed by `data/approvals.json`, with fail-closed `403` replay/pending/rejected protection.
-- **Step 7 fixed**: Initialized default `{"revision":1,"history":[],"proposals":[]}` when `data/scratchpad_meta.json` is absent in `POST /api/scratchpad` (`action: "update"`). Steps 1–7 now pass.
-- **Remaining blocker for closing this ticket**: `./tests/e2e_test.sh` now fails at step 8 because `GET /api/hierarchy` does not yet filter out legacy entries missing `node_id`/`endpoint` or pointing at self's own endpoint.
+- **Step 7 fixed**: Initialized default `{"revision":1,"history":[],"proposals":[]}` when `data/scratchpad_meta.json` is absent in `POST /api/scratchpad` (`action: "update"`).
+- **Step 8 partial**: Added `.cnative .filter_hierarchy_members` to `GET /api/hierarchy` (`src/commune_http.jbo` route `17`) to strip legacy entries missing `endpoint` or pointing at self's port; `e2e-child` now starts cleanly.
+- **Remaining blocker for closing this ticket**: `./tests/e2e_test.sh` stops later in step 8 (child `GET /api/scratchpad?scope=ancestors` or root `POST /api/message` to child).
 
 ## Acceptance Criteria
 - `grep -rn 'python3' bin/ src/commune_http.jbo` returns empty. (**DONE**)
-- `./tests/e2e_test.sh` passes **`E2E_TEST_PASS`** with native `communed.bin`. (**BLOCKED at step 8: `GET /api/hierarchy` legacy entry filter**)
+- `./tests/e2e_test.sh` passes **`E2E_TEST_PASS`** with native `communed.bin`. (**BLOCKED in step 8: ancestor scratchpad / inter-instance message**)
 - Host-only credentials remain strictly on the host and are never exposed. (**DONE**)

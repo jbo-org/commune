@@ -1773,7 +1773,10 @@ ganai is_health == 0 gi
                     sk17 = ", \"hierarchy\": ".
                     ignored = memcpy(seg17, sk17, strlen(sk17)).
                     ol17 = ol17 + .cstr .copy_range(out17, ol17, seg17, 0, strlen(sk17)).
-                    ol17 = ol17 + .cstr .copy_range(out17, ol17, h_b17, 0, h_l17).
+                    fh_b17 = ffi_alloc(16384).
+                    fh_l17 = .cnative .filter_hierarchy_members(h_b17, h_l17, listen_port, fh_b17, 16384).
+                    ol17 = ol17 + .cstr .copy_range(out17, ol17, fh_b17, 0, fh_l17).
+                    ffi_free(fh_b17).
                     ignored = .cstr .set_byte(out17, ol17, 125).
                     ol17 = ol17 + 1.
                     hdr17 = ffi_alloc(256).

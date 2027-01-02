@@ -68,11 +68,11 @@ async function verifyDaemonToken(candidateTok) {
       cache: "no-store",
       headers: tok ? { Authorization: "Bearer " + tok } : {}
     });
-    if (!r.ok) return false;
+    if (!r.ok) return { ok: false, status: r.status };
     const j = await r.json();
-    return Boolean(j && j.ok === true);
+    return { ok: Boolean(j && j.ok === true), status: r.status };
   } catch (_) {
-    return false;
+    return { ok: false, status: 0 };
   }
 }
 
@@ -85,9 +85,15 @@ async function submitDaemonToken() {
     return;
   }
   if (errEl) errEl.textContent = "Verifying token...";
-  const valid = await verifyDaemonToken(tok);
-  if (!valid) {
-    if (errEl) errEl.textContent = "Invalid daemon token or daemon unreachable (401 / network error).";
+  const res = await verifyDaemonToken(tok);
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      if (errEl) errEl.textContent = "Invalid daemon token (" + res.status + ").";
+    } else if (res.status > 0) {
+      if (errEl) errEl.textContent = "Token accepted, but /api/status returned HTTP " + res.status + " (restart daemon with latest pull).";
+    } else {
+      if (errEl) errEl.textContent = "Daemon unreachable (network error).";
+    }
     return;
   }
   localStorage.setItem(TOKEN_KEY, tok);
@@ -2637,9 +2643,9 @@ if (chatInputEl && !chatInputEl.dataset.ctrlEnterBound) {
   }
 
   const existingTok = getStoredToken();
-  const ok = await verifyDaemonToken(existingTok);
-  if (!ok) {
-    if (existingTok) localStorage.removeItem(TOKEN_KEY);
+  const check = await verifyDaemonToken(existingTok);
+  if (!check.ok) {
+    if (existingTok && (check.status === 401 || check.status === 403)) localStorage.removeItem(TOKEN_KEY);
     setAuthLocked(true, "Enter the node’s COMMUNE_ADMIN_TOKEN if configured.");
     renderAll();
     return;

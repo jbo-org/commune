@@ -966,7 +966,18 @@ ganai is_health == 0 gi
                             fanmo ganai.
                         fanmo ganai.
                     fanmo ganai.
-                    # Serve /api/status in pure JBO whether or not a host provider key is configured
+                    # Always serve /api/status in pure JBO (default id to instance slug/local if missing)
+                    ganai id_l10 <= 0 gi
+                        env_id10 = getenv("COMMUNE_INSTANCE").
+                        ganai env_id10 != 0 && strlen(env_id10) > 0 && strlen(env_id10) < 120 gi
+                            id_l10 = strlen(env_id10).
+                            ignored = memcpy(id_b10, env_id10, id_l10).
+                        fanmo ganai.
+                        ganai id_l10 <= 0 gi
+                            ignored = memcpy(id_b10, "local", 5).
+                            id_l10 = 5.
+                        fanmo ganai.
+                    fanmo ganai.
                     ganai id_l10 > 0 gi
                         out10 = ffi_alloc(4096).
                         seg10 = ffi_alloc(256).

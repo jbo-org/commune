@@ -2717,6 +2717,11 @@ ganai is_health == 0 gi
                 n_sm25 = snprintf(sm_p25, 4096, "%s/data/scratchpad_meta.json", workspace_path).
                 sm_b25 = ffi_alloc(32768).
                 sm_l25 = .cfs .read_all(sm_p25, sm_b25, 32767).
+                ganai sm_l25 <= 0 gi
+                    init_sm25 = "{\"revision\":1,\"history\":[],\"proposals\":[]}".
+                    sm_l25 = strlen(init_sm25).
+                    ignored = memcpy(sm_b25, init_sm25, sm_l25).
+                fanmo ganai.
                 cur_rev25 = 1.
                 ganai sm_l25 > 0 gi
                     ignored = memcpy(kb25, "revision", 8).

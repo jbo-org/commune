@@ -1394,6 +1394,27 @@ fancu .handle_tools_exec(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     xruti handled.
 fanmo fancu.
 
+# Replace the value on the first line matching `<label_lit> ...` (e.g. "**Status:** ") up to newline.
+# Copies src verbatim if the label is not present. Returns new length.
+fancu .md_replace_field(src, slen, label_lit, val_buf, val_len, dst, max_dst) namcu gasnu
+    ll = strlen(label_lit).
+    lb = ffi_alloc(64).
+    ignored = memcpy(lb, label_lit, ll).
+    pos = .cdeep .find_substr(src, 0, slen, lb, ll).
+    ffi_free(lb).
+    ganai pos < 0 || val_len <= 0 gi
+        xruti .cwiki .append_slice(dst, 0, max_dst, src, 0, slen).
+    fanmo ganai.
+    eol = .cstr .find_byte(src, pos + ll, slen, 10).
+    ganai eol < 0 gi
+        eol = slen.
+    fanmo ganai.
+    ol = .cwiki .append_slice(dst, 0, max_dst, src, 0, pos + ll).
+    ol = .cwiki .append_slice(dst, ol, max_dst, val_buf, 0, val_len).
+    ol = .cwiki .append_slice(dst, ol, max_dst, src, eol, slen - eol).
+    xruti ol.
+fanmo fancu.
+
 # Route 39: POST /api/tickets (create permission/validation 403/400 + missing ticket 404).
 fancu .handle_tickets_post(peer, bbuf, blen, workspace_path, nosignal) namcu gasnu
     ganai blen <= 0 || .cstr .byte_at(bbuf, .cjson .skip_ws(bbuf, 0, blen)) != 123 gi
@@ -1700,6 +1721,22 @@ fancu .handle_tickets_post(peer, bbuf, blen, workspace_path, nosignal) namcu gas
                             cnt_l = 0.
                         fanmo ganai.
                     fanmo ganai.
+                    tmp_md = ffi_alloc(65536).
+                    st_v = ffi_alloc(64).
+                    st_vl = .cwiki .read_str_field(bbuf, 0, blen, "status", st_v).
+                    ganai st_vl > 0 gi
+                        new_l = .cnative .md_replace_field(cnt_b, cnt_l, "**Status:** ", st_v, st_vl, tmp_md, 65535).
+                        cnt_l = .cwiki .append_slice(cnt_b, 0, 65535, tmp_md, 0, new_l).
+                    fanmo ganai.
+                    ffi_free(st_v).
+                    pr_v = ffi_alloc(64).
+                    pr_vl = .cwiki .read_str_field(bbuf, 0, blen, "priority", pr_v).
+                    ganai pr_vl > 0 gi
+                        new_l = .cnative .md_replace_field(cnt_b, cnt_l, "**Priority:** ", pr_v, pr_vl, tmp_md, 65535).
+                        cnt_l = .cwiki .append_slice(cnt_b, 0, 65535, tmp_md, 0, new_l).
+                    fanmo ganai.
+                    ffi_free(pr_v).
+                    ffi_free(tmp_md).
                     ignored = .cfs .write_all(tpath, cnt_b, cnt_l).
                     ffi_free(cnt_b).
                     out = ffi_alloc(512).
